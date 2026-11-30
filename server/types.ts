@@ -766,6 +766,8 @@ export interface ConversationMessage {
   };
   /** Asistente IA: respondió (con su nombre), lo pasó a una persona (motivo) o, en modo práctica, qué habría respondido. */
   aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
+  /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
+  respondedBy?: string;
 }
 
 export interface WorkflowNode {

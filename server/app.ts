@@ -3878,6 +3878,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           status: item.status,
           contentContext: publicItem.contentContext,
           postContext: publicPostContext(item),
+          ...(item.direction === "inbound" && publicItem.respondedBy ? { respondedBy: publicItem.respondedBy } : {}),
           ...(item.direction === "inbound" && item.metricoolRef?.aiAgent ? {
             aiAgent: {
               ...(item.metricoolRef.aiAgent.repliedAt ? { repliedBy: item.metricoolRef.aiAgent.personaName || "Asistente IA" } : {}),

@@ -43,7 +43,20 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   theme?: SmartTheme;
   /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
   critical?: boolean;
+  /** Nombre de la persona del equipo que envió la última respuesta manual desde wiwo.sac. */
+  respondedBy?: string;
 };
+
+/** Quién envió a mano la última respuesta de este caso (auditoría `reply_sent`). */
+export function respondedByOf(interaction: Pick<Interaction, "audit">): string | undefined {
+  for (let index = interaction.audit.length - 1; index >= 0; index -= 1) {
+    const entry = interaction.audit[index];
+    if (entry.action !== "reply_sent") continue;
+    const name = entry.metadata?.respondedBy;
+    return typeof name === "string" && name.trim() ? name.trim() : undefined;
+  }
+  return undefined;
+}
 
 export interface InboxContactLatest {
   id: string;
@@ -208,6 +221,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     } : undefined,
     postContext: publicPostContext(interaction),
     ...(noise ? { noise } : {}),
+    ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(isCritical(interaction) ? { critical: true } : {}) } : {}),
   };
 }

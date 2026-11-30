@@ -141,6 +141,8 @@ type ApiInteraction = {
   noise?: NoiseSignal;
   theme?: Interaction["theme"];
   critical?: boolean;
+  /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
+  respondedBy?: string;
 };
 
 type ApiInboxContact = {
@@ -217,6 +219,8 @@ type ApiConversationMessage = {
   postContext?: InteractionPostContext;
   whatsapp?: WhatsAppMessageDetail;
   aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
+  /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
+  respondedBy?: string;
 };
 
 type ApiStats = {
@@ -697,6 +701,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       noise: replyTarget?.noise,
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
       ...(replyTarget?.critical ? { critical: true } : {}),
+      ...(replyTarget?.respondedBy ? { respondedBy: replyTarget.respondedBy } : {}),
       conversationSummary: {
         messageCount: contact.messageCount,
         pendingCount: contact.pendingCount,
@@ -751,6 +756,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     noise: interaction.noise,
     ...(interaction.theme ? { theme: interaction.theme } : {}),
     ...(interaction.critical ? { critical: true } : {}),
+    ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 }
 
@@ -1094,6 +1100,7 @@ export async function loadInteractionDetail(interactionId: string): Promise<Inte
     postContext: message.postContext,
     ...(message.whatsapp ? { whatsapp: message.whatsapp } : {}),
     ...(message.aiAgent ? { aiAgent: message.aiAgent } : {}),
+    ...(message.respondedBy ? { respondedBy: message.respondedBy } : {}),
   }));
   // La persona del caso viaja con su historial: así la vista en vivo reconoce que un cambio en
   // esa conversación (p. ej. la respuesta del chatbot) es del chat abierto y lo refresca, aunque

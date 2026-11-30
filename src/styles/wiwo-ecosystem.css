@@ -3322,3 +3322,12 @@ input[type="search"]::-ms-clear { display: none; }
 }
 /* El contador va a la izquierda del botón de emojis, que está en la esquina del campo. */
 .manual-inbox-view .manual-inbox-composer--comment .manual-inbox-composer__count { right: 48px; bottom: 9px; }
+
+/* Quién del equipo respondió a mano este mensaje del cliente. */
+.manual-inbox-message__responder {
+  display: block;
+  margin-top: 6px;
+  color: var(--neo-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

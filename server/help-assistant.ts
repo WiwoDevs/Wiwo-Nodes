@@ -85,7 +85,7 @@ CASO O RUIDO PARA EL REPORTE
 Las reglas deciden si un mensaje cuenta como caso SAC (reacciones, emojis sueltos, menciones y textos muy cortos no cuentan). Una persona puede corregirlo en el detalle (Es caso / No es caso) o en lote desde la Bandeja, y lo marcado a mano siempre manda.
 
 ASIGNACIÓN
-Tomar casos permite asignarse un caso y soltar los propios. Asignar a otras personas (Supervisor) permite asignar y soltar casos ajenos.
+Al responder a mano un caso sin asignar, queda asignado automáticamente a quien respondió, y se guarda quién envió cada respuesta (se ve como "Respondió: nombre" en la Bandeja y bajo el mensaje del cliente en el chat). Tomar casos permite asignarse un caso y soltar los propios. Asignar a otras personas (Supervisor) permite asignar y soltar casos ajenos.
 
 ROLES POR DEFECTO (un Admin puede ajustarlos)
 - Lector: solo consulta.

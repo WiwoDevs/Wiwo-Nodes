@@ -518,6 +518,9 @@ export class JsonRepository implements SacFlowRepository {
         interaction.respondedAt = input.at;
         interaction.updatedAt = input.at;
         interaction.version += 1;
+        // Quien responde a mano queda registrado y, si el caso no tenía responsable, se le asigna
+        // (pedido del usuario, noviembre 2026).
+        const responder = delivery.approvedByHuman && delivery.requestedBy?.userId ? delivery.requestedBy : undefined;
         interaction.audit.push({
           id: randomUUID(),
           at: input.at,
@@ -525,13 +528,25 @@ export class JsonRepository implements SacFlowRepository {
           actor: delivery.approvedByHuman ? "agent" : "workflow",
           detail: input.status === "demo_simulated"
             ? "Envío simulado; no se contactó a Metricool."
-            : "Respuesta enviada mediante Metricool.",
+            : responder ? `Respuesta enviada por ${responder.displayName}.` : "Respuesta enviada mediante Metricool.",
           metadata: {
             deliveryId: delivery.id,
             demoMode: input.status === "demo_simulated",
             approvedByHuman: delivery.approvedByHuman,
+            ...(responder ? { respondedById: responder.userId, respondedBy: responder.displayName } : {}),
           },
         });
+        if (responder && !interaction.assignedTo) {
+          interaction.assignedTo = { userId: responder.userId, displayName: responder.displayName };
+          interaction.audit.push({
+            id: randomUUID(),
+            at: input.at,
+            action: "assigned",
+            actor: "agent",
+            detail: `Caso asignado a ${responder.displayName} al responderlo.`,
+            metadata: { actorId: responder.userId, assigneeUserId: responder.userId, automatic: true },
+          });
+        }
       } else if (interaction && (input.status === "failed" || input.status === "uncertain")
         && !["replied", "resolved"].includes(interaction.status)) {
         interaction.responseText = delivery.bodyText;

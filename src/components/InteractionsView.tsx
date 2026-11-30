@@ -976,6 +976,9 @@ export function InteractionsView({
                           <StatusMark status={interaction.status} />
                           {responseLabel(interaction.status)}
                         </span>
+                        {interaction.respondedBy ? (
+                          <small className="cell-detail">Respondió: {interaction.respondedBy}</small>
+                        ) : null}
                         {interaction.responseSummary ? (
                           <small className="cell-detail">{interaction.responseSummary}</small>
                         ) : null}
