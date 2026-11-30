@@ -2533,3 +2533,54 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   font-size: 11px;
   font-weight: 600;
 }
+
+/* WiWO Talk: subcuentas de la agencia (listar y conectar una a una). */
+.wiwo-talk-agency {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--neo-border);
+  border-radius: 12px;
+}
+.wiwo-talk-agency__head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: flex-start; }
+.wiwo-talk-agency__head h3 { margin: 0 0 4px; color: var(--neo-fg); font-size: 15px; }
+.wiwo-talk-agency__head p { margin: 0; max-width: 46ch; color: var(--neo-muted-fg); font-size: 12px; line-height: 1.45; }
+.wiwo-talk-agency__token { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wiwo-talk-agency__token small { color: var(--neo-muted-fg); }
+.wiwo-talk-agency__tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.wiwo-talk-agency__tools small { margin-left: auto; color: var(--neo-muted-fg); font-size: 12px; }
+.wiwo-talk-agency__search {
+  display: inline-flex;
+  flex: 1 1 220px;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--neo-border);
+  border-radius: 10px;
+  color: var(--neo-muted-fg);
+  background: var(--neo-canvas);
+}
+.wiwo-talk-agency__search input { flex: 1; min-width: 0; border: 0; outline: 0; color: var(--neo-fg); background: transparent; font-size: 13px; }
+.wiwo-talk-agency__check { display: inline-flex; gap: 6px; align-items: center; color: var(--neo-fg); font-size: 13px; }
+.wiwo-talk-agency__list {
+  display: grid;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.wiwo-talk-agency__list > li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--neo-border);
+}
+.wiwo-talk-agency__name { display: grid; min-width: 0; }
+.wiwo-talk-agency__name strong { overflow: hidden; color: var(--neo-fg); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.wiwo-talk-agency__name small { color: var(--neo-muted-fg); font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; }

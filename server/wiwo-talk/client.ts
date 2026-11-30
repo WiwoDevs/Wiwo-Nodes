@@ -172,6 +172,24 @@ export class WiwoTalkClient {
     return { id, ...(name ? { name } : {}) };
   }
 
+  /**
+   * Subcuentas de una agencia (token de agencia con `locations.readonly`), de a una página.
+   * Devuelve id y nombre; nada de conversaciones.
+   */
+  async searchLocations(companyId: string, options: { skip?: number; limit?: number } = {}): Promise<Array<{ id: string; name: string }>> {
+    const payload = await this.request<{ locations?: unknown[] }>("GET", "/locations/search", {
+      query: { companyId, skip: options.skip ?? 0, limit: options.limit ?? 100, order: "asc" },
+    });
+    return (payload.locations ?? [])
+      .map((item) => {
+        const record = item && typeof item === "object" ? item as Record<string, unknown> : {};
+        const id = asString(record.id) ?? asString(record._id);
+        const name = asString(record.name) ?? id;
+        return id && name ? { id, name } : undefined;
+      })
+      .filter((item): item is { id: string; name: string } => Boolean(item));
+  }
+
   /** Conversaciones con actividad más reciente primero. */
   async searchConversations(locationId: string, options: { contactId?: string; limit?: number } = {}): Promise<WiwoTalkConversation[]> {
     const payload = await this.request<{ conversations?: unknown[] }>("GET", "/conversations/search", {

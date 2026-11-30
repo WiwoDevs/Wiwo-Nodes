@@ -30,7 +30,7 @@ import type {
   WorkflowVersion,
 } from "./types.js";
 import { CHANNELS } from "./types.js";
-import type { UserAccessRecord, WhatsAppLine, WiwoTalkConnection } from "./types.js";
+import type { UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type { AccessRoleRecord } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -1092,6 +1092,16 @@ export class JsonRepository implements SacFlowRepository {
       else connections.push(connection);
       store.wiwoTalkConnections = connections;
       return clone(connection);
+    });
+  }
+
+  async getWiwoTalkAgency(): Promise<WiwoTalkAgency | null> {
+    return this.exclusive(async () => clone((await this.readUnlocked()).wiwoTalkAgency ?? null));
+  }
+
+  async saveWiwoTalkAgency(agency: WiwoTalkAgency | null): Promise<void> {
+    await this.mutate((store) => {
+      store.wiwoTalkAgency = agency ? clone(agency) : null;
     });
   }
 

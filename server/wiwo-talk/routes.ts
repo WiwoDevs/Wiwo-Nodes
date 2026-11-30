@@ -37,6 +37,10 @@ const createBody = z.object({
   token,
 }).strict();
 const tokenBody = z.object({ token }).strict();
+const agencyBody = z.object({
+  companyId: z.string().trim().regex(/^[A-Za-z0-9_-]{6,64}$/, "Company ID inválido."),
+  token,
+}).strict();
 const pauseBody = z.object({ paused: z.boolean() }).strict();
 const webhookQuery = z.object({ key: z.string().max(200).optional() }).passthrough();
 const demoBody = z.object({ text: z.string().trim().min(1).max(1_000).optional() }).strict().default({});
@@ -100,6 +104,33 @@ export function registerWiwoTalkRoutes(app: FastifyInstance, deps: WiwoTalkRoute
     const body = pauseBody.parse(request.body);
     await service.setPaused(id, body.paused).catch(asApiError);
     return { data: { connections: await listView() }, meta: meta() };
+  });
+
+  // ── Agencia: listar subcuentas (token de agencia, solo locations.readonly) ─────────────────
+
+  app.get("/api/wiwo-talk/agency", async (request) => {
+    requireMaster(request);
+    return { data: { agency: await service.agencyView() }, meta: meta() };
+  });
+
+  app.put("/api/wiwo-talk/agency", async (request) => {
+    const actor = requireMaster(request);
+    const body = agencyBody.parse(request.body);
+    await service.setAgency({ ...body, updatedBy: actor.email ?? actor.userId }).catch(asApiError);
+    request.log.info({ event: "wiwo_talk_agency_saved" }, "Token de agencia de WiWO Talk guardado.");
+    return { data: { agency: await service.agencyView() }, meta: meta() };
+  });
+
+  app.delete("/api/wiwo-talk/agency", async (request) => {
+    requireMaster(request);
+    await service.removeAgency();
+    return { data: { agency: null }, meta: meta() };
+  });
+
+  /** Subcuentas de la agencia con su Location ID y si ya están conectadas en wiwo.sac. */
+  app.get("/api/wiwo-talk/agency/locations", async (request) => {
+    requireMaster(request);
+    return { data: { locations: await service.agencyLocations().catch(asApiError) }, meta: meta() };
   });
 
   /** Lee ahora las conversaciones recientes (la primera vez, como historial). */

@@ -1349,6 +1349,17 @@ Subcuentas de WiWO Talk (HighLevel con marca blanca) cuyo WhatsApp se atiende de
 | `DELETE` | `/api/wiwo-talk/connections/:id` | — | Borra la conexión y su token; las conversaciones se conservan |
 | `POST` | `/api/wiwo-talk/connections/:id/demo-message` | `{ text? }` | Solo demo: mensaje ficticio por el mismo camino que uno real |
 
+**Subcuentas de la agencia:** un token de integración privada de la AGENCIA con solo `locations.readonly` permite listar las subcuentas para conectarlas una a una. No da acceso a conversaciones, porque los tokens de agencia no tienen permisos de conversaciones.
+- Se guarda cifrado en la base (`wiwo_talk_agency`, migración `0029_wiwo_talk_agency.sql`) y nunca vuelve al navegador.
+- Todas las rutas son solo para admins.
+
+| Método | Ruta | Body | Resultado |
+|---|---|---|---|
+| `GET` | `/api/wiwo-talk/agency` | — | `{ agency: { companyId, tokenHint, updatedAt } | null }` |
+| `PUT` | `/api/wiwo-talk/agency` | `{ companyId, token }` | Comprueba con `GET /locations/search?companyId=` y lo guarda cifrado (`422 WIWO_TALK_*` si HighLevel lo rechaza) |
+| `DELETE` | `/api/wiwo-talk/agency` | — | Quita el token; las conexiones siguen |
+| `GET` | `/api/wiwo-talk/agency/locations` | — | `{ locations: [{ id, name, connectionId?, connectionLabel? }] }` ordenadas por nombre, hasta 1.000; `409 WIWO_TALK_AGENCY_MISSING` sin token |
+
 `WiwoTalkConnectionView` tiene estos campos:
 - `id`, `brandId`, `label`, `locationId`, `locationName?`
 - `tokenHint`: los últimos 4 caracteres del token.

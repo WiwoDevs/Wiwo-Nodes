@@ -692,6 +692,19 @@ export interface WiwoTalkConnection {
   updatedAt: string;
 }
 
+/**
+ * Token de integración privada de la agencia de WiWO Talk: solo lista sus subcuentas (Location ID y
+ * nombre) para conectarlas una a una. Cifrado en la base; no da acceso a conversaciones.
+ */
+export interface WiwoTalkAgency {
+  companyId: string;
+  /** Token cifrado (CredentialVault). */
+  encryptedToken: string;
+  tokenHint: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
 export const WIWO_TALK_CONNECTION_STATUSES = ["active", "error", "paused"] as const;
 export type WiwoTalkConnectionStatus = (typeof WIWO_TALK_CONNECTION_STATUSES)[number];
 
@@ -895,6 +908,7 @@ export interface DataStore {
   /** Solo JSON local; en PostgreSQL vive en la tabla `whatsapp_lines`. */
   whatsappLines?: WhatsAppLine[];
   wiwoTalkConnections?: WiwoTalkConnection[];
+  wiwoTalkAgency?: WiwoTalkAgency | null;
   /** Solo JSON local; en PostgreSQL vive en la tabla `whatsapp_delivery_options`. */
   whatsappDeliveryOptions?: Array<{ deliveryId: string; options: import("./whatsapp/media.js").WhatsAppDeliveryOptions }>;
 }

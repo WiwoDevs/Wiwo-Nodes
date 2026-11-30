@@ -49,6 +49,10 @@ function fakeHighLevel() {
     calls.push({ method, url, headers, ...(body !== undefined ? { body } : {}) });
     if (headers.authorization !== `Bearer ${TOKEN}`) return json({ message: "Unauthorized" }, 401);
     if (url.pathname === `/locations/${LOCATION}`) return json({ location: { id: LOCATION, name: "Subcuenta ficticia" } });
+    if (url.pathname === "/locations/search") {
+      if (url.searchParams.get("companyId") !== "COMPficticia01") return json({ message: "Forbidden" }, 403);
+      return json({ locations: [{ id: LOCATION, name: "Subcuenta ficticia" }, { id: "LOCficticia0009", name: "Otra subcuenta" }] });
+    }
     if (url.pathname === "/conversations/search") {
       return json({
         conversations: [{ id: "conv-1", contactId: "contact-1", fullName: "Cliente Ficticio", phone: "+0011112222", lastMessageDate: now - 60 * 60_000 }],
@@ -234,6 +238,29 @@ describe("WiWO Talk (HighLevel simulado)", () => {
     await app.inject({ method: "POST", url: "/api/wiwo-talk/connections", headers: person, payload: { label: "Repetida", locationId: LOCATION, token: TOKEN } });
     expect(await brandsNamed("Token malo")).toHaveLength(0);
     expect(await brandsNamed("Repetida")).toHaveLength(0);
+  });
+
+  it("lista las subcuentas de la agencia con un token guardado cifrado y marca las conectadas", async () => {
+    const { app, person, storeFile } = await liveApp();
+    // Sin token de agencia no hay lista.
+    expect((await app.inject({ method: "GET", url: "/api/wiwo-talk/agency/locations", headers: person })).statusCode).toBe(409);
+    const malo = await app.inject({ method: "PUT", url: "/api/wiwo-talk/agency", headers: person, payload: { companyId: "COMPotra0001", token: TOKEN } });
+    expect(malo.statusCode).toBe(422);
+    const guardado = await app.inject({ method: "PUT", url: "/api/wiwo-talk/agency", headers: person, payload: { companyId: "COMPficticia01", token: TOKEN } });
+    expect(guardado.statusCode).toBe(200);
+    expect(guardado.json().data.agency).toMatchObject({ companyId: "COMPficticia01", tokenHint: TOKEN.slice(-4) });
+    expect(guardado.body).not.toContain(TOKEN);
+    expect(await readFile(storeFile, "utf8")).not.toContain(TOKEN);
+
+    await connect(app, person);
+    const lista = (await app.inject({ method: "GET", url: "/api/wiwo-talk/agency/locations", headers: person })).json().data.locations;
+    expect(lista).toEqual([
+      { id: "LOCficticia0009", name: "Otra subcuenta" },
+      expect.objectContaining({ id: LOCATION, name: "Subcuenta ficticia", connectionLabel: "WhatsApp MG" }),
+    ]);
+
+    expect((await app.inject({ method: "DELETE", url: "/api/wiwo-talk/agency", headers: person, payload: {} })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/api/wiwo-talk/agency", headers: person })).json().data.agency).toBeNull();
   });
 
   it("lee los ids del aviso con los nombres del workflow o de HighLevel", () => {

@@ -25,6 +25,7 @@ import type {
   WorkflowJob,
   WhatsAppLine,
   WiwoTalkConnection,
+  WiwoTalkAgency,
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import type { AccessRoleRecord, Permission } from "./permissions.js";
@@ -172,6 +173,9 @@ export interface SacFlowRepository {
   listWiwoTalkConnections(): Promise<WiwoTalkConnection[]>;
   saveWiwoTalkConnection(connection: WiwoTalkConnection): Promise<WiwoTalkConnection>;
   deleteWiwoTalkConnection(id: string): Promise<boolean>;
+  /** Token de agencia de WiWO Talk (solo para listar subcuentas); null si no hay. */
+  getWiwoTalkAgency(): Promise<WiwoTalkAgency | null>;
+  saveWiwoTalkAgency(agency: WiwoTalkAgency | null): Promise<void>;
 }
 
 export interface SetUserPermissionOverridesInput {
