@@ -1187,7 +1187,7 @@ Antes de evaluar, el endpoint reconcilia los hilos que ya tienen un mensaje sali
 
 Lectura en vivo de una cuenta: `{ "accountId": "account-01", "surface": "conversations" | "comments" }`. Requiere `sync.run`. Lee en Metricool solo esa superficie de esa cuenta, con los canales ya conocidos (sin detectar plataformas) y probando primero el proveedor que entregó datos la última vez; guarda lo nuevo, reconcilia respuestas de esa cuenta y evalúa el protocolo SAC de lo nuevo, igual que la sincronización completa. Solo procesa mensajes de las últimas 6 horas (lo anterior lo cubre la sincronización completa del worker) y, si no entró nada nuevo, no reconcilia ni relee la base: una lectura sin novedades tarda lo que tarda Metricool en responder. No usa ni espera el candado de `POST /api/sync`, no exige `Idempotency-Key` (la ingesta es idempotente) y no deja un run en el historial. Corre como mucho una vez cada 10 s por cuenta y superficie aunque la pidan varias personas: dentro de ese lapso, o si ya hay una en curso, responde `skipped: true` con `reason: "recent" | "in_progress"` y `lastAt`. Si no trajo nada nuevo, no avanza la revisión de la bandeja.
 
-Respuesta: `{ data: { skipped, created, replied, errors, checkedAt }, meta: { externalWrites: false } }`. Gestión DMs/comentarios la llama cada 15 s mientras la vista está abierta y visible, y también al pulsar **Actualizar cuenta**.
+Respuesta: `{ data: { skipped, created, replied, errors, checkedAt }, meta: { externalWrites: false } }`. Mensajes directos y Comentarios la llama cada 15 s mientras la vista está abierta y visible, y también al pulsar **Actualizar cuenta**.
 
 ### `POST /api/sync`
 

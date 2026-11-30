@@ -1012,15 +1012,15 @@ export function ManualManagementView({
         <div className="manual-inbox-header__copy">
           <p>Operación humana por cuenta</p>
           <h1 id="manual-inbox-title">
-            {heading?.title ?? (surfaceKind === "dm" ? "Gestión de DMs"
-              : surfaceKind === "comment" ? "Gestión de comentarios"
+            {heading?.title ?? (surfaceKind === "dm" ? "Mensajes directos"
+              : surfaceKind === "comment" ? "Comentarios"
                 : "Gestión manual")}
           </h1>
           <span>
             {heading?.description ?? (surfaceKind === "dm"
-              ? "Conversaciones privadas agrupadas por contacto, con su historial completo."
+              ? "Mensajes privados de Instagram y Facebook, por persona y con su historial completo."
               : surfaceKind === "comment"
-                ? "Comentarios y reseñas agrupados por publicación, con el contexto del post."
+                ? "Comentarios y reseñas de Instagram, Facebook y otras redes, agrupados por publicación."
                 : "Revisa el contexto completo y confirma cada respuesta antes de enviarla.")}
           </span>
         </div>
