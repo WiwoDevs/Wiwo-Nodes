@@ -99,3 +99,18 @@ describe("leer el sitio de la marca", () => {
     expect(calls.some((url) => url.includes("otro-sitio"))).toBe(false);
   });
 });
+
+describe("resumen sin información útil", () => {
+  it("avisa en vez de guardar un texto que dice que no hay información", async () => {
+    const { fetchImpl } = fakeFetch({ "https://www.marca.test/": { body: "<html><body><h1>Bienvenido</h1><p>Selecciona tu idioma para continuar al sitio.</p><p>Español · English · Português</p></body></html>" } });
+    const provider: AiProvider = {
+      name: "byteplus",
+      model: BYTEPLUS_DEFAULT_MODEL,
+      async completeJson() {
+        return { model: BYTEPLUS_DEFAULT_MODEL, usage: { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 }, json: { conocimiento: "No hay información suficiente en las páginas proporcionadas sobre tiendas ni contacto." } };
+      },
+    };
+    await expect(learnFromWebsite({ brandName: "Marca", urls: ["https://www.marca.test/"] }, provider, { fetchImpl, lookup: publicLookup }))
+      .rejects.toMatchObject({ code: "AI_EMPTY" });
+  });
+});
