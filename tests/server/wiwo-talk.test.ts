@@ -17,6 +17,9 @@ const apps: SacFlowApp[] = [];
 const API_KEY = "clave-api-de-prueba-wiwo-talk";
 const TOKEN = "pit-00000000-test-0000-0000-ficticio000001";
 const LOCATION = "LOCficticia0001";
+/** Cabecera JPEG mínima (el servidor de prueba la entrega como application/octet-stream). */
+const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+const SIGNED_PHOTO = "https://msgsndr-private.storage.googleapis.com/LOCficticia0001/foto.jpg?X-Goog-Signature=ficticia";
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -32,6 +35,7 @@ function fakeHighLevel() {
   const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
   const state = {
     sendStatus: 200,
+    mediaAvailable: true,
     messages: [
       // Del más nuevo al más antiguo, como la API.
       { id: "msg-4", direction: "inbound", messageType: "TYPE_WHATSAPP", body: "¿Tienen el MG ZS en stock?", dateAdded: iso(60 * 60_000), contactId: "contact-1", conversationId: "conv-1" },
@@ -47,6 +51,15 @@ function fakeHighLevel() {
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as unknown : undefined;
     const method = init?.method ?? "GET";
     calls.push({ method, url, headers, ...(body !== undefined ? { body } : {}) });
+    // Adjuntos: bucket privado con enlace firmado que redirige a la copia servida sin tipo.
+    if (url.hostname === "msgsndr-private.storage.googleapis.com") {
+      if (!state.mediaAvailable) return new Response("Forbidden", { status: 403 });
+      return new Response(null, { status: 302, headers: { location: "https://storage.googleapis.com/msgsndr-private/foto-ficticia.jpg" } });
+    }
+    if (url.hostname === "storage.googleapis.com") {
+      return new Response(JPEG_BYTES, { status: 200, headers: { "content-type": "application/octet-stream" } });
+    }
+    if (url.hostname === "evil.example") return new Response(JPEG_BYTES, { status: 200, headers: { "content-type": "image/jpeg" } });
     if (headers.authorization !== `Bearer ${TOKEN}`) return json({ message: "Unauthorized" }, 401);
     if (url.pathname === `/locations/${LOCATION}`) return json({ location: { id: LOCATION, name: "Subcuenta ficticia", companyId: "COMPficticia01" } });
     if (url.pathname === "/locations/search") {
@@ -272,6 +285,50 @@ describe("WiWO Talk (HighLevel simulado)", () => {
     const detectado = await app.inject({ method: "PUT", url: "/api/wiwo-talk/agency", headers: person, payload: { companyId: "", token: TOKEN } });
     expect(detectado.statusCode).toBe(200);
     expect(detectado.json().data.agency.companyId).toBe("COMPficticia01");
+  });
+
+  it("guarda las imágenes del bucket privado (con redirección y sin tipo) y repara las que quedaron sin archivo", async () => {
+    const { app, person, highLevel } = await liveApp();
+    // Primero el archivo no se puede bajar: el mensaje queda como «[Archivo adjunto]».
+    highLevel.state.mediaAvailable = false;
+    highLevel.state.messages.unshift(
+      { id: "msg-photo", direction: "outbound", messageType: "TYPE_WHATSAPP", body: "", attachments: [SIGNED_PHOTO], dateAdded: new Date(Date.now() - 30 * 60_000).toISOString(), userId: "user-ficticio" },
+      { id: "msg-evil", direction: "inbound", messageType: "TYPE_WHATSAPP", body: "", attachments: ["https://evil.example/x.jpg"], dateAdded: new Date(Date.now() - 20 * 60_000).toISOString() },
+    );
+    const id = await connect(app, person);
+    await app.inject({ method: "POST", url: `/api/wiwo-talk/connections/${id}/sync`, headers: person });
+    const photoOf = async () => {
+      const rows = (await app.inject({ method: "GET", url: "/api/interactions?channel=whatsapp&pageSize=50", headers: person })).json().data as Array<{ id: string; externalId?: string }>;
+      const details = await Promise.all(rows.map(async (row) => (await app.inject({ method: "GET", url: `/api/interactions/${row.id}`, headers: person })).json().data));
+      return {
+        photo: details.find((detail) => detail.externalId === `wa:${id}:msg-photo`),
+        evil: details.find((detail) => detail.externalId === `wa:${id}:msg-evil`),
+      };
+    };
+    const before = await photoOf();
+    expect(before.photo.text).toBe("[Archivo adjunto]");
+    expect(before.photo.contentContext?.mediaUrls).toBeUndefined();
+
+    // Cuando el archivo está disponible, la siguiente lectura lo guarda en el mismo mensaje.
+    highLevel.state.mediaAvailable = true;
+    await app.inject({ method: "POST", url: `/api/wiwo-talk/connections/${id}/sync`, headers: person });
+    const after = await photoOf();
+    expect(after.photo.version).toBe(before.photo.version);
+    expect(after.photo.text).not.toContain("[Archivo adjunto]");
+    const mediaUrl = after.photo.contentContext.mediaUrls[0] as string;
+    expect(mediaUrl).toMatch(/^\/api\/media\/whatsapp\/[0-9a-f]{64}\?type=image$/);
+    const file = await app.inject({ method: "GET", url: mediaUrl, headers: person });
+    expect(file.statusCode).toBe(200);
+    expect(file.rawPayload.equals(JPEG_BYTES)).toBe(true);
+    expect(file.headers["content-type"]).toContain("image/jpeg");
+    // Un host fuera de la lista nunca se descarga.
+    expect(after.evil.contentContext?.mediaUrls).toBeUndefined();
+    expect(highLevel.calls.some((call) => call.url.hostname === "evil.example")).toBe(false);
+
+    // Ya guardada, no se vuelve a bajar en cada lectura.
+    const downloads = highLevel.calls.filter((call) => call.url.hostname === "storage.googleapis.com").length;
+    await app.inject({ method: "POST", url: `/api/wiwo-talk/connections/${id}/sync`, headers: person });
+    expect(highLevel.calls.filter((call) => call.url.hostname === "storage.googleapis.com").length).toBe(downloads);
   });
 
   it("lee los ids del aviso con los nombres del workflow o de HighLevel", () => {

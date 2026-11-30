@@ -16,12 +16,13 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { CredentialVault } from "../credential-vault.js";
 import type { SacFlowRepository } from "../repository-contract.js";
 import type { Brand, Interaction, WiwoTalkAgency, WiwoTalkConnection } from "../types.js";
-import { buildWhatsAppInteraction, historyMessageIds } from "../whatsapp/ingest.js";
+import { buildWhatsAppInteraction, historyMessageIds, whatsappExternalId } from "../whatsapp/ingest.js";
 import {
   baseMime,
   mediaKey,
   mediaKindFor,
   WHATSAPP_MEDIA_MAX_BYTES,
+  whatsappMediaUrl,
   type WhatsAppMediaKind,
   type WhatsAppMediaRef,
 } from "../whatsapp/media.js";
@@ -43,14 +44,42 @@ const MESSAGES_PER_CONVERSATION = 50;
 /** Varios avisos del mismo contacto seguidos se leen una sola vez. */
 const WEBHOOK_DEBOUNCE_MS = 1_500;
 const MEDIA_TIMEOUT_MS = 15_000;
+/** Chats con adjuntos sin archivo que se vuelven a leer en cada conciliación, y cuántas veces cada uno. */
+const MEDIA_REPAIR_PER_SYNC = 5;
+const MEDIA_REPAIR_ATTEMPTS = 3;
 /** Hosts desde donde HighLevel sirve los adjuntos. Nada más se descarga. */
 const MEDIA_HOSTS = [
   "storage.googleapis.com",
+  // Buckets de HighLevel como subdominio (p. ej. msgsndr-private.storage.googleapis.com, enlaces
+  // firmados): ahí llegan las imágenes de WhatsApp. Sin esto se veía «[Archivo adjunto]».
+  ".storage.googleapis.com",
   "firebasestorage.googleapis.com",
   ".leadconnectorhq.com",
   ".msgsndr.com",
   ".filesafe.space",
+  ".usercontent.site",
 ];
+/** Redirecciones que se siguen al bajar un adjunto (solo hacia hosts permitidos). */
+const MEDIA_MAX_REDIRECTS = 3;
+/** Tipos genéricos con los que algunos buckets sirven los archivos: se mira el contenido. */
+const GENERIC_MIME = new Set(["", "application/octet-stream", "binary/octet-stream", "application/binary"]);
+
+/** Tipo real de un archivo por sus primeros bytes (cuando el servidor no lo dice). */
+export function sniffMime(data: Buffer): string | undefined {
+  const starts = (...bytes: number[]) => bytes.every((byte, index) => data[index] === byte);
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (starts(0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (starts(0x52, 0x49, 0x46, 0x46) && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  if (starts(0x25, 0x50, 0x44, 0x46)) return "application/pdf";
+  if (starts(0x4f, 0x67, 0x67, 0x53)) return "audio/ogg";
+  if (starts(0x49, 0x44, 0x33) || starts(0xff, 0xfb)) return "audio/mpeg";
+  if (data.subarray(4, 8).toString("latin1") === "ftyp") {
+    const brand = data.subarray(8, 12).toString("latin1");
+    return brand.startsWith("M4A") ? "audio/mp4" : "video/mp4";
+  }
+  return undefined;
+}
 
 export class WiwoTalkServiceError extends Error {
   constructor(readonly statusCode: number, readonly code: string, message: string) {
@@ -145,6 +174,9 @@ export class WiwoTalkService {
   private readonly running = new Map<string, Promise<unknown>>();
   private readonly pendingWebhooks = new Map<string, NodeJS.Timeout>();
   private schedulerTimer?: NodeJS.Timeout;
+
+  /** Intentos de reparar adjuntos por chat (en memoria: un reinicio vuelve a intentar). */
+  private readonly mediaRepairAttempts = new Map<string, number>();
 
   constructor(private readonly options: WiwoTalkServiceOptions) {}
 
@@ -356,14 +388,17 @@ export class WiwoTalkService {
         let newest = cursorMs;
         let created = 0;
         let read = 0;
+        const seen = new Set<string>();
         for (const conversation of conversations) {
           // Sin actividad desde la última conciliación: no hace falta leerla.
           if (conversation.lastMessageDate !== undefined && conversation.lastMessageDate <= cursorMs) continue;
           const result = await this.ingestConversation(client, connection, brand, conversation, initial);
+          seen.add(conversation.id);
           created += result.created;
           read += 1;
           newest = Math.max(newest, conversation.lastMessageDate ?? result.newestMs);
         }
+        if (!initial) read += await this.repairPendingMedia(client, connection, brand, seen);
         const fresh = await this.require(id);
         const at = new Date(this.now()).toISOString();
         await this.save({
@@ -430,7 +465,13 @@ export class WiwoTalkService {
     const page = await client.listMessages(conversation.id, { limit: MESSAGES_PER_CONVERSATION });
     const messages = page.messages.filter(isWhatsAppMessage);
     if (!messages.length) return { created: 0, newestMs: 0 };
-    const normalized = await Promise.all(messages.map((message) => this.normalize(message, conversation, brand)));
+    // Mensajes con adjunto ya guardados: si ya tienen su archivo no se vuelve a bajar; si quedaron
+    // sin él («[Archivo adjunto]», p. ej. antes de aceptar los buckets privados), se repara aquí.
+    const existing = messages.some((message) => message.attachments?.length)
+      ? await this.storedByExternalId(brand.account.id, connection.id)
+      : new Map<string, Interaction>();
+    const normalized = await Promise.all(messages.map((message) => this.normalize(message, conversation, brand, existing.get(whatsappExternalId(connection.id, message.id)))));
+    await this.repairMissingMedia(existing, connection.id, normalized);
     const historyIds = initial ? historyMessageIds(normalized, "link", this.now()) : new Set<string>();
     const name = customerNameOf(conversation);
     const handle = conversation.phone ?? name;
@@ -463,8 +504,76 @@ export class WiwoTalkService {
     return { created: result.created, newestMs };
   }
 
-  private async normalize(message: WiwoTalkMessage, conversation: WiwoTalkConversation, brand: Brand): Promise<NormalizedWhatsAppMessage> {
-    const media = message.attachments?.length ? await this.copyMedia(message.attachments[0]!, brand.id) : undefined;
+  /**
+   * Vuelve a leer los chats con adjuntos guardados sin archivo (aunque no tengan actividad nueva),
+   * unos pocos por conciliación y con tope de intentos por chat, para no insistir con enlaces que
+   * HighLevel ya no entrega.
+   */
+  private async repairPendingMedia(client: WiwoTalkClient, connection: WiwoTalkConnection, brand: Brand, seen: Set<string>): Promise<number> {
+    if (!brand.active || !brand.account.active) return 0;
+    const pending = new Map<string, WiwoTalkConversation>();
+    for (const interaction of await this.options.repository.listInteractions({ accountId: brand.account.id, channel: "whatsapp" })) {
+      const reference = interaction.metricoolRef?.whatsapp;
+      const conversationId = reference?.talkConversationId;
+      if (!reference || reference.provider !== "wiwo_talk" || reference.lineId !== connection.id || reference.media || !conversationId) continue;
+      if (interaction.metricoolRef?.contentContext?.kind !== "attachment" || seen.has(conversationId) || pending.has(conversationId)) continue;
+      const key = `${connection.id}:${conversationId}`;
+      if ((this.mediaRepairAttempts.get(key) ?? 0) >= MEDIA_REPAIR_ATTEMPTS) continue;
+      pending.set(conversationId, {
+        id: conversationId,
+        contactId: reference.chatId,
+        ...(interaction.direction === "inbound" ? { fullName: interaction.customerName } : {}),
+      });
+    }
+    let read = 0;
+    for (const conversation of [...pending.values()].slice(0, MEDIA_REPAIR_PER_SYNC)) {
+      const key = `${connection.id}:${conversation.id}`;
+      this.mediaRepairAttempts.set(key, (this.mediaRepairAttempts.get(key) ?? 0) + 1);
+      await this.ingestConversation(client, connection, brand, conversation, false);
+      read += 1;
+    }
+    return read;
+  }
+
+  /** Mensajes de WhatsApp ya guardados de la cuenta, por id externo. */
+  private async storedByExternalId(accountId: string, connectionId: string): Promise<Map<string, Interaction>> {
+    const prefix = whatsappExternalId(connectionId, "");
+    const found = new Map<string, Interaction>();
+    for (const interaction of await this.options.repository.listInteractions({ accountId, channel: "whatsapp" })) {
+      if (interaction.externalId.startsWith(prefix)) found.set(interaction.externalId, interaction);
+    }
+    return found;
+  }
+
+  /** Pone el archivo a los mensajes ya guardados que habían quedado sin él (no cambia su versión). */
+  private async repairMissingMedia(existing: Map<string, Interaction>, connectionId: string, normalized: NormalizedWhatsAppMessage[]): Promise<void> {
+    for (const message of normalized) {
+      const stored = existing.get(whatsappExternalId(connectionId, message.messageId));
+      const media = message.media;
+      if (!stored || !media || stored.metricoolRef?.whatsapp?.media) continue;
+      await this.options.repository.updateMessageDetail(stored.id, (interaction) => {
+        const reference = interaction.metricoolRef?.whatsapp;
+        if (!interaction.metricoolRef || !reference || reference.media) return false;
+        reference.media = media;
+        interaction.metricoolRef.contentContext = {
+          ...interaction.metricoolRef.contentContext,
+          kind: "attachment",
+          mediaUrls: [whatsappMediaUrl(media.key, media.kind)],
+        };
+        // Con el archivo a la vista sobra la etiqueta: queda solo la leyenda, si había.
+        if (/^\[Archivo adjunto\]\s?/.test(interaction.text)) {
+          interaction.text = interaction.text.replace(/^\[Archivo adjunto\]\s?/, "") || KIND_LABEL[media.kind];
+        }
+        return true;
+      });
+    }
+  }
+
+  private async normalize(message: WiwoTalkMessage, conversation: WiwoTalkConversation, brand: Brand, stored?: Interaction): Promise<NormalizedWhatsAppMessage> {
+    const already = stored?.metricoolRef?.whatsapp?.media;
+    const media = message.attachments?.length
+      ? already ?? await this.copyMedia(message.attachments[0]!, brand.id)
+      : undefined;
     const body = message.body?.trim() ?? "";
     const label = media ? KIND_LABEL[media.kind] : message.attachments?.length ? "[Archivo adjunto]" : "";
     const text = body ? (label ? `${label} ${body}` : body) : label || "[Mensaje sin texto]";
@@ -482,31 +591,57 @@ export class WiwoTalkService {
     };
   }
 
-  /** Copia un adjunto de HighLevel a la API (hosts permitidos, 16 MB, tipos de WhatsApp). */
+  /**
+   * Copia un adjunto de HighLevel a la API (hosts permitidos, 16 MB, tipos de WhatsApp). Sigue
+   * redirecciones solo hacia hosts permitidos y, si el servidor no dice el tipo, lo mira en los
+   * bytes. Cuando no se puede, deja un registro con el host y el motivo (nunca la URL completa).
+   */
   private async copyMedia(url: string, brandId: string): Promise<WhatsAppMediaRef | undefined> {
-    if (!isAllowedMediaUrl(url)) return undefined;
+    const hostOf = (value: string) => {
+      try { return new URL(value).hostname; } catch { return "invalido"; }
+    };
+    const skip = (reason: string, at: string = url) => {
+      this.log("wiwo_talk_media_skipped", { reason, host: hostOf(at) });
+      return undefined;
+    };
+    if (!isAllowedMediaUrl(url)) return skip("host_no_permitido");
     try {
-      const response = await (this.options.fetchImpl ?? fetch)(url, {
-        redirect: "error",
-        signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
-      });
+      let current = url;
+      let response: Response | undefined;
+      for (let hop = 0; hop <= MEDIA_MAX_REDIRECTS; hop += 1) {
+        response = await (this.options.fetchImpl ?? fetch)(current, {
+          redirect: "manual",
+          signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
+        });
+        if (response.status < 300 || response.status >= 400) break;
+        const location = response.headers.get("location");
+        await response.body?.cancel().catch(() => undefined);
+        if (!location) return skip("redireccion_sin_destino", current);
+        const next = new URL(location, current).toString();
+        if (!isAllowedMediaUrl(next)) return skip("redireccion_a_host_no_permitido", next);
+        current = next;
+        response = undefined;
+      }
+      if (!response) return skip("demasiadas_redirecciones", current);
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
-        return undefined;
+        return skip(`http_${response.status}`, current);
       }
       const declared = Number(response.headers.get("content-length"));
       if (Number.isFinite(declared) && declared > WHATSAPP_MEDIA_MAX_BYTES) {
         await response.body?.cancel().catch(() => undefined);
-        return undefined;
+        return skip("demasiado_grande", current);
       }
-      const mimeType = baseMime(response.headers.get("content-type") ?? undefined);
-      const kind = mediaKindFor(mimeType);
-      if (!kind) {
+      const declaredMime = baseMime(response.headers.get("content-type") ?? undefined);
+      if (!GENERIC_MIME.has(declaredMime) && !mediaKindFor(declaredMime)) {
         await response.body?.cancel().catch(() => undefined);
-        return undefined;
+        return skip("tipo_no_aceptado", current);
       }
       const data = Buffer.from(await response.arrayBuffer());
-      if (!data.length || data.length > WHATSAPP_MEDIA_MAX_BYTES) return undefined;
+      if (!data.length || data.length > WHATSAPP_MEDIA_MAX_BYTES) return skip("tamano_invalido", current);
+      const mimeType = GENERIC_MIME.has(declaredMime) ? sniffMime(data) ?? declaredMime : declaredMime;
+      const kind = mediaKindFor(mimeType);
+      if (!kind) return skip("tipo_no_aceptado", current);
       const key = mediaKey(data);
       await this.options.repository.saveWhatsAppMedia({
         key,
@@ -518,8 +653,8 @@ export class WiwoTalkService {
         createdAt: new Date(this.now()).toISOString(),
       });
       return { key, mimeType, kind, size: data.length };
-    } catch {
-      return undefined;
+    } catch (error) {
+      return skip(error instanceof Error && error.name === "TimeoutError" ? "tiempo_agotado" : "error_de_red");
     }
   }
 

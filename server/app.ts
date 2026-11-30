@@ -1808,6 +1808,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     vault: new CredentialVault(config.automation.credentialEncryptionKey),
     ingest: ingestWhatsAppInteractions,
     demoMode: config.demoMode,
+    // Solo eventos y datos técnicos (ids de conexión, hosts, motivos): nunca texto ni números.
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
     ...(options.wiwoTalkFetch ? { fetchImpl: options.wiwoTalkFetch } : {}),
   });
   // Roles asignados desde "Usuarios y roles": la identidad los consulta en cada solicitud.
