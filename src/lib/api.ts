@@ -139,6 +139,8 @@ type ApiInteraction = {
   contentContext?: InteractionContentContext;
   reportTriage?: ReportTriage;
   noise?: NoiseSignal;
+  theme?: Interaction["theme"];
+  critical?: boolean;
 };
 
 type ApiInboxContact = {
@@ -693,6 +695,8 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       postContext: replyTarget?.postContext ?? contact.latest.postContext,
       contentContext: contact.latest.contentContext,
       noise: replyTarget?.noise,
+      ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
+      ...(replyTarget?.critical ? { critical: true } : {}),
       conversationSummary: {
         messageCount: contact.messageCount,
         pendingCount: contact.pendingCount,
@@ -745,6 +749,8 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     contentContext: interaction.contentContext,
     responseSummary: interaction.responseText,
     noise: interaction.noise,
+    ...(interaction.theme ? { theme: interaction.theme } : {}),
+    ...(interaction.critical ? { critical: true } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 }
 

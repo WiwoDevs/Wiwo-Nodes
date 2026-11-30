@@ -3139,3 +3139,30 @@ input[type="search"]::-ms-clear { display: none; }
   .smart-display__theme { grid-template-columns: minmax(0, 1fr) 56px; }
   .smart-display__bar { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Clasificación en Mensajes directos y Comentarios (pedido del usuario, noviembre 2026). */
+.classification-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.classification-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.classification-tag--critical { border-color: #e5484d; color: #fff; background: #e5484d; }
+.classification-tag--urgent { border-color: #e5484d; color: #e5484d; background: transparent; }
+.classification-tag--high { border-color: #f5a524; color: #b4740a; background: transparent; }
+:root[data-theme="dark"] .classification-tag--high { color: #f5a524; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .classification-tag--high { color: #f5a524; } }
+.classification-tag--review { font-weight: 600; }
+.classification-tag--theme { color: var(--neo-muted-fg); font-weight: 600; }
+.classification-tag--social { border-color: #e5484d; color: #e5484d; }
+.classification-tag--reclamo { color: #b4740a; }
+.classification-tag--sensible { color: var(--neo-fg); }

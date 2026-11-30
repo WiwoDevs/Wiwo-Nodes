@@ -93,3 +93,15 @@ describe("Smart Display de SAC", () => {
     expect(data.critical.accounts.map((row) => [row.brandId, row.dms, row.comments])).toEqual([["a", 1, 0], ["b", 0, 1]]);
   });
 });
+
+describe("clasificación en las listas", () => {
+  it("la bandeja envía el tema y si es crítico del mensaje del cliente", async () => {
+    const { publicInboxInteraction } = await import("../../server/inbox-contacts.js");
+    const critical = publicInboxInteraction(message("a", "Los voy a funar por esto", { type: "dm" }));
+    expect(critical).toMatchObject({ theme: "social", critical: true });
+    const general = publicInboxInteraction(message("a", "¿Tienen talla 40?", { type: "dm", category: "stock" }));
+    expect(general.theme).toBe("general");
+    expect(general.critical).toBeUndefined();
+    expect(publicInboxInteraction(message("a", "Hola", { direction: "outbound" })).theme).toBeUndefined();
+  });
+});
