@@ -2959,3 +2959,98 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   .ai-agent-brands { position: static; }
   .ai-agent-try { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Asistente IA · lista de marcas (pedido del usuario, noviembre 2026): más ancha, con la foto de
+   cada marca, el estado completo y una barra visible para bajar. */
+.ai-agent-layout { grid-template-columns: minmax(290px, 340px) minmax(0, 1fr); }
+.ai-agent-brands {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 120px);
+  padding: 14px 10px 10px 14px;
+  overflow: hidden;
+}
+.ai-agent-brands__header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-right: 4px; }
+.ai-agent-brands__header small { color: var(--neo-muted-fg); font-size: 11.5px; }
+.ai-agent-brands__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  padding: 0 12px;
+  border: 1px solid var(--neo-border);
+  border-radius: 10px;
+  color: var(--neo-muted-fg);
+  background: var(--neo-input, var(--neo-canvas));
+}
+.ai-agent-brands__search:focus-within { border-color: var(--neo-blue); box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.ai-agent-brands__search input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 0;
+  outline: 0;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+}
+.ai-agent-brands .ai-agent-brands__list {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 2px;
+  max-height: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--neo-muted-fg) transparent;
+}
+.ai-agent-brands__list::-webkit-scrollbar { display: block; width: 10px; }
+.ai-agent-brands__list::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: var(--neo-muted-fg);
+  background-clip: content-box;
+}
+.ai-agent-brands .ai-agent-brands__list li button {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 7px 8px;
+}
+.ai-agent-brands__avatar {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ai-agent-brands__avatar .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; }
+.ai-agent-brands .ai-agent-state { white-space: nowrap; }
+@media (max-width: 900px) {
+  .ai-agent-layout { grid-template-columns: minmax(0, 1fr); }
+  .ai-agent-brands { max-height: 360px; }
+}
+.ai-agent-brands .ai-agent-brands__search input[type="search"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Asistente IA · leer el sitio de la marca. */
+.ai-agent-learn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.ai-agent-learn__pages { margin: 0; color: var(--neo-muted-fg); font-size: 12px; line-height: 1.45; }
+@media (max-width: 700px) { .ai-agent-learn { grid-template-columns: minmax(0, 1fr); } }

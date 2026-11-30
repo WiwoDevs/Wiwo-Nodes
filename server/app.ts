@@ -61,6 +61,7 @@ import {
   brandAiAgentSchema,
   brandAiAgentPreviewSchema,
   brandAiAgentImproveSchema,
+  brandAiAgentLearnSchema,
   userWhatsAppSchema,
   notificationsSeenSchema,
   messageVolumeQuerySchema,
@@ -137,6 +138,7 @@ import {
   threadHistory,
 } from "./ai-reply-draft.js";
 import { AGENT_CHANNELS, AgentReplyError, AiAgentRunner, defaultAgent, generateAgentReply, improveAgentText, sensitiveForAgent, wantsHuman } from "./ai-agent.js";
+import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { InboxChangeLog, MAX_LIVE_CLIENTS, trackInteractionChanges } from "./inbox-live.js";
 import type {
   ActorContext,
@@ -250,6 +252,9 @@ export interface BuildAppOptions {
   thumbnailFetcher?: ThumbnailFetcher;
   /** API de WiWO Talk (HighLevel) simulada (pruebas); por defecto `fetch`. */
   wiwoTalkFetch?: FetchLike;
+  /** Pruebas: descarga y DNS de «Leer el sitio con IA». */
+  websiteFetch?: (input: string, init?: RequestInit) => Promise<Response>;
+  websiteLookup?: LookupFn;
 }
 
 export interface SacFlowApp extends FastifyInstance {
@@ -4228,6 +4233,31 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       return { data: { text }, meta: { ...apiMeta(config), externalWrites: false } };
     } catch (error) {
       if (error instanceof AgentReplyError) throw new ApiError(502, "AI_AGENT_FAILED", error.message);
+      throw error;
+    }
+  });
+
+  // Leer el sitio de la marca: como mucho una lectura cada 30 s por persona (descarga páginas y llama a la IA).
+  const learnCooldown = new Map<string, number>();
+  app.post("/api/brands/:brandId/ai-agent/learn", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAiAgentLearnSchema.parse(request.body);
+    if (!aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    if (!aiAllowedForBrand(brand.id)) throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    const last = learnCooldown.get(actor.userId) ?? 0;
+    if (Date.now() - last < 30_000) throw new ApiError(429, "LEARN_TOO_SOON", "Espera unos segundos antes de volver a leer un sitio.");
+    learnCooldown.set(actor.userId, Date.now());
+    try {
+      const result = await learnFromWebsite({ brandName: brand.name, urls: body.urls }, aiProviderState.provider, {
+        ...(options.websiteFetch ? { fetchImpl: options.websiteFetch } : {}),
+        ...(options.websiteLookup ? { lookup: options.websiteLookup } : {}),
+      });
+      request.log.info({ event: "ai_agent_learned", brandId: brand.id, pages: result.pages.length, read: result.pages.filter((page) => page.ok).length }, "Sitio leído para el asistente.");
+      return { data: result, meta: { ...apiMeta(config), externalWrites: false } };
+    } catch (error) {
+      if (error instanceof WebsiteKnowledgeError) throw new ApiError(422, error.code, error.message);
       throw error;
     }
   });

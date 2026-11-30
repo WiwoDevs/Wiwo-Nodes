@@ -1010,6 +1010,8 @@ export interface BrandAiAgentPersona {
   knowledge: string;
   /** Palabras o temas que nunca usa. */
   neverSay: string[];
+  /** Sitio web de la marca (para «Leer el sitio con IA»). */
+  website?: string;
 }
 
 export interface BrandAiAgentDefaultMessage {
