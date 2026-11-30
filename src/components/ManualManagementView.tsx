@@ -1521,6 +1521,18 @@ export function ManualManagementView({
                               {WHATSAPP_STATUS_LABEL[message.whatsapp.status]}
                             </small>
                           ) : null}
+                          {/* Lo que hizo el asistente IA de la marca con este mensaje del cliente. */}
+                          {message.aiAgent?.repliedBy ? (
+                            <small className="manual-inbox-message__ai">Respondió la IA · {message.aiAgent.repliedBy}</small>
+                          ) : null}
+                          {message.aiAgent?.handoffReason && !message.aiAgent.practiceText ? (
+                            <small className="manual-inbox-message__ai is-handoff">La IA lo pasó a una persona: {message.aiAgent.handoffReason}</small>
+                          ) : null}
+                          {message.aiAgent?.practiceText ? (
+                            <small className="manual-inbox-message__ai is-practice">
+                              <strong>IA en práctica{message.aiAgent.handoffReason ? ` · la pasaría a una persona (${message.aiAgent.handoffReason})` : ""}:</strong> {message.aiAgent.practiceText}
+                            </small>
+                          ) : null}
                           {message.id === visibleDetail.id ? <small>Respuesta dirigida a este caso exacto</small> : null}
                         </li>
                       ))}

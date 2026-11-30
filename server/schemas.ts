@@ -326,6 +326,8 @@ export const replySchema = z.object({
   attachmentKey: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   /** Solo WhatsApp: citar el mensaje del cliente al responder. */
   quote: z.boolean().default(false),
+  /** Envío del asistente IA de la marca (solo el actor de servicio interno). */
+  aiAgent: z.boolean().default(false),
 }).strict().refine(
   // Sin adjunto el texto es obligatorio; con adjunto puede ir vacío (el archivo es el mensaje).
   (value) => value.text.length > 0 || Boolean(value.attachmentKey && value.mode === "send"),
@@ -463,6 +465,45 @@ export const userPermissionsSchema = z.object({
 }).strict();
 
 /** Clientes ocultos para una persona (solo admin principal); lista vacía = ve todos. */
+/** Asistente IA de una marca (personalidad, mensajes por defecto y si responde solo). */
+export const brandAiAgentSchema = z.object({
+  enabled: z.boolean(),
+  channels: z.array(z.enum(["instagram", "facebook"])).max(2).default(["instagram", "facebook"]),
+  persona: z.object({
+    name: z.string().trim().max(60).default(""),
+    tone: z.string().trim().max(300).default(""),
+    formality: z.enum(["tu", "usted"]).default("tu"),
+    emojis: z.boolean().default(false),
+    greeting: z.string().trim().max(300).default(""),
+    signOff: z.string().trim().max(200).default(""),
+    knowledge: z.string().trim().max(4_000).default(""),
+    neverSay: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+  }).strict(),
+  handoff: z.object({
+    keywords: z.array(z.string().trim().min(2).max(60)).max(30).default([]),
+    message: z.string().trim().max(500).default(""),
+    maxAiReplies: z.number().int().min(1).max(20).default(6),
+  }).strict(),
+  defaultMessages: z.array(z.object({
+    id: z.string().trim().min(1).max(60),
+    label: z.string().trim().min(1).max(80),
+    text: z.string().trim().min(1).max(1_000),
+  }).strict()).max(30).default([]),
+}).strict();
+
+/** Probar el asistente con un mensaje de ejemplo (con la configuración aún sin guardar). */
+export const brandAiAgentPreviewSchema = z.object({
+  message: z.string().trim().min(1).max(1_000),
+  agent: brandAiAgentSchema,
+}).strict();
+
+/** Mejorar con IA un texto del asistente (mensaje por defecto, saludo, traspaso). */
+export const brandAiAgentImproveSchema = z.object({
+  text: z.string().trim().min(1).max(1_000),
+  instruction: z.string().trim().max(300).optional(),
+  agent: brandAiAgentSchema,
+}).strict();
+
 export const userHiddenBrandsSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   brandIds: z.array(z.string().trim().min(1).max(100)).max(500),

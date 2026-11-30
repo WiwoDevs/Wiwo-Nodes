@@ -152,6 +152,8 @@ export interface AppConfig {
     intervalSeconds: number;
     lookbackDays: number;
     timeoutMs: number;
+    /** Cada cuánto el asistente IA por marca mira los DMs nuevos (0 = no corre). */
+    agentIntervalMs: number;
   };
   serveFrontend: boolean;
   frontendDir: string;
@@ -239,6 +241,7 @@ function loadAiConfig(env: NodeJS.ProcessEnv): AppConfig["ai"] {
     intervalSeconds: z.coerce.number().int().min(30).max(86_400).parse(env.SAC_FLOW_AI_INTERVAL_SECONDS || 300),
     lookbackDays: z.coerce.number().int().min(1).max(400).parse(env.SAC_FLOW_AI_LOOKBACK_DAYS || 7),
     timeoutMs: z.coerce.number().int().min(5_000).max(300_000).parse(env.SAC_FLOW_AI_TIMEOUT_MS || 60_000),
+    agentIntervalMs: z.coerce.number().int().min(0).max(3_600).parse(env.SAC_FLOW_AI_AGENT_INTERVAL_SECONDS ?? 20) * 1_000,
   };
 }
 
