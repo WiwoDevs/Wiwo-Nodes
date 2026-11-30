@@ -91,7 +91,7 @@ export interface ManualManagementViewProps {
    * es público y se agrupa por publicación. Sin valor, la vista muestra ambas.
    */
   surfaceKind?: "dm" | "comment";
-  /** Título y bajada propios (Gestión WhatsApp usa la misma vista que Gestión DMs). */
+  /** Título y bajada propios (DM WhatsApp usa la misma vista que Gestión DMs). */
   heading?: { title: string; description: string };
   /** Controles extra junto al selector de cuenta (p. ej. Números de WhatsApp). */
   headerActions?: ReactNode;
@@ -997,14 +997,14 @@ export function ManualManagementView({
   const accountOptions = [...accounts]
     .map((account) => ({ account, inWindow: pendingCounts?.[account.id]?.inWindow ?? 0, total: pendingCounts?.[account.id]?.total ?? 0 }))
     .sort((left, right) => right.inWindow - left.inWindow || right.total - left.total || left.account.name.localeCompare(right.account.name, "es"));
-  // Selector con búsqueda, como el de la Bandeja SAC: número verde = casos en plazo; debajo, los vencidos.
+  // Selector con búsqueda (variante detallada): número verde = por responder en plazo; aparte, los vencidos.
   const accountInWindowCounts = Object.fromEntries(accountOptions.map(({ account, inWindow }) => [account.id, inWindow]));
-  const accountExtraDetail = Object.fromEntries(accountOptions.map(({ account, inWindow, total }) => [
-    account.id,
-    pendingCounts
-      ? [inWindow ? null : "sin casos en plazo", total > inWindow ? `${total - inWindow} vencidos` : null].filter(Boolean).join(" · ")
-      : "",
-  ]));
+  const accountExpiredCounts = pendingCounts
+    ? Object.fromEntries(accountOptions.map(({ account, inWindow, total }) => [account.id, Math.max(0, total - inWindow)]))
+    : undefined;
+  const whatsappSurface = accounts.length > 0 && accounts.every((account) => account.channels.every((channel) => channel.platform === "whatsapp"));
+  const pickerNoun = surfaceKind === "comment" ? "comentarios" : "mensajes";
+  const pickerWindow = surfaceKind === "comment" ? "24 horas" : "7 días";
 
   return (
     <section className="manual-inbox-view" aria-labelledby="manual-inbox-title">
@@ -1030,8 +1030,16 @@ export function ManualManagementView({
             value={selectedAccountId ?? ""}
             onChange={(id) => requestAccountChange(id)}
             inWindowCounts={accountInWindowCounts}
-            extraDetail={accountExtraDetail}
-            countLabel="Casos en plazo"
+            expiredCounts={accountExpiredCounts}
+            variant="detailed"
+            countLabel={`${pickerNoun[0]!.toUpperCase()}${pickerNoun.slice(1)} por responder dentro del plazo`}
+            countCaption="por responder"
+            intro={
+              <>
+                Elige la cuenta que vas a atender. El <span className="account-filter__intro-pill">número</span> son los {pickerNoun} por responder
+                {whatsappSurface ? " dentro del plazo" : ` dentro del plazo de Meta (${pickerWindow})`}; los vencidos ya están fuera de plazo.
+              </>
+            }
             hideAll
             sortByCount
             disabled={accounts.length === 0 || isSaving}

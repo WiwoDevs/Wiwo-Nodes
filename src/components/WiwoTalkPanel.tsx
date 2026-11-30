@@ -194,7 +194,7 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
     try {
       await simulateWiwoTalkMessage(connection.id);
       onChanged?.();
-      onNotify("success", "Mensaje de prueba recibido", `${connection.label} · revisa Gestión WhatsApp.`);
+      onNotify("success", "Mensaje de prueba recibido", `${connection.label} · revisa DM WhatsApp.`);
     } catch (error) {
       onNotify("warning", "No se pudo simular el mensaje", error instanceof Error ? error.message : undefined);
     } finally {
@@ -374,7 +374,7 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
             <label className="form-field">
               <span>Nombre de la conexión</span>
               <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="Ej.: WhatsApp del cliente" required disabled={creating} />
-              <small>Con este nombre aparece la cuenta en Gestión WhatsApp.</small>
+              <small>Con este nombre aparece la cuenta en DM WhatsApp.</small>
             </label>
             <label className="form-field">
               <span>Location ID de la subcuenta</span>

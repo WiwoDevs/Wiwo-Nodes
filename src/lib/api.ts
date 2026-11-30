@@ -580,14 +580,20 @@ function mapAccounts(
     };
     const hasReference = state.referenceStored || state.source === "env" || state.source === "fallback";
     const configured = state.liveReady;
+    // Cuentas que solo tienen WhatsApp (conexiones de WiWO Talk): no usan Metricool, así que no
+    // cuentan como «con alertas» por no tenerlo; su conexión se ve en DM WhatsApp.
+    const whatsappOnly = brand.account.channels.length > 0
+      && brand.account.channels.every((channel) => channel === "whatsapp");
     const health = !brand.active || !brand.account.active
       ? "disconnected"
-      : configured
+      : configured || whatsappOnly
         ? "healthy"
         : hasReference
           ? "attention"
           : "disconnected";
-    const healthDetail = configured
+    const healthDetail = whatsappOnly
+      ? "WhatsApp conectado por WiWO Talk; no usa Metricool"
+      : configured
       ? "Cuenta lista para modo conectado"
       : hasReference
         ? state.tokenConfigured
@@ -611,7 +617,7 @@ function mapAccounts(
       accountHandle: brand.account.handle,
       name: brand.name,
       initials: initials(brand.name),
-      category: configured ? "Metricool listo" : hasReference ? "Referencia Metricool guardada" : "Pendiente de conexión",
+      category: whatsappOnly ? "WhatsApp · WiWO Talk" : configured ? "Metricool listo" : hasReference ? "Referencia Metricool guardada" : "Pendiente de conexión",
       manager: "Sin asignar",
       metricoolBlogId: hasReference ? `oculto · ${sourceLabel}` : "pendiente",
       metricoolReferenceStored: state.referenceStored,
@@ -637,7 +643,7 @@ function mapAccounts(
         platform: channel,
         username: brand.account.handle,
         externalId: `${brand.account.id}-${channel}`,
-        status: health === "disconnected" ? "disconnected" : configured ? "connected" : "degraded",
+        status: health === "disconnected" ? "disconnected" : configured || whatsappOnly ? "connected" : "degraded",
         lastSyncAt,
       })),
     };

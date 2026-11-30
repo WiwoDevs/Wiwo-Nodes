@@ -1,8 +1,8 @@
 # WhatsApp en wiwo.sac
 
-> **Noviembre 2026:** por pedido del usuario, la conexión directa (**Números de WhatsApp**, Baileys) se quitó de la web. Gestión WhatsApp solo ofrece **WiWO Talk** ([WIWO_TALK.md](WIWO_TALK.md)). El código, el worker y las rutas de abajo siguen en el servidor y los chats ya recibidos se siguen viendo, pero ya no hay botón para vincular números.
+> **Noviembre 2026:** por pedido del usuario, la conexión directa (**Números de WhatsApp**, Baileys) se quitó de la web. DM WhatsApp solo ofrece **WiWO Talk** ([WIWO_TALK.md](WIWO_TALK.md)). El código, el worker y las rutas de abajo siguen en el servidor y los chats ya recibidos se siguen viendo, pero ya no hay botón para vincular números.
 
-Los mensajes de WhatsApp de las marcas entran a la bandeja y se responden desde **Gestión WhatsApp** (grupo Bandejas), con el mismo flujo de entrega auditable que los DMs de Metricool. La conexión usa **Baileys** (`@whiskeysockets/baileys`, versión fija `7.0.0-rc14`), que vincula cada número como un dispositivo de **WhatsApp Web**. Baileys queda detrás de un adaptador, así que se puede cambiar a la API oficial de Meta sin tocar la web ni la bandeja.
+Los mensajes de WhatsApp de las marcas entran a la bandeja y se responden desde **DM WhatsApp** (grupo Bandejas), con el mismo flujo de entrega auditable que los DMs de Metricool. La conexión usa **Baileys** (`@whiskeysockets/baileys`, versión fija `7.0.0-rc14`), que vincula cada número como un dispositivo de **WhatsApp Web**. Baileys queda detrás de un adaptador, así que se puede cambiar a la API oficial de Meta sin tocar la web ni la bandeja.
 
 ## Riesgos (leer antes de vincular un número)
 
@@ -35,7 +35,7 @@ Teléfono de la marca ──(WhatsApp Web)── worker de WhatsApp ──(rutas
 - **Mensajes entrantes.** Se guardan como interacciones `channel: "whatsapp"`, `source: "whatsapp"`, `type: "dm"`, con `externalId` estable `wa:<lineId>:<messageId>` (un reenvío no duplica). Pasan por `insertInteractions` y el protocolo SAC, como los de Metricool, así que la bandeja en vivo los ve al instante. En `metricoolRef`, `conversationId`/`actorId`/`recipient` llevan la clave del chat, para que la bandeja agrupe por persona, y `whatsapp` guarda `{ lineId, chatId, messageId }`. Se ignoran grupos, estados, listas de difusión, canales, reacciones y mensajes técnicos.
 - **Respuestas desde el teléfono.** Un mensaje escrito en el teléfono de la marca entra como saliente y cierra el caso como "Respondido por el equipo".
 - **Responder.** Se usa `POST /api/interactions/:id/reply`, como cualquier DM. Para WhatsApp la API deja la entrega `pending` ("en cola") y responde `meta.delivery: "queued"`. Cuando el número está conectado y cumplió su pausa, el worker la reserva con un lease de 2 min, marca el chat como leído, muestra "escribiendo…", envía y confirma (`sent` con el id del mensaje). Si el envío falla antes de escribir en la conexión, queda `failed`. Si no se sabe si salió, queda `uncertain` y se concilia a mano, nunca se reenvía sola. El eco del mensaje enviado no vuelve como mensaje nuevo.
-- **Por persona, en la base.** Quién usa WhatsApp no es una variable de entorno: es un ajuste individual de cada persona (**Usuarios y roles → persona → WhatsApp**, `user_access.whatsapp_enabled`), **activado por defecto** para todas (migración `0025_user_whatsapp_enabled.sql`). Solo un admin lo apaga; apagado, la persona no ve Gestión WhatsApp y la API rechaza sus envíos (`403 WHATSAPP_DISABLED_FOR_USER`). `SAC_FLOW_DISABLE_OUTBOUND_SENDS` y `SAC_FLOW_ENABLE_MANUAL_REPLIES` siguen gobernando solo Metricool.
+- **Por persona, en la base.** Quién usa WhatsApp no es una variable de entorno: es un ajuste individual de cada persona (**Usuarios y roles → persona → WhatsApp**, `user_access.whatsapp_enabled`), **activado por defecto** para todas (migración `0025_user_whatsapp_enabled.sql`). Solo un admin lo apaga; apagado, la persona no ve DM WhatsApp y la API rechaza sus envíos (`403 WHATSAPP_DISABLED_FOR_USER`). `SAC_FLOW_DISABLE_OUTBOUND_SENDS` y `SAC_FLOW_ENABLE_MANUAL_REPLIES` siguen gobernando solo Metricool.
 - **Sin envío automático.** WhatsApp solo envía lo que aprobó una persona: la API rechaza `approvedByHuman: false` (`WHATSAPP_HUMAN_ONLY`), la cola automática salta WhatsApp y el protocolo SAC nunca recomienda `auto_reply` efectivo para este canal (`WHATSAPP_MANUAL_ONLY`).
 - **Una marca por número.** Cada número (`whatsapp_lines`) pertenece a una marca, y sus chats entran a la cuenta de esa marca. Un cliente oculto no recibe mensajes de WhatsApp.
 
@@ -44,7 +44,7 @@ Teléfono de la marca ──(WhatsApp Web)── worker de WhatsApp ──(rutas
 WhatsApp solo deja traer mensajes anteriores a la vinculación de dos formas, y siempre que el teléfono esté encendido y con internet:
 
 1. **Al vincular.** En **Números de WhatsApp**, marca **Traer el historial del teléfono al vincular** antes de agregar o volver a vincular el número (`importHistory`; se guarda en `whatsapp_lines.import_history`). El worker le pide al teléfono el historial completo (`syncFullHistory`). Cuánto entrega lo decide WhatsApp: suelen ser meses, no años. Para un número ya vinculado sin esta opción, hay que desvincularlo y volver a vincularlo con la casilla marcada.
-2. **Por chat, después.** **Cargar anteriores**, en la cabecera del historial de un chat de Gestión WhatsApp, pide al teléfono hasta 50 mensajes previos al más antiguo que ya tiene wiwo.sac (`POST /api/whatsapp/history`, con una espera de 20 s por chat). Sirve para chats que ya existen en wiwo.sac.
+2. **Por chat, después.** **Cargar anteriores**, en la cabecera del historial de un chat de DM WhatsApp, pide al teléfono hasta 50 mensajes previos al más antiguo que ya tiene wiwo.sac (`POST /api/whatsapp/history`, con una espera de 20 s por chat). Sirve para chats que ya existen en wiwo.sac.
 
 Cómo se guarda (`server/whatsapp/ingest.ts`):
 
@@ -100,9 +100,9 @@ Si un mensaje no cabe en el ritmo, espera su turno en la cola; nunca se descarta
    Con la clave, WhatsApp queda en vivo y cada persona lo tiene activado salvo que un admin se lo apague.
    Genera la clave con `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 2. `npm run dev:all` en una terminal y `npm run dev:whatsapp` en otra. Si tu `.env` tiene `SAC_FLOW_INTERNAL_API_URL=http://api:8787` (la dirección dentro de Docker), arranca el worker con `SAC_FLOW_INTERNAL_API_URL=http://127.0.0.1:8787`.
-3. Entra como **admin** (`SAC_FLOW_AUTH_ADMIN_EMAILS`, o cualquier admin si no hay inicio de sesión) → **Gestión WhatsApp** → **Números de WhatsApp** → **Agregar número**. Elige la marca y "Escanear QR" (o "Código de 8 caracteres" con el número de la marca).
+3. Entra como **admin** (`SAC_FLOW_AUTH_ADMIN_EMAILS`, o cualquier admin si no hay inicio de sesión) → **DM WhatsApp** → **Números de WhatsApp** → **Agregar número**. Elige la marca y "Escanear QR" (o "Código de 8 caracteres" con el número de la marca).
 4. En el teléfono: WhatsApp → **Dispositivos vinculados** → **Vincular un dispositivo** → escanea el QR. Con código: **Vincular con número de teléfono** e ingresa el código.
-5. Escríbele al número desde otro teléfono: el mensaje aparece en Gestión WhatsApp. Responde y mira cómo sale con "escribiendo…".
+5. Escríbele al número desde otro teléfono: el mensaje aparece en DM WhatsApp. Responde y mira cómo sale con "escribiendo…".
 
 ### Modo demo (sin conexión real)
 

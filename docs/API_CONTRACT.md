@@ -553,7 +553,7 @@ Techlab debe exponer esta ruta solo detrás del gateway/red de observabilidad y 
 
 ### `PUT /api/admin/users/whatsapp`
 
-Solo admins (`403` para los demás). Body `{ email, enabled }`: activa o apaga WhatsApp para una persona de la lista (`404 USER_NOT_FOUND` si no está). Apagado, no ve Gestión WhatsApp y la API rechaza sus envíos por WhatsApp (`403 WHATSAPP_DISABLED_FOR_USER`); sus casos y el historial no cambian. Se guarda en `user_access.whatsapp_enabled` (migración `0025_user_whatsapp_enabled.sql`, `true` por defecto para todas las personas) con `whatsapp_updated_by/at`. Responde la lista de Usuarios con `user`; cada persona trae `whatsappEnabled` (y `whatsappUpdatedBy/At` cuando está apagado), y `GET /api/me` trae `whatsappEnabled` de quien inicia sesión.
+Solo admins (`403` para los demás). Body `{ email, enabled }`: activa o apaga WhatsApp para una persona de la lista (`404 USER_NOT_FOUND` si no está). Apagado, no ve DM WhatsApp y la API rechaza sus envíos por WhatsApp (`403 WHATSAPP_DISABLED_FOR_USER`); sus casos y el historial no cambian. Se guarda en `user_access.whatsapp_enabled` (migración `0025_user_whatsapp_enabled.sql`, `true` por defecto para todas las personas) con `whatsapp_updated_by/at`. Responde la lista de Usuarios con `user`; cada persona trae `whatsappEnabled` (y `whatsappUpdatedBy/At` cuando está apagado), y `GET /api/me` trae `whatsappEnabled` de quien inicia sesión.
 
 ### `GET /api/me`
 
@@ -1334,7 +1334,7 @@ Números de WhatsApp vinculados por Baileys (WhatsApp Web, no oficial) detrás d
 
 ### WiWO Talk
 
-Subcuentas de WiWO Talk (HighLevel con marca blanca) cuyo WhatsApp se atiende desde Gestión WhatsApp. Runbook: [WIWO_TALK.md](WIWO_TALK.md).
+Subcuentas de WiWO Talk (HighLevel con marca blanca) cuyo WhatsApp se atiende desde DM WhatsApp. Runbook: [WIWO_TALK.md](WIWO_TALK.md).
 - **Claves en la base.** El token de integración privada y el secreto del webhook de cada conexión se guardan cifrados (`wiwo_talk_connections.encrypted_secrets`, migración `0028_wiwo_talk_connections.sql`), nunca en variables de entorno, y el token no vuelve al navegador.
 - **Quién.** Cualquier admin, principal o asignado (`403 MASTER_ADMIN_REQUIRED` para los demás).
 

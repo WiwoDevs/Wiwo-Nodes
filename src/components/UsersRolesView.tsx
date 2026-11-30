@@ -193,8 +193,8 @@ export function UsersRolesView({ onToast, brands = [], brandsLoading = false }: 
             tone: "success",
             title: enabled ? "WhatsApp activado" : "WhatsApp apagado",
             detail: enabled
-              ? `${user.name || user.email} puede usar Gestión WhatsApp y enviar por WhatsApp.`
-              : `${user.name || user.email} deja de ver Gestión WhatsApp y no puede enviar por WhatsApp.`,
+              ? `${user.name || user.email} puede usar DM WhatsApp y enviar por WhatsApp.`
+              : `${user.name || user.email} deja de ver DM WhatsApp y no puede enviar por WhatsApp.`,
           }))}
           onSavePermissions={(user, permissions) => run(`user:${user.email}`, () => setUserPermissions(user.email, permissions), () => ({
             tone: "success",
@@ -440,8 +440,8 @@ function PeopleTab({ data, loading, busy, roleName, onApplyRole, onOpenRoles, on
                 <dd>
                   {role.id === "admin"
                     ? "Todo, incluida la administración."
-                    : role.permissions.length
-                      ? role.permissions.map((key) => data?.permissions.find((permission) => permission.key === key)?.label ?? key).join(", ")
+                    : role.permissions.some((key) => data?.permissions.some((permission) => permission.key === key))
+                      ? role.permissions.flatMap((key) => data?.permissions.find((permission) => permission.key === key)?.label ?? []).join(", ")
                       : "Solo lectura."}
                 </dd>
               </div>
@@ -705,12 +705,12 @@ function PersonDrawer({ user, data, busy, roleName, roleOptions, onClose, onAppl
                 />
                 <span>
                   <strong>Puede usar WhatsApp</strong>
-                  <small>Ve Gestión WhatsApp y envía respuestas por WhatsApp.</small>
+                  <small>Ve DM WhatsApp y envía respuestas por WhatsApp.</small>
                 </span>
               </label>
               <p className="users-roles-drawer__hint">
                 {master
-                  ? "Activado por defecto para todas las personas. Apagado, no ve Gestión WhatsApp y la API rechaza sus envíos; sus casos no cambian."
+                  ? "Activado por defecto para todas las personas. Apagado, no ve DM WhatsApp y la API rechaza sus envíos; sus casos no cambian."
                   : "Solo un admin lo cambia."}
                 {user.whatsappEnabled === false && user.whatsappUpdatedBy ? ` Apagado por ${user.whatsappUpdatedBy}${when(user.whatsappUpdatedAt) ? ` (${when(user.whatsappUpdatedAt)})` : ""}.` : ""}
               </p>
@@ -859,7 +859,7 @@ function RolesTab({ data, busy, onSave, onCreate, onRemove }: RolesTabProps) {
                 <span className="users-roles-role-items__copy">
                   <strong>{role.name}</strong>
                   <small>
-                    {role.id === "admin" ? "Todos los permisos" : `${role.permissions.length} de ${catalog.length} permisos`}
+                    {role.id === "admin" ? "Todos los permisos" : `${role.permissions.filter((key) => catalog.some((permission) => permission.key === key)).length} de ${catalog.length} permisos`}
                     {` · ${role.userCount} persona${role.userCount === 1 ? "" : "s"}`}
                   </small>
                 </span>
@@ -894,7 +894,7 @@ function RolesTab({ data, busy, onSave, onCreate, onRemove }: RolesTabProps) {
             </label>
           ) : null}
 
-          <p className="users-roles-editor__base">Todos los roles pueden ver bandejas, conversaciones, resumen, cuentas y flujos de sus marcas.</p>
+          <p className="users-roles-editor__base">Todos los roles pueden ver las bandejas y las conversaciones de sus clientes.</p>
 
           {groups.map(([group, permissions]) => (
             <fieldset key={group} className="users-roles-perms">

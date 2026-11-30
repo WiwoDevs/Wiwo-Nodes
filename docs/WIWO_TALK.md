@@ -1,6 +1,6 @@
 # WiWO Talk en wiwo.sac
 
-WiWO Talk es HighLevel (GoHighLevel) con marca blanca. Los clientes que tienen su WhatsApp en una subcuenta de WiWO Talk se pueden atender desde **Gestión WhatsApp** en wiwo.sac. Sus chats se leen por la API v2 de HighLevel, con el token de integración privada (PIT) de esa subcuenta.
+WiWO Talk es HighLevel (GoHighLevel) con marca blanca. Los clientes que tienen su WhatsApp en una subcuenta de WiWO Talk se pueden atender desde **DM WhatsApp** en wiwo.sac. Sus chats se leen por la API v2 de HighLevel, con el token de integración privada (PIT) de esa subcuenta.
 
 ## Claves por conexión, en la base
 
@@ -43,7 +43,7 @@ En WiWO Talk (lo hace WiWO, como administrador de la subcuenta):
 
 En wiwo.sac (admin):
 
-3. **Gestión WhatsApp → WiWO Talk → Conectar subcuenta.** Escribe el **Nombre de la conexión** (así se llamará la cuenta en Gestión WhatsApp) y pega el **Location ID de la subcuenta** y el **Token de integración privada**. wiwo.sac lo comprueba contra HighLevel antes de guardarlo; un token inválido o sin permisos no se guarda.
+3. **Configuración → WhatsApp · WiWO Talk → Administrar → Conectar subcuenta.** Escribe el **Nombre de la conexión** (así se llamará la cuenta en DM WhatsApp) y pega el **Location ID de la subcuenta** y el **Token de integración privada**. wiwo.sac lo comprueba contra HighLevel antes de guardarlo; un token inválido o sin permisos no se guarda.
 4. Copia la **URL del webhook** (botón **Ver webhook**). Lleva la clave propia de la conexión, así que compártela solo por un canal seguro.
 
 De vuelta en WiWO Talk:
@@ -56,7 +56,7 @@ De vuelta en WiWO Talk:
 HighLevel no permite leer las conversaciones de todas las subcuentas con un solo token: el token privado de la agencia no tiene permisos de conversaciones. La conexión sigue siendo por subcuenta, pero wiwo.sac evita buscar cada Location ID:
 
 1. En la vista de agencia de Boost, entra a Settings → Private Integrations y crea un token marcando solo **View Locations** (`locations.readonly`).
-2. En wiwo.sac, entra a Gestión WhatsApp → WiWO Talk → **Subcuentas de la agencia** y pega ese token; se guarda cifrado (`wiwo_talk_agency`, migración `0029`). El **Company ID** es opcional: Boost no lo muestra en pantalla, así que wiwo.sac lo detecta de una subcuenta ya conectada. Por eso conviene conectar primero una, por ejemplo MG Motor.
+2. En wiwo.sac, entra a Configuración → WhatsApp · WiWO Talk → Administrar → **Subcuentas de la agencia** y pega ese token; se guarda cifrado (`wiwo_talk_agency`, migración `0029`). El **Company ID** es opcional: Boost no lo muestra en pantalla, así que wiwo.sac lo detecta de una subcuenta ya conectada. Por eso conviene conectar primero una, por ejemplo MG Motor.
 3. La lista muestra todas las subcuentas con su Location ID y si ya están conectadas. **Conectar** abre el formulario con el nombre y el Location ID ya puestos; solo falta pegar el token privado de esa subcuenta.
 
 ## Operación
@@ -86,5 +86,5 @@ HighLevel no permite leer las conversaciones de todas las subcuentas con un solo
   - copia de adjuntos desde los hosts de HighLevel (HTTPS, 16 MB, tipos de WhatsApp);
   - envío.
 - `server/wiwo-talk/routes.ts`: rutas `/api/wiwo-talk/connections…` y `/api/webhooks/wiwo-talk/:id`.
-- `src/components/WiwoTalkPanel.tsx`: panel de conexiones en Gestión WhatsApp.
+- `src/components/WiwoTalkPanel.tsx`: panel de conexiones en DM WhatsApp.
 - Pruebas: `tests/server/wiwo-talk.test.ts`, con HighLevel simulado.
