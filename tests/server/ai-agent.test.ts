@@ -9,7 +9,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type SacFlowApp } from "../../server/app.js";
 import { loadConfig } from "../../server/config.js";
-import { agentCandidates, defaultAgent, wantsHuman } from "../../server/ai-agent.js";
+import { agentCandidates, currentDateText, defaultAgent, wantsHuman } from "../../server/ai-agent.js";
 import { BYTEPLUS_DEFAULT_MODEL, type AiProvider } from "../../server/ai-provider.js";
 import type { BrandAiAgent, Interaction } from "../../server/types.js";
 
@@ -99,6 +99,10 @@ async function addCustomerMessage(app: SacFlowApp, text: string): Promise<Intera
 }
 
 describe("asistente IA por marca", () => {
+  it("le dice a la IA qué día y hora es en Chile", () => {
+    expect(currentDateText({}, new Date("2026-11-30T15:00:00.000Z"))).toMatch(/^lunes, 30 de noviembre de 2026.*12:00 \(America\/Santiago\)$/);
+  });
+
   it("reconoce cuando el cliente pide una persona", () => {
     expect(wantsHuman("Quiero hablar con una persona real por favor")).toBe(true);
     expect(wantsHuman("me pueden pasar con un ejecutivo?")).toBe(true);
@@ -167,6 +171,7 @@ describe("asistente IA por marca", () => {
     const preview = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/preview", headers: headers("supervisor"), payload: { message: "¿Tienen talla 42?", agent: agentBody() } });
     expect(preview.json().data).toMatchObject({ action: "reply" });
     expect(calls.at(-1)).toContain("Sofi");
+    expect(calls.at(-1)).toContain("fecha_y_hora_actual");
     const previewHuman = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/preview", headers: headers("supervisor"), payload: { message: "quiero hablar con una persona real", agent: agentBody() } });
     expect(previewHuman.json().data).toMatchObject({ action: "handoff" });
 

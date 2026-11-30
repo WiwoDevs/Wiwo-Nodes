@@ -3054,3 +3054,12 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 .ai-agent-learn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .ai-agent-learn__pages { margin: 0; color: var(--neo-muted-fg); font-size: 12px; line-height: 1.45; }
 @media (max-width: 700px) { .ai-agent-learn { grid-template-columns: minmax(0, 1fr); } }
+
+/* Buscadores: sin la X nativa del navegador (con la nuestra se veían dos; reporte del usuario,
+   noviembre 2026). Donde haga falta limpiar, el campo trae su propio botón. */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+input[type="search"]::-ms-clear { display: none; }
+
+/* Asistente IA: el buscador de marcas usa el mismo campo que la Bandeja. */
+.ai-agent-brands__search-field { margin-right: 4px; }

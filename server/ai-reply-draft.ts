@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { redactPersonalData } from "./ai-redaction.js";
 import { AiProviderError, type AiProvider, type AiUsage } from "./ai-provider.js";
 import { conversationKey, greetingName } from "./sac-automation.js";
+import { currentDateText } from "./brand-time.js";
 import type { Brand, Interaction, SacApprovedAnswer } from "./types.js";
 
 export const DRAFT_PROMPT_VERSION = "sac-draft-v1";
@@ -80,6 +81,7 @@ CÓMO RESPONDER
 - Nunca pidas contraseñas, claves ni números de tarjeta.
 - Si quieres saludar por el nombre, escribe {nombre} y el sistema lo completará; no inventes nombres ni uses [USUARIO].
 - Sin hashtags. Emojis solo si el tono de la marca lo permite y como máximo uno.
+- Para «hoy», «mañana», el día de la semana o la hora usa siempre fecha_y_hora_actual; nunca supongas el día.
 
 requiereHumano es true cuando el caso es delicado: amenazas, temas legales o SERNAC, fraude o cobros indebidos, salud o seguridad, datos personales, crisis o un reclamo grave. En esos casos igual entregas una respuesta prudente y de contención.
 
@@ -122,6 +124,8 @@ export function draftCacheKey(interaction: Interaction, answers: SacApprovedAnsw
   const hash = createHash("sha256");
   hash.update(JSON.stringify([
     DRAFT_PROMPT_VERSION,
+    // La hora entra en la clave: una sugerencia de ayer no dice «hoy» con el día equivocado.
+    new Date().toISOString().slice(0, 13),
     provider.name,
     provider.model,
     interaction.id,
@@ -139,6 +143,7 @@ function buildUserPayload(brand: Brand, interaction: Interaction, history: Inter
   }).filter((entry) => entry.texto).slice(-12);
   const post = interaction.metricoolRef?.post?.text;
   return JSON.stringify({
+    fecha_y_hora_actual: currentDateText(brand),
     marca: {
       nombre: brand.name,
       tono: brand.sacPolicy?.tone || "cercano, claro y profesional",
