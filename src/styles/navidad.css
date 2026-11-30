@@ -1,0 +1,663 @@
+/*
+ * Estilo Navidad, copiado de WiwoLab (apps/web/src/components/navidad/navidad.css) y adaptado a
+ * wiwo.sac: tema oscuro por defecto (claro = data-theme="light"), escena detrás de .app-main y la
+ * paleta aplicada a los tokens Neo (al final del archivo).
+ *
+ * Estilo Navidad (components/navidad/*): guirnalda de luces, árbol y nieve.
+ * Punto de vista: verde pino protagonista, rojo de acento, dorado en las luces.
+ * - Tema claro = día nevado: fondo frío muy claro, nieve, verde pino.
+ * - Tema oscuro = nochebuena: verde-noche profundo con estrellas, luces más brillantes.
+ *
+ * MOTION (skill motion-design, personalidad "Playful" disciplinada):
+ * - Signature easing ambiente: cubic-bezier(.37,0,.63,1) (sine-in-out), seamless en loop.
+ * - 3 capas: nieve (ambient) · luces/estrellas que titilan por fases (secondary) · estrella y
+ *   guirnalda que encienden una sola vez al abrir el aviso (primary, momento orquestado).
+ * Solo se animan transform y opacity. Con prefers-reduced-motion todo queda quieto.
+ */
+
+/* ── Paleta de día (tema claro): día nevado ──────────────────────────────────── */
+html.nv-season[data-theme="light"] {
+  /* Degradado de Navidad (día): verde pino → dorado; reemplaza al verde → azul de WiWO. */
+  --nv-gradient: linear-gradient(103deg, #0F5132 0%, #1C7A4A 48%, #E0A72E 100%);
+  /* ── Adornos de Navidad (día) ── */
+  --nv-snow: #FFFFFF;
+  --nv-snow-back: #DCE8F2;
+  --nv-pine: #0F5132;                /* verde pino profundo */
+  --nv-pine-2: #1C7A4A;             /* verde pino claro */
+  --nv-green-light: #2E9E5B;        /* bombilla verde de la guirnalda */
+  --nv-trunk: #6B4328;
+  --nv-red: #C1121F;
+  --nv-gold: #E0A72E;
+  --nv-cord: #3A4A44;              /* cable de la guirnalda */
+  --nv-star: rgba(255, 255, 255, .95);
+  --nv-flake: #8FB8D6;            /* copo que cae: azul hielo, se ve sobre blanco */
+  /* Pueblito (día): casas cálidas con techo marrón y ventanas doradas. */
+  --nv-house: #C9623A;
+  --nv-roof: #7A4B38;
+  --nv-warm: #F4C85A;             /* luz cálida de las ventanas */
+  --nv-door: #5A3A28;
+  /* Fondo (día): montañas frías lejanas y silueta del trineo. */
+  --nv-mtn: #B9CEDC;
+  --nv-mtn-back: #D2E0EA;
+  --nv-silhouette: #51708A;       /* trineo lejano, azul frío (no negro de día) */
+  --nv-smoke: rgba(120, 140, 150, .35);
+  /* Aurora (día): muy sutil, apenas un velo frío. */
+  --nv-aurora-1: rgba(90, 200, 170, .16);
+  --nv-aurora-2: rgba(120, 160, 230, .14);
+  --nv-aurora-3: rgba(150, 120, 220, .12);
+}
+
+/* ── Paleta de noche (tema oscuro): nochebuena estrellada ─────────────────────── */
+html.nv-season:not([data-theme="light"]) {
+  /* Degradado de Navidad (noche): verde luminoso → dorado → rojo luz. */
+  --nv-gradient: linear-gradient(103deg, #3BBB77 0%, #E0A72E 52%, #E2455A 100%);
+  /* ── Adornos de Navidad (noche) ── */
+  --nv-snow: #E6EEF6;
+  --nv-snow-back: #C3D2E2;
+  --nv-pine: #15663F;
+  --nv-pine-2: #228A53;
+  --nv-green-light: #44C07A;
+  --nv-trunk: #5A3A24;
+  --nv-red: #E2455A;                /* más luminoso de noche */
+  --nv-gold: #F0C45A;
+  --nv-cord: rgba(240, 233, 220, .42);
+  --nv-star: rgba(240, 240, 255, .95);
+  --nv-flake: rgba(230, 238, 246, .9);
+  /* Pueblito (noche): casas en sombra con ventanas cálidas encendidas (el corazón de la escena). */
+  --nv-house: #2A3340;
+  --nv-roof: #1A222E;
+  --nv-warm: #FFD36B;
+  --nv-door: #141A22;
+  /* Fondo (noche): montañas azul-noche y trineo en silueta oscura. */
+  --nv-mtn: #16304A;
+  --nv-mtn-back: #1E3A58;
+  --nv-silhouette: #0A1420;
+  --nv-smoke: rgba(200, 215, 225, .18);
+  /* Aurora (noche): protagonista del cielo, verde→cian→violeta. */
+  --nv-aurora-1: rgba(60, 240, 165, .5);
+  --nv-aurora-2: rgba(80, 180, 245, .44);
+  --nv-aurora-3: rgba(175, 120, 245, .4);
+}
+
+/* ── Escena de fondo (DETRÁS del contenido) ─────────────────────────────────────────────────────
+   A diferencia de Halloween/Primavera (adornos chicos de borde, z-index 30), Navidad es una escena
+   completa que cubre todo el ancho (cielo, cordillera, pueblito). Por eso va DETRÁS del contenido
+   (z-index 0, bajo el header) y el <main> se eleva (relative z-10 en app-shell): así los adornos se
+   ven de fondo sin tapar nunca las tarjetas ni el chat. No captura clics. */
+.nv-decor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+
+/* ── CAPA 1 · Cielo: aurora boreal + estrellas (la atmósfera del fondo) ── */
+.nv-sky {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 62%;
+}
+/* Aurora: dos velos de luz que ondulan lento (ambient, seamless). Mezcla de verde/cian/violeta. */
+.nv-aurora {
+  position: absolute;
+  top: 0; left: -10%; right: -10%;
+  height: 70%;
+  background:
+    /* Haces repartidos a lo ancho del cielo (verde, cian, violeta), no una sola mancha. */
+    radial-gradient(42% 70% at 14% 12%, var(--nv-aurora-1), transparent 66%),
+    radial-gradient(40% 66% at 38% 6%, var(--nv-aurora-2), transparent 68%),
+    radial-gradient(44% 72% at 62% 14%, var(--nv-aurora-1), transparent 66%),
+    radial-gradient(40% 64% at 84% 8%, var(--nv-aurora-3), transparent 68%);
+  filter: blur(12px);
+  opacity: .9;
+  transform-origin: top center;
+  animation: nv-aurora-drift 16s cubic-bezier(.37,0,.63,1) infinite alternate;
+  mix-blend-mode: screen;
+}
+/* Segunda cortina: haces desplazados, otro ritmo (da el movimiento de telón). */
+.nv-aurora-2 {
+  height: 55%;
+  background:
+    radial-gradient(38% 60% at 26% 10%, var(--nv-aurora-2), transparent 70%),
+    radial-gradient(40% 58% at 52% 4%, var(--nv-aurora-3), transparent 70%),
+    radial-gradient(38% 62% at 74% 12%, var(--nv-aurora-1), transparent 70%);
+  filter: blur(16px);
+  animation-duration: 22s;
+  animation-direction: alternate-reverse;
+  opacity: .7;
+}
+
+/* ── CAPA 2 · Cordillera lejana ──
+   Se apoya JUSTO sobre el manto de nieve del pueblo (su base queda tapada por la nieve, así no flota
+   ni deja un escalón). El tope se funde hacia arriba para mezclarse con el cielo/aurora. */
+.nv-mountains {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 26px;                     /* su base entra bajo el manto de nieve (30px) */
+  width: 100%;
+  height: clamp(56px, 8vw, 92px);  /* franja baja: no invade el contenido de arriba */
+  opacity: .95;
+  -webkit-mask-image: linear-gradient(to top, #000 68%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 68%, transparent 100%);
+}
+
+/* ── Trineo que cruza el cielo cada tanto (SOLO de noche) ── */
+.nv-sleigh { display: none; }
+html.nv-season:not([data-theme="light"]) .nv-sleigh {
+  display: block;
+  position: absolute;
+  top: 12%;
+  left: -16%;
+  width: clamp(90px, 13vw, 160px);
+  animation: nv-sleigh-cross 26s linear infinite;
+}
+.nv-sleigh-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.2));
+  animation: nv-sleigh-bob 2.4s cubic-bezier(.37,0,.63,1) infinite;
+}
+
+/* ── Humo de chimeneas (sale de los techos del pueblito, franja baja) ── */
+.nv-smoke {
+  position: absolute;
+  bottom: clamp(44px, 7vh, 64px);
+  width: 12px;
+  height: 40px;
+  z-index: 2;
+}
+.nv-smoke span {
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nv-smoke);
+  animation: nv-smoke-rise 6s cubic-bezier(.4,0,.6,1) infinite;
+}
+.nv-smoke span:nth-child(2) { animation-delay: 2s; }
+.nv-smoke span:nth-child(3) { animation-delay: 4s; }
+
+/* ── Destellos sobre la escena ── */
+.nv-sparkles { position: absolute; inset: 0; }
+.nv-sparkle {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgba(255,255,255,.5) 40%, transparent 70%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, .8);
+  opacity: 0;
+  animation: nv-sparkle-pop 3s ease-in-out infinite;
+}
+
+/* Protagonista: guirnalda de luces en el borde de arriba, a todo el ancho.
+   El cable es un borde curvo repetido de fondo (se estira sin deformar); las bombillas son piezas
+   de proporción FIJA en una fila flex, así nunca se achatan por ancha que sea la pantalla. */
+.nv-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: clamp(34px, 4.6vw, 52px);
+}
+/* Cable: una línea ondulada hecha con un SVG de fondo repetido (festones). */
+.nv-garland-cord {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='26' viewBox='0 0 72 26' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q18 24 36 5 Q54 24 72 3' fill='none' stroke='%233A4A44' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 72px 26px;
+  background-position: top center;
+  opacity: .85;
+}
+html.nv-season:not([data-theme="light"]) .nv-garland-cord {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='26' viewBox='0 0 72 26' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q18 24 36 5 Q54 24 72 3' fill='none' stroke='%23B9BEB9' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+/* Fila de bombillas: repartidas a lo ancho, colgando desde el cable. */
+.nv-garland-bulbs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  padding: 0 1%;
+}
+.nv-bulb {
+  display: block;
+  margin-top: 13px;            /* cuelga desde el cable (los pares suben 5px, ver inline) */
+}
+.nv-bulb-svg {
+  display: block;
+  width: clamp(12px, 1.6vw, 17px);
+  height: auto;                /* proporción fija: NO se achata */
+  /* Halo cálido = la bombilla "ilumina"; se intensifica con el titileo (ver abajo). */
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18)) drop-shadow(0 0 5px rgba(255, 220, 150, .55));
+}
+/* El titileo intensifica el halo además de la opacidad, para que se vea como luz y no como un ícono. */
+.nv-bulb-1 .nv-bulb-svg, .nv-bulb-2 .nv-bulb-svg, .nv-bulb-3 .nv-bulb-svg {
+  animation: nv-bulb-halo 2.1s cubic-bezier(.37,0,.63,1) infinite;
+}
+.nv-bulb-2 .nv-bulb-svg { animation-delay: .7s; }
+.nv-bulb-3 .nv-bulb-svg { animation-delay: 1.4s; }
+
+/* Pie: una franja BAJA de nieve + pueblito pegado al borde inferior. La escena vive solo en los
+   ~80px del fondo, por DEBAJO del input del chat (que está más arriba): así nunca lo tapa. El árbol,
+   más alto, va pegado al borde izquierdo (donde no hay input). */
+.nv-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(80px, 12vh, 120px);
+}
+.nv-snowground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 30px;
+  z-index: 1;                 /* tapa las bases de casas y pinos: se ven apoyados en la nieve */
+}
+.nv-tree {
+  position: absolute;
+  bottom: 10px;
+  left: 2%;
+  width: clamp(64px, 8vw, 96px);
+  height: auto;
+  z-index: 2;                 /* el árbol decorado adelante del pueblito */
+  filter: drop-shadow(0 8px 14px rgba(15, 50, 35, .18));
+}
+/* Pueblito: casitas y pinos repartidos, apoyados en la nieve (bajos, no suben hasta el input). */
+.nv-village-item {
+  position: absolute;
+  bottom: 12px;
+  width: clamp(40px, 5vw, 60px);
+  height: auto;
+  transform: scale(var(--nv-item-scale, 1));
+  transform-origin: bottom center;
+}
+/* Las piezas "de atrás" van más tenues y detrás de la franja de nieve del frente. */
+.nv-village-back { opacity: .72; z-index: 0; }
+
+/* Nieve que cae (capa AMBIENTE). */
+.nv-snowfall {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.nv-flake {
+  position: absolute;
+  top: -5%;
+  color: var(--nv-flake);
+  /* Sombra sutil para que el copo se vea también sobre fondos claros. */
+  filter: drop-shadow(0 1px 1px rgba(70, 110, 150, .4));
+  animation-name: nv-fall;
+  animation-timing-function: linear;   /* caída constante (gravedad); el vaivén lo da el drift */
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+/* ── SECONDARY: luces que titilan por fases (no todas a la vez) ── */
+/* Bombillas de la guirnalda: 3 fases desfasadas (stagger ~700ms) para un brillo vivo y no robótico.
+   Anima el <span> contenedor (opacity), la bombilla mantiene su forma. */
+.nv-bulb-1 { animation: nv-bulb-glow 2.1s cubic-bezier(.37,0,.63,1) infinite; }
+.nv-bulb-2 { animation: nv-bulb-glow 2.1s cubic-bezier(.37,0,.63,1) .7s infinite; }
+.nv-bulb-3 { animation: nv-bulb-glow 2.1s cubic-bezier(.37,0,.63,1) 1.4s infinite; }
+/* Esferas del árbol: brillo suave, desfasado por posición (nth) para que no pulsen sincronizadas. */
+.nv-orb { transform-box: fill-box; transform-origin: center; animation: nv-orb-glow 3s cubic-bezier(.37,0,.63,1) infinite; }
+.nv-orb:nth-child(2n) { animation-delay: 1s; }
+.nv-orb:nth-child(3n) { animation-delay: 2s; }
+/* Estrella de la punta: respira muy suave (ambiente). */
+.nv-tree-star { transform-box: fill-box; transform-origin: center; animation: nv-star-breathe 4s cubic-bezier(.37,0,.63,1) infinite; }
+
+/* ── Noche (solo modo oscuro): luna + estrellas ── */
+.nv-night { display: none; }
+html.nv-season:not([data-theme="light"]) .nv-night {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.nv-moon {
+  position: absolute;
+  top: 7%;
+  right: 10%;
+  width: clamp(48px, 7vw, 92px);
+  height: clamp(48px, 7vw, 92px);
+  filter: drop-shadow(0 0 22px rgba(240, 236, 214, .28)) drop-shadow(0 0 60px rgba(210, 220, 245, .18));
+  animation: nv-moon-breathe 4.5s cubic-bezier(.37,0,.63,1) infinite;
+}
+.nv-star {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--nv-star);
+  box-shadow: 0 0 4px var(--nv-star);
+  animation: nv-star-twinkle 5s cubic-bezier(.37,0,.63,1) infinite;
+}
+
+/* ── Keyframes (transform/opacity solamente) ── */
+@keyframes nv-fall {
+  from { transform: translateY(0) translateX(0) rotate(0); }
+  to { transform: translateY(108vh) translateX(var(--nv-drift, 20px)) rotate(var(--nv-spin, .6turn)); }
+}
+@keyframes nv-bulb-glow {
+  0%, 100% { opacity: .45; }
+  50% { opacity: 1; }
+}
+@keyframes nv-bulb-halo {
+  0%, 100% { filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)) drop-shadow(0 0 3px rgba(255,220,150,.35)); }
+  50% { filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)) drop-shadow(0 0 9px rgba(255,220,150,.85)); }
+}
+@keyframes nv-orb-glow {
+  0%, 100% { opacity: .78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }   /* <5% evitar: 6% leve, solo esferas */
+}
+@keyframes nv-star-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes nv-star-twinkle {
+  0%, 100% { opacity: .95; }
+  50% { opacity: .35; }
+}
+@keyframes nv-moon-breathe {
+  0%, 100% { filter: drop-shadow(0 0 22px rgba(240,236,214,.28)) drop-shadow(0 0 60px rgba(210,220,245,.18)); transform: scale(1); }
+  50% { filter: drop-shadow(0 0 30px rgba(240,236,214,.4)) drop-shadow(0 0 80px rgba(210,220,245,.26)); transform: scale(1.01); }
+}
+/* Aurora: respira (escala vertical + opacidad) y se inclina apenas, como un telón de luz. */
+@keyframes nv-aurora-drift {
+  0% { transform: scaleY(1) skewX(-3deg); opacity: .55; }
+  50% { transform: scaleY(1.12) skewX(2deg); opacity: .95; }
+  100% { transform: scaleY(1.04) skewX(4deg); opacity: .7; }
+}
+/* Trineo: cruza de izquierda a derecha y sale; luego espera (pausa) antes de volver a entrar. */
+@keyframes nv-sleigh-cross {
+  0% { transform: translateX(0) translateY(0); }
+  46% { transform: translateX(132vw) translateY(-5vh); }  /* sube un poco al alejarse */
+  47%, 100% { transform: translateX(132vw) translateY(-5vh); opacity: 0; }
+}
+@keyframes nv-sleigh-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+/* Humo: sube, se agranda y se desvanece. */
+@keyframes nv-smoke-rise {
+  0% { transform: translateY(0) scale(.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-54px) translateX(6px) scale(1.8); opacity: 0; }
+}
+/* Destello: aparece, brilla y se va (con un giro para dar chispa). */
+@keyframes nv-sparkle-pop {
+  0%, 100% { opacity: 0; transform: scale(.3) rotate(0); }
+  50% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-flake, .nv-bulb-1, .nv-bulb-2, .nv-bulb-3, .nv-orb, .nv-tree-star, .nv-moon, .nv-star,
+  .nv-aurora, .nv-sleigh, .nv-sleigh-svg, .nv-smoke span, .nv-sparkle { animation: none; }
+  .nv-bulb-1, .nv-bulb-2, .nv-bulb-3 { opacity: 1; }
+  .nv-sleigh { opacity: 0; }      /* sin cruzar: fuera de escena */
+  .nv-sparkle { opacity: .6; }
+}
+
+/* ── Aviso de bienvenida de Navidad ───────────────────────────────────────────── */
+.nv-greeting {
+  z-index: 105;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #0A1B14;
+  animation: nv-fade-in 400ms ease-out both;   /* momento orquestado: ver cascada abajo */
+}
+/* Cielo de invierno (día): frío, muy claro. */
+.nv-greeting-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #B7D2C7 0%, #D2E4DC 44%, #EDF5F1 100%);
+  animation: nv-bg-in 900ms cubic-bezier(.05,.7,.1,1) both;
+}
+/* De noche: verde-noche profundo. */
+html.nv-season:not([data-theme="light"]) .nv-greeting-bg {
+  background: linear-gradient(180deg, #081712 0%, #0E2419 55%, #16342A 100%);
+}
+.nv-greeting .nv-garland { height: clamp(40px, 6vw, 64px); }
+/* Las capas de fondo del aviso: montañas apoyadas sobre la escena del pie. */
+.nv-greeting .nv-sky { height: 70%; }
+.nv-greeting .nv-mountains {
+  bottom: min(30vh, 280px);
+  height: clamp(80px, 13vw, 170px);
+}
+/* La guirnalda del aviso "enciende" en cascada al abrir (primary, una sola vez). */
+.nv-greeting .nv-bulb { animation: nv-bulb-in 500ms cubic-bezier(.34,1.56,.64,1) both, nv-bulb-glow 2.1s cubic-bezier(.37,0,.63,1) 900ms infinite; }
+.nv-greeting .nv-bulb-1 { animation-delay: 300ms, 900ms; }
+.nv-greeting .nv-bulb-2 { animation-delay: 450ms, 1200ms; }
+.nv-greeting .nv-bulb-3 { animation-delay: 600ms, 1500ms; }
+
+.nv-greeting-scene {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: min(42vh, 360px);
+  animation: nv-scene-in 900ms cubic-bezier(.05,.7,.1,1) 150ms both;
+}
+.nv-greeting-scene .nv-snowground {
+  position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 58px; z-index: 1;
+}
+.nv-greeting-scene .nv-tree {
+  position: absolute; bottom: 36px; left: 7%; width: clamp(150px, 24vw, 280px); height: auto; z-index: 2;
+}
+.nv-greeting-scene .nv-village-item {
+  position: absolute; bottom: 42px; width: clamp(90px, 14vw, 170px); height: auto;
+  transform: scale(var(--nv-item-scale, 1)); transform-origin: bottom center;
+}
+.nv-greeting-scene .nv-village-back { opacity: .78; z-index: 0; }
+/* La estrella de la punta hace un "pop" con overshoot al entrar (primary). */
+.nv-greeting .nv-tree-star { animation: nv-star-pop 700ms cubic-bezier(.34,1.56,.64,1) 600ms both, nv-star-breathe 4s cubic-bezier(.37,0,.63,1) 1300ms infinite; }
+
+/* Velo para que el texto blanco se lea sobre el cielo. */
+.nv-greeting-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,.16) 0%, rgba(0,0,0,.42) 100%);
+}
+.nv-greeting.nv-leaving { animation: nv-fade-out 500ms ease-in both; }
+.nv-greeting-center {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 0 16px;
+  color: #fff;
+  animation: nv-text-in 700ms cubic-bezier(.05,.7,.1,1) 300ms both;
+}
+.nv-greeting-title {
+  font-size: clamp(2.2rem, 1.4rem + 4vw, 4.4rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0,0,0,.4);
+}
+.nv-greeting-actions {
+  margin-top: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+.nv-greeting-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 130ms cubic-bezier(.34,1.56,.64,1), box-shadow 130ms ease;
+}
+.nv-greeting-btn:hover { transform: translateY(-2px); }
+.nv-greeting-btn:active { transform: translateY(0) scale(.97); }
+.nv-greeting-btn-primary {
+  color: #fff;
+  background: var(--nv-gradient);
+  box-shadow: 0 10px 26px rgba(15, 81, 50, .34);
+}
+.nv-greeting-btn-primary:hover { box-shadow: 0 14px 32px rgba(15, 81, 50, .42); }
+.nv-greeting-btn-ghost {
+  color: #fff;
+  background: rgba(255, 255, 255, .14);
+  border-color: rgba(255, 255, 255, .32);
+  backdrop-filter: blur(4px);
+}
+.nv-greeting-btn-ghost:hover { background: rgba(255, 255, 255, .24); }
+
+@keyframes nv-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nv-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nv-bg-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nv-scene-in {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nv-text-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nv-bulb-in {
+  from { opacity: 0; transform: scale(0) translateY(-6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes nv-star-pop {
+  0% { opacity: 0; transform: scale(0) rotate(-40deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@media (max-width: 767px) {
+  .nv-greeting-actions { flex-direction: column; width: min(260px, 80vw); }
+  .nv-greeting-btn { justify-content: center; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-greeting-bg, .nv-greeting-center, .nv-greeting-scene,
+  .nv-greeting .nv-bulb, .nv-greeting .nv-tree-star { animation: none; }
+}
+
+/* ── wiwo.sac: la paleta de Navidad sobre los tokens Neo ─────────────────────────────────────────
+   Verde pino manda, rojo de acento y dorado en lo que llama a la acción (la píldora verde neón de
+   siempre pasa a dorado con la misma tinta oscura). Sin un azul de por medio: el pino toma el lugar
+   del azul en selección, foco y enlaces. */
+html.nv-season:not([data-theme="light"]) {
+  --neo-blue: #15663f;
+  --neo-blue-deep: #0f5132;
+  --neo-green: #f0c45a;
+  --neo-link: #6fd59b;
+  --neo-focus-glow: rgba(59, 187, 119, 0.3);
+  --neo-accent-flow: linear-gradient(103deg, #3bbb77 0%, #e0a72e 40%, #e2455a 60%, #3bbb77 100%);
+  --neo-canvas: #0a1b14;
+  --neo-sidebar: #07140f;
+  --neo-card: #132a21;
+  --neo-muted: #1d362c;
+  --neo-muted-fg: #b4bcaf;
+  --neo-fg: #f0e9dc;
+  --neo-border: rgba(240, 233, 220, 0.12);
+  --neo-input: rgba(240, 233, 220, 0.16);
+  --neo-sidebar-border: rgba(240, 233, 220, 0.1);
+  --neo-sidebar-accent: rgba(240, 233, 220, 0.07);
+  --neo-nav-fg: #b4bcaf;
+  --neo-icon-fg: #e2dacc;
+  --neo-hover: rgba(240, 233, 220, 0.08);
+  --neo-hover-soft: rgba(240, 233, 220, 0.05);
+  --neo-topbar: rgba(10, 27, 20, 0.8);
+  --neo-glass-fill: rgba(15, 34, 27, 0.66);
+  --bg: #0a1b14;
+  --bg-sidebar: #07140f;
+  --ink: #f0e9dc;
+  --ink-2: #e2dacc;
+  --muted: #b4bcaf;
+  --muted-2: #8e978c;
+  --surface: #132a21;
+  --surface-soft: #1d362c;
+  --surface-strong: #244137;
+  --surface-warm: #1d362c;
+  --surface-overlay: #132a21;
+  --border: rgba(240, 233, 220, 0.12);
+  --border-strong: rgba(240, 233, 220, 0.2);
+  --accent: #15663f;
+  --accent-dark: #0f5132;
+  --accent-soft: rgba(59, 187, 119, 0.16);
+  --accent-line: rgba(59, 187, 119, 0.42);
+  --accent-text: #6fd59b;
+  --accent-gradient: #15663f;
+  --lab-primary-soft: rgba(59, 187, 119, 0.16);
+  --lab-primary-line: rgba(59, 187, 119, 0.42);
+  --hover: #1d362c;
+}
+
+html.nv-season[data-theme="light"] {
+  --neo-blue: #0f5132;
+  --neo-blue-deep: #0b3d26;
+  --neo-green: #e0a72e;
+  --neo-link: #0f5132;
+  --neo-focus-glow: rgba(15, 81, 50, 0.2);
+  --neo-accent-flow: linear-gradient(103deg, #0f5132 0%, #1c7a4a 40%, #e0a72e 60%, #0f5132 100%);
+  --neo-canvas: #f7fafc;
+  --neo-sidebar: #eef5f2;
+  --neo-card: #ffffff;
+  --neo-muted: #e9f3ef;
+  --neo-muted-fg: #5b6b64;
+  --neo-fg: #19302a;
+  --neo-border: #d7e6e0;
+  --neo-nav-fg: #4a5a53;
+  --neo-icon-fg: #2c4139;
+  --neo-hover: #e9f3ef;
+  --neo-topbar: rgba(247, 250, 252, 0.82);
+  --bg: #f7fafc;
+  --bg-sidebar: #eef5f2;
+  --ink: #19302a;
+  --ink-2: #2c4139;
+  --muted: #5b6b64;
+  --surface: #ffffff;
+  --surface-soft: #e9f3ef;
+  --surface-strong: #deede7;
+  --surface-warm: #e9f3ef;
+  --surface-overlay: #ffffff;
+  --border: #d7e6e0;
+  --border-strong: #c3d8cf;
+  --accent: #0f5132;
+  --accent-dark: #0b3d26;
+  --accent-soft: rgba(15, 81, 50, 0.1);
+  --accent-line: rgba(15, 81, 50, 0.32);
+  --accent-text: #0f5132;
+  --accent-gradient: #0f5132;
+  --lab-primary-soft: rgba(15, 81, 50, 0.1);
+  --lab-primary-line: rgba(15, 81, 50, 0.32);
+  --hover: #e9f3ef;
+}
+
+/* El cielo de la escena reemplaza el lavado de marca del fondo. */
+html.nv-season body,
+html.nv-season[data-theme="light"] body {
+  background-image: none;
+  background-color: var(--bg);
+}
+
+/* La escena va detrás del contenido del área principal: .app-main aísla su contexto de apilamiento y
+   la escena (z-index -1) queda sobre su fondo transparente y bajo las tarjetas. */
+html.nv-season .app-main {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Botón del árbol (barra superior): en temporada, el estilo encendido se marca en dorado. */
+.navidad-toggle.is-active { color: var(--nv-gold, var(--neo-icon-fg)); }
