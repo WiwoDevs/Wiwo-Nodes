@@ -339,6 +339,47 @@ describe("JsonRepository", () => {
     expect(await repository.claimReplyDelivery(blocked.delivery.id, 60_000)).toMatchObject({ status: "sending" });
   });
 
+  it("records who replied by hand and assigns an unassigned case to that person", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "sac-flow-repository-"));
+    directories.push(directory);
+    const repository = new JsonRepository(path.join(directory, "store.json"));
+    await repository.initialize();
+    const [first, second] = (await repository.snapshot()).interactions.filter((item) => item.direction === "inbound");
+    await repository.mutate((store) => {
+      store.interactions.find((item) => item.id === first.id)!.assignedTo = undefined;
+      store.interactions.find((item) => item.id === second.id)!.assignedTo = { userId: "agent-2", displayName: "Agente Dos" };
+    });
+    const send = async (interaction: typeof first, id: string, approvedByHuman = true) => {
+      const prepared = await repository.prepareReplyDelivery({
+        id,
+        interactionId: interaction.id,
+        brandId: interaction.brandId,
+        accountId: interaction.accountId,
+        bodyText: "Hola, te ayudamos",
+        approvedByHuman,
+        requestedBy: { userId: "agent-1", displayName: "Agente Uno" },
+        idempotencyKey: `responder-${id}`,
+        requestId: `request-${id}`,
+        createdAt: new Date().toISOString(),
+      });
+      await repository.claimReplyDelivery(prepared.delivery.id, 60_000);
+      return repository.settleReplyDelivery(prepared.delivery.id, { status: "sent", at: new Date().toISOString() });
+    };
+
+    await send(first, "00000000-0000-4000-8000-000000000201");
+    const answered = (await repository.snapshot()).interactions.find((item) => item.id === first.id)!;
+    expect(answered.assignedTo).toEqual({ userId: "agent-1", displayName: "Agente Uno" });
+    expect(answered.audit.find((entry) => entry.action === "reply_sent")?.metadata)
+      .toMatchObject({ respondedById: "agent-1", respondedBy: "Agente Uno" });
+    expect(answered.audit.some((entry) => entry.action === "assigned" && entry.metadata?.automatic === true)).toBe(true);
+
+    // Un caso que ya tenía responsable lo conserva; igual queda quién respondió.
+    await send(second, "00000000-0000-4000-8000-000000000202");
+    const kept = (await repository.snapshot()).interactions.find((item) => item.id === second.id)!;
+    expect(kept.assignedTo).toEqual({ userId: "agent-2", displayName: "Agente Dos" });
+    expect(kept.audit.filter((entry) => entry.action === "reply_sent").at(-1)?.metadata?.respondedBy).toBe("Agente Uno");
+  });
+
   it("defers a confirmed rate limit and does not lease the delivery before it is due", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "sac-flow-repository-"));
     directories.push(directory);

@@ -1530,6 +1530,9 @@ export function ManualManagementView({
                               {WHATSAPP_STATUS_LABEL[message.whatsapp.status]}
                             </small>
                           ) : null}
+                          {message.direction === "inbound" && message.respondedBy ? (
+                            <small className="manual-inbox-message__responder">Respondió {message.respondedBy}</small>
+                          ) : null}
                           {/* Lo que hizo el asistente IA de la marca con este mensaje del cliente. */}
                           {message.aiAgent?.repliedBy ? (
                             <small className="manual-inbox-message__ai">Respondió la IA · {message.aiAgent.repliedBy}</small>

@@ -336,6 +336,8 @@ export interface Interaction {
   theme?: "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
   /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
   critical?: boolean;
+  /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
+  respondedBy?: string;
 }
 
 export interface ManualPostSummary {
@@ -463,6 +465,8 @@ export interface ConversationMessage {
   whatsapp?: WhatsAppMessageDetail;
   /** Asistente IA: respondió (con su nombre), lo pasó a una persona (motivo) o, en modo práctica, qué habría respondido. */
   aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
+  /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
+  respondedBy?: string;
 }
 
 export type WhatsAppDeliveryState = "sent" | "delivered" | "read" | "played";

@@ -1109,7 +1109,9 @@ Miniatura de una publicación comentada, desde la copia que guarda wiwo.sac. Met
 
 La primera solicitud descarga la imagen del último enlace que trajo Metricool (solo HTTPS, sin credenciales, redirecciones solo hacia otra CDN permitida, `image/*`, máximo 2 MB y 8 s) y la guarda (PostgreSQL `post_thumbnails`, migración `0023_post_thumbnails.sql`; JSON en `data/post-thumbnails/`). Después se sirve la copia aunque el enlace haya vencido. Requiere sesión y acceso a la marca de la publicación; si no hay copia ni enlace vigente, o la persona no ve esa marca, responde `404 THUMBNAIL_NOT_FOUND` y la web muestra el ícono de publicación. Respuesta: la imagen con su `Content-Type`, `Cache-Control: private, max-age=604800` y `X-Content-Type-Options: nosniff`.
 
-Las interacciones públicas de la bandeja (contactos, detalle, comentarios de un post) traen además, en los mensajes del cliente, `theme` (`social | reclamo | sensible | general | positivo | menciones | otros`) y `critical: true` cuando es un caso crítico abierto, con las mismas reglas del Smart Display.
+Las interacciones públicas de la bandeja (contactos, detalle, comentarios de un post) traen además, en los mensajes del cliente, `theme` (`social | reclamo | sensible | general | positivo | menciones | otros`) y `critical: true` cuando es un caso crítico abierto, con las mismas reglas del Smart Display. También traen `respondedBy` (nombre) cuando una persona del equipo envió a mano la última respuesta desde wiwo.sac, y los mensajes del cliente de `GET /api/interactions/:id/conversation` traen el mismo `respondedBy`.
+
+Al confirmarse un envío aprobado por una persona (`settleReplyDelivery`, Metricool, WhatsApp o WiWO Talk), la auditoría `reply_sent` guarda `metadata.respondedById` y `metadata.respondedBy`, y si el caso no tenía responsable queda asignado a quien respondió (`assignedTo`, auditoría `assigned` con `metadata.automatic: true`). Un caso ya asignado conserva su responsable. Los envíos automáticos y del Asistente IA no asignan.
 
 ### `GET /api/stats/smart-display`
 

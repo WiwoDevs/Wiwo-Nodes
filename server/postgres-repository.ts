@@ -1344,6 +1344,9 @@ export class PostgresRepository implements SacFlowRepository {
       if (result.rowCount !== 1) return undefined;
       let interaction: Interaction | undefined;
       if (input.status === "sent" || input.status === "demo_simulated") {
+        // Quien responde a mano queda registrado y, si el caso no tenía responsable, se le asigna
+        // (pedido del usuario, noviembre 2026).
+        const responder = current.approvedByHuman && current.requestedBy?.userId ? current.requestedBy : undefined;
         const audit = {
           id: randomUUID(),
           at: input.at,
@@ -1351,13 +1354,27 @@ export class PostgresRepository implements SacFlowRepository {
           actor: current.approvedByHuman ? "agent" : "workflow",
           detail: input.status === "demo_simulated"
             ? "Envío simulado; no se contactó a Metricool."
-            : "Respuesta enviada mediante Metricool.",
+            : responder ? `Respuesta enviada por ${responder.displayName}.` : "Respuesta enviada mediante Metricool.",
           metadata: {
             deliveryId: current.id,
             demoMode: input.status === "demo_simulated",
             approvedByHuman: current.approvedByHuman,
+            ...(responder ? { respondedById: responder.userId, respondedBy: responder.displayName } : {}),
           },
         } satisfies InteractionAuditEntry;
+        const before = (await this.readInteractionsUnlocked(client, organizationId, { ids: [current.interactionId] }))[0];
+        const autoAssign = responder && before && !before.assignedTo;
+        const entries: InteractionAuditEntry[] = [audit];
+        if (autoAssign) {
+          entries.push({
+            id: randomUUID(),
+            at: input.at,
+            action: "assigned",
+            actor: "agent",
+            detail: `Caso asignado a ${responder.displayName} al responderlo.`,
+            metadata: { actorId: responder.userId, assigneeUserId: responder.userId, automatic: true },
+          });
+        }
         await client.query(
           `UPDATE interactions
            SET response_text = $3,
@@ -1365,9 +1382,20 @@ export class PostgresRepository implements SacFlowRepository {
                responded_at = $4,
                updated_at = $4,
                version = version + 1,
-               audit_trail = COALESCE(audit_trail, '[]'::jsonb) || $5::jsonb
+               audit_trail = COALESCE(audit_trail, '[]'::jsonb) || $5::jsonb,
+               assigned_to_user_id = CASE WHEN $6::boolean THEN $7 ELSE assigned_to_user_id END,
+               assigned_to_display_name = CASE WHEN $6::boolean THEN $8 ELSE assigned_to_display_name END
            WHERE organization_id = $1 AND interaction_key = $2`,
-          [organizationId, current.interactionId, current.bodyText, input.at, JSON.stringify([audit])],
+          [
+            organizationId,
+            current.interactionId,
+            current.bodyText,
+            input.at,
+            JSON.stringify(entries),
+            Boolean(autoAssign),
+            autoAssign ? responder.userId : null,
+            autoAssign ? responder.displayName : null,
+          ],
         );
         interaction = (await this.readInteractionsUnlocked(client, organizationId, { ids: [current.interactionId] }))[0];
       } else if (input.status === "failed" || input.status === "uncertain") {
