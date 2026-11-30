@@ -2723,3 +2723,29 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 @media (max-width: 760px) {
   .manual-inbox-account-picker .account-filter--detailed .account-filter__popover { left: 0; right: auto; width: calc(100vw - 32px); }
 }
+
+/* ── Clientes por persona (supervisores; pedido del usuario, noviembre 2026) ───────────────── */
+.team-clients-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  gap: 16px;
+  align-items: start;
+}
+.team-clients-editor { position: sticky; top: 96px; padding: 18px; }
+.team-clients-editor .users-roles-brands__list { max-height: min(52vh, 520px); overflow-y: auto; }
+.team-clients-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 12px;
+  color: var(--neo-muted-fg);
+  text-align: center;
+}
+.team-clients-view .users-roles-row.is-selected { background: var(--neo-hover); box-shadow: inset 3px 0 0 var(--neo-blue); }
+.team-clients-view .users-roles-chip svg { vertical-align: -1px; }
+@media (max-width: 900px) {
+  .team-clients-layout { grid-template-columns: minmax(0, 1fr); }
+  .team-clients-editor { position: static; }
+}
+/* Guardar a la izquierda: la esquina derecha es del orbe de ayuda. */
+.team-clients-editor .users-roles-brands__actions { justify-content: flex-start; }

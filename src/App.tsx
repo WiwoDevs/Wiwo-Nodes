@@ -32,6 +32,7 @@ import { InteractionsView, type InteractionsViewProps } from "./components/Inter
 import { ManualManagementView } from "./components/ManualManagementView";
 
 import { WiwoTalkPanel } from "./components/WiwoTalkPanel";
+import { TeamClientsView } from "./components/TeamClientsView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
 import { NotificationsMenu } from "./components/NotificationsMenu";
 import { buildNotifications } from "./lib/notifications";
@@ -534,9 +535,12 @@ export function App({ onSignOut, sessionActor }: {
   // Avisos de los huevos de pascua del estilo Navidad (campanillas): breves y sin sonido.
   const showNavidadNotice = useCallback((title: string) => setToast({ tone: "success", sound: false, title, detail: "" }), []);
 
-  const page = pageTitles[view];
   // Credenciales y variables solo para admin; el servidor tampoco las entrega a otros roles.
   const navActor = operationalData?.actor ?? sessionActor;
+  // Un supervisor en Usuarios ve solo «Clientes por persona».
+  const page = view === "users" && navActor?.role === "supervisor"
+    ? { title: "Clientes por persona", description: "Qué clientes ve cada persona de tu equipo" }
+    : pageTitles[view];
   const navIsAdmin = navActor?.role === "admin";
   /** La persona en sesión puede abrir esta sección (menú, accesos directos y navegación). */
   const canSeeView = useCallback((destination: ViewId): boolean => {
@@ -546,6 +550,8 @@ export function App({ onSignOut, sessionActor }: {
     // WhatsApp se activa por persona en Usuarios y roles (también para admins).
     if (destination === "manual-whatsapp" && navActor.whatsappEnabled === false) return false;
     if (navActor.role === "admin") return true;
+    // Usuarios: los supervisores abren solo «Clientes por persona» (ocultar clientes a agentes y lectores).
+    if (destination === "users" && navActor.role === "supervisor") return true;
     if (navigation.some((item) => item.id === destination && item.adminOnly)) return false;
     const required = VIEW_PERMISSIONS[destination];
     return !required || required.some((permission) => can(navActor, permission));
@@ -2720,6 +2726,11 @@ export function App({ onSignOut, sessionActor }: {
               brands={operationalAccounts.map((account) => ({ id: account.brandId ?? account.id, name: account.name, handle: account.accountHandle }))}
               brandsLoading={isLoadingData}
             />
+          </div>
+        ) : null}
+        {view === "users" && !navIsAdmin && navActor?.role === "supervisor" ? (
+          <div className="content-page">
+            <TeamClientsView onToast={showPlatformToast} />
           </div>
         ) : null}
         {view === "settings" ? (
