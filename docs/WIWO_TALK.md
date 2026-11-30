@@ -83,7 +83,7 @@ HighLevel no permite leer las conversaciones de todas las subcuentas con un solo
   - administración de conexiones;
   - webhook con clave en tiempo constante;
   - lectura y conciliación, una por conexión a la vez;
-  - copia de adjuntos desde los hosts de HighLevel (HTTPS, 16 MB, tipos de WhatsApp);
+  - copia de adjuntos desde los hosts de HighLevel (HTTPS, 16 MB, tipos de WhatsApp), incluidos los buckets privados con enlace firmado (`*.storage.googleapis.com`, p. ej. `msgsndr-private`): sigue hasta 3 redirecciones solo hacia hosts permitidos y, si el archivo llega como `application/octet-stream`, reconoce el tipo por sus bytes (JPEG, PNG, GIF, WebP, PDF, MP4, OGG, MP3). Un mensaje ya guardado no vuelve a bajar su archivo; si quedó como «[Archivo adjunto]», la conciliación vuelve a leer ese chat (hasta 5 chats por pasada y 3 intentos por chat) y le pone el archivo sin cambiar la versión del caso. Si no se puede bajar, el log `wiwo_talk_media_skipped` dice el motivo y el host (nunca la URL);
   - envío.
 - `server/wiwo-talk/routes.ts`: rutas `/api/wiwo-talk/connections…` y `/api/webhooks/wiwo-talk/:id`.
 - `src/components/WiwoTalkPanel.tsx`: panel de conexiones en DM WhatsApp.
