@@ -34,7 +34,7 @@ import type {
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import { CHANNELS } from "./types.js";
-import type { AccessRole, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
+import type { AccessRole, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import { normalizePermissions, type AccessRoleRecord, type BaseRole, type Permission } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -2262,6 +2262,44 @@ export class PostgresRepository implements SacFlowRepository {
         ],
       );
       return wiwoTalkFromRow(result.rows[0]!);
+    }, { write: true });
+  }
+
+  async getWiwoTalkAgency(): Promise<WiwoTalkAgency | null> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const result = await client.query<{ company_id: string; encrypted_token: string; token_hint: string; updated_by: string; updated_at: Date | string }>(
+        "SELECT company_id, encrypted_token, token_hint, updated_by, updated_at FROM wiwo_talk_agency WHERE organization_id = $1",
+        [organizationId],
+      );
+      const row = result.rows[0];
+      if (!row) return null;
+      return {
+        companyId: row.company_id,
+        encryptedToken: row.encrypted_token,
+        tokenHint: row.token_hint,
+        updatedBy: row.updated_by,
+        updatedAt: isoOrUndefined(row.updated_at) ?? new Date(0).toISOString(),
+      };
+    });
+  }
+
+  async saveWiwoTalkAgency(agency: WiwoTalkAgency | null): Promise<void> {
+    await this.withTenantClient(async (client, organizationId) => {
+      if (!agency) {
+        await client.query("DELETE FROM wiwo_talk_agency WHERE organization_id = $1", [organizationId]);
+        return;
+      }
+      await client.query(
+        `INSERT INTO wiwo_talk_agency (organization_id, company_id, encrypted_token, token_hint, updated_by, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6::timestamptz)
+         ON CONFLICT (organization_id) DO UPDATE SET
+           company_id = EXCLUDED.company_id,
+           encrypted_token = EXCLUDED.encrypted_token,
+           token_hint = EXCLUDED.token_hint,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = EXCLUDED.updated_at`,
+        [organizationId, agency.companyId, agency.encryptedToken, agency.tokenHint, agency.updatedBy, agency.updatedAt],
+      );
     }, { write: true });
   }
 

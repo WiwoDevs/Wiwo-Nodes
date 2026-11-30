@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowsClockwise,
   ChatCircleDots,
@@ -22,6 +22,7 @@ import {
   syncWiwoTalkConnection,
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
+import { WiwoTalkAgencyList } from "./WiwoTalkAgencyList";
 import type { WiwoTalkConnectionStatus, WiwoTalkConnectionView } from "../types";
 import { BusyOrb } from "./ThinkingOrb";
 
@@ -81,6 +82,15 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
   const [label, setLabel] = useState("");
   const [locationId, setLocationId] = useState("");
   const [token, setToken] = useState("");
+  // Desde el listado de la agencia: el formulario llega con nombre y Location ID; falta el token.
+  const tokenFieldRef = useRef<HTMLInputElement>(null);
+  const connectFromAgency = (location: { id: string; name: string }) => {
+    setLabel(location.name);
+    setLocationId(location.id);
+    setToken("");
+    setShowForm(true);
+    window.setTimeout(() => tokenFieldRef.current?.focus(), 60);
+  };
   // Conexión cuyo webhook se muestra (la URL lleva el secreto: se ve solo al pedirla).
   const [shownWebhook, setShownWebhook] = useState<string | null>(null);
   const [tokenFor, setTokenFor] = useState<string | null>(null);
@@ -357,6 +367,8 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
           </ul>
         ) : null}
 
+        <WiwoTalkAgencyList refreshKey={connections?.length ?? 0} onConnect={connectFromAgency} onNotify={onNotify} />
+
         {showForm ? (
           <form className="whatsapp-lines__form" onSubmit={(event) => void handleCreate(event)} autoComplete="off">
             <label className="form-field">
@@ -379,6 +391,7 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
             <label className="form-field">
               <span>Token de integración privada</span>
               <input
+                ref={tokenFieldRef}
                 type="password"
                 value={token}
                 onChange={(event) => setToken(event.target.value)}

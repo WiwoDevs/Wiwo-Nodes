@@ -51,6 +51,14 @@ De vuelta en WiWO Talk:
 5. Crea un workflow con disparador **Customer Replied** (canal WhatsApp) y la acción **Webhook** (POST) a esa URL.
 6. Si la subcuenta tiene un bot (Conversation AI), excluye con una condición los contactos que atiende el bot (por etiqueta), o haz que el bot no responda a los que atiende wiwo.sac. Si no, cada mensaje puede recibir dos respuestas. Mientras no esté la URL definitiva, deja el workflow en borrador.
 
+## Conectar varias subcuentas sin buscar cada Location ID
+
+HighLevel no permite leer las conversaciones de todas las subcuentas con un solo token: el token privado de la agencia no tiene permisos de conversaciones. La conexión sigue siendo por subcuenta, pero wiwo.sac evita buscar cada Location ID:
+
+1. En la vista de agencia de Boost, entra a Settings → Private Integrations y crea un token marcando solo **View Locations** (`locations.readonly`).
+2. En wiwo.sac, entra a Gestión WhatsApp → WiWO Talk → **Subcuentas de la agencia**. Pega el **Company ID** de la agencia y ese token; se guarda cifrado (`wiwo_talk_agency`, migración `0029`).
+3. La lista muestra todas las subcuentas con su Location ID y si ya están conectadas. **Conectar** abre el formulario con el nombre y el Location ID ya puestos; solo falta pegar el token privado de esa subcuenta.
+
 ## Operación
 
 | Señal en el panel | Qué hacer |

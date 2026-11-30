@@ -1768,6 +1768,39 @@ export function removeWiwoTalkConnection(id: string): Promise<WiwoTalkConnection
   return sendWiwoTalk(`/${encodeURIComponent(id)}`, "DELETE");
 }
 
+export interface WiwoTalkAgencyView { companyId: string; tokenHint: string; updatedAt: string }
+export interface WiwoTalkAgencyLocation { id: string; name: string; connectionId?: string; connectionLabel?: string }
+
+/** Token de agencia guardado (solo su final), o null. */
+export async function loadWiwoTalkAgency(): Promise<WiwoTalkAgencyView | null> {
+  const response = await fetch(`${API_BASE}/wiwo-talk/agency`);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { agency: WiwoTalkAgencyView | null } }).data.agency;
+}
+
+/** Guarda cifrado el token de agencia (solo lista subcuentas) después de comprobarlo. */
+export async function saveWiwoTalkAgency(input: { companyId: string; token: string }): Promise<WiwoTalkAgencyView | null> {
+  const response = await fetch(`${API_BASE}/wiwo-talk/agency`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { agency: WiwoTalkAgencyView | null } }).data.agency;
+}
+
+export async function removeWiwoTalkAgency(): Promise<void> {
+  const response = await fetch(`${API_BASE}/wiwo-talk/agency`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
+  if (!response.ok) await throwApiError(response);
+}
+
+/** Subcuentas de la agencia con su Location ID y si ya están conectadas. */
+export async function loadWiwoTalkAgencyLocations(): Promise<WiwoTalkAgencyLocation[]> {
+  const response = await fetch(`${API_BASE}/wiwo-talk/agency/locations`);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { locations: WiwoTalkAgencyLocation[] } }).data.locations;
+}
+
 /** Solo demo: un mensaje ficticio de WiWO Talk por el mismo camino que uno real. */
 export async function simulateWiwoTalkMessage(id: string): Promise<void> {
   const response = await fetch(`${API_BASE}/wiwo-talk/connections/${encodeURIComponent(id)}/demo-message`, {

@@ -15,7 +15,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { CredentialVault } from "../credential-vault.js";
 import type { SacFlowRepository } from "../repository-contract.js";
-import type { Brand, Interaction, WiwoTalkConnection } from "../types.js";
+import type { Brand, Interaction, WiwoTalkAgency, WiwoTalkConnection } from "../types.js";
 import { buildWhatsAppInteraction, historyMessageIds } from "../whatsapp/ingest.js";
 import {
   baseMime,
@@ -521,6 +521,76 @@ export class WiwoTalkService {
     } catch {
       return undefined;
     }
+  }
+
+  // ── Agencia: listar subcuentas para conectarlas una a una ─────────────────────────────────
+
+  /** Estado del token de agencia, sin el token. */
+  async agencyView(): Promise<{ companyId: string; tokenHint: string; updatedAt: string } | null> {
+    const agency = await this.options.repository.getWiwoTalkAgency();
+    return agency ? { companyId: agency.companyId, tokenHint: agency.tokenHint, updatedAt: agency.updatedAt } : null;
+  }
+
+  /** Guarda (cifrado) el token de agencia después de comprobar que lista subcuentas. */
+  async setAgency(input: { companyId: string; token: string; updatedBy: string }): Promise<void> {
+    if (!this.options.demoMode) {
+      try {
+        await new WiwoTalkClient(input.token, this.options.fetchImpl).searchLocations(input.companyId, { limit: 1 });
+      } catch (error) {
+        if (error instanceof WiwoTalkError) throw new WiwoTalkServiceError(error.status === 0 ? 502 : 422, error.code, error.message);
+        throw error;
+      }
+    }
+    const agency: WiwoTalkAgency = {
+      companyId: input.companyId,
+      encryptedToken: this.options.vault.encrypt({ token: input.token }),
+      tokenHint: input.token.slice(-4),
+      updatedBy: input.updatedBy,
+      updatedAt: new Date(this.now()).toISOString(),
+    };
+    await this.options.repository.saveWiwoTalkAgency(agency);
+    this.log("wiwo_talk_agency_saved", {});
+  }
+
+  async removeAgency(): Promise<void> {
+    await this.options.repository.saveWiwoTalkAgency(null);
+  }
+
+  /**
+   * Todas las subcuentas de la agencia (hasta 1.000), con la conexión que ya tienen en wiwo.sac si
+   * alguna. En demo, una lista ficticia.
+   */
+  async agencyLocations(): Promise<Array<{ id: string; name: string; connectionId?: string; connectionLabel?: string }>> {
+    const agency = await this.options.repository.getWiwoTalkAgency();
+    if (!agency) throw new WiwoTalkServiceError(409, "WIWO_TALK_AGENCY_MISSING", "Primero guarda el token de la agencia.");
+    let locations: Array<{ id: string; name: string }> = [];
+    if (this.options.demoMode) {
+      locations = ["Cliente Demo Uno", "Cliente Demo Dos", "Cliente Demo Tres"].map((name, index) => ({ id: `LOCdemoAgencia0${index + 1}`, name }));
+    } else {
+      const token = asText(this.options.vault.decrypt(agency.encryptedToken).token);
+      if (!token) throw new WiwoTalkServiceError(500, "WIWO_TALK_SECRETS_INVALID", "El token de la agencia guardado no se puede leer.");
+      const client = new WiwoTalkClient(token, this.options.fetchImpl);
+      try {
+        for (let skip = 0; skip < 1_000; skip += 100) {
+          const page = await client.searchLocations(agency.companyId, { skip, limit: 100 });
+          locations.push(...page);
+          if (page.length < 100) break;
+        }
+      } catch (error) {
+        if (error instanceof WiwoTalkError) throw new WiwoTalkServiceError(error.status === 0 ? 502 : 422, error.code, error.message);
+        throw error;
+      }
+    }
+    const connected = new Map((await this.list()).map((connection) => [connection.locationId, connection]));
+    return locations
+      .map((location) => {
+        const connection = connected.get(location.id);
+        return {
+          ...location,
+          ...(connection ? { connectionId: connection.id, connectionLabel: connection.label } : {}),
+        };
+      })
+      .sort((left, right) => left.name.localeCompare(right.name, "es"));
   }
 
   /** Envía la respuesta aprobada por una persona. Lanza WiwoTalkError si HighLevel la rechaza. */
