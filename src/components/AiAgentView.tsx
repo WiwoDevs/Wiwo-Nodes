@@ -5,7 +5,7 @@
  * una persona y entonces se lo pasa al equipo. Ver server/ai-agent.ts.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowClockwise, ChatCircleDots, Globe, MagicWand, MagnifyingGlass, Plus, Robot, Trash, WarningCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ChatCircleDots, Globe, MagicWand, MagnifyingGlass, Plus, Robot, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import {
   improveAiAgentText,
   learnAiAgentWebsite,
@@ -201,9 +201,16 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
             <h2 className="panel__title">Marcas</h2>
             <small>{overview ? `${overview.agents.filter((item) => item.agent.enabled).length} encendidas de ${overview.agents.length}` : ""}</small>
           </header>
-          <label className="ai-agent-brands__search">
-            <MagnifyingGlass size={15} aria-hidden="true" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar marca" aria-label="Buscar marca" />
+          {/* El mismo buscador de la Bandeja SAC (lupa, campo y X para limpiar). */}
+          <label className="search-field ai-agent-brands__search-field">
+            <span className="sr-only">Buscar marca</span>
+            <MagnifyingGlass className="search-field__icon" size={18} aria-hidden="true" />
+            <input className="search-field__input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar marca" />
+            {query ? (
+              <button className="icon-button search-field__clear" type="button" aria-label="Limpiar búsqueda" onClick={() => setQuery("")}>
+                <X size={16} weight="bold" aria-hidden="true" />
+              </button>
+            ) : null}
           </label>
           <ul className="ai-agent-brands__list">
             {visibleAgents.map((item) => {
