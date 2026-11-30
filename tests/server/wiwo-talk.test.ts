@@ -48,7 +48,7 @@ function fakeHighLevel() {
     const method = init?.method ?? "GET";
     calls.push({ method, url, headers, ...(body !== undefined ? { body } : {}) });
     if (headers.authorization !== `Bearer ${TOKEN}`) return json({ message: "Unauthorized" }, 401);
-    if (url.pathname === `/locations/${LOCATION}`) return json({ location: { id: LOCATION, name: "Subcuenta ficticia" } });
+    if (url.pathname === `/locations/${LOCATION}`) return json({ location: { id: LOCATION, name: "Subcuenta ficticia", companyId: "COMPficticia01" } });
     if (url.pathname === "/locations/search") {
       if (url.searchParams.get("companyId") !== "COMPficticia01") return json({ message: "Forbidden" }, 403);
       return json({ locations: [{ id: LOCATION, name: "Subcuenta ficticia" }, { id: "LOCficticia0009", name: "Otra subcuenta" }] });
@@ -261,6 +261,17 @@ describe("WiWO Talk (HighLevel simulado)", () => {
 
     expect((await app.inject({ method: "DELETE", url: "/api/wiwo-talk/agency", headers: person, payload: {} })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: "/api/wiwo-talk/agency", headers: person })).json().data.agency).toBeNull();
+  });
+
+  it("detecta el Company ID de la agencia con una subcuenta ya conectada", async () => {
+    const { app, person } = await liveApp();
+    const sinConexion = await app.inject({ method: "PUT", url: "/api/wiwo-talk/agency", headers: person, payload: { token: TOKEN } });
+    expect(sinConexion.statusCode).toBe(422);
+    expect(sinConexion.json().error.code).toBe("WIWO_TALK_COMPANY_ID_UNKNOWN");
+    await connect(app, person);
+    const detectado = await app.inject({ method: "PUT", url: "/api/wiwo-talk/agency", headers: person, payload: { companyId: "", token: TOKEN } });
+    expect(detectado.statusCode).toBe(200);
+    expect(detectado.json().data.agency.companyId).toBe("COMPficticia01");
   });
 
   it("lee los ids del aviso con los nombres del workflow o de HighLevel", () => {

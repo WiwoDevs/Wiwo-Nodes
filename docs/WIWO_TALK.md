@@ -56,7 +56,7 @@ De vuelta en WiWO Talk:
 HighLevel no permite leer las conversaciones de todas las subcuentas con un solo token: el token privado de la agencia no tiene permisos de conversaciones. La conexión sigue siendo por subcuenta, pero wiwo.sac evita buscar cada Location ID:
 
 1. En la vista de agencia de Boost, entra a Settings → Private Integrations y crea un token marcando solo **View Locations** (`locations.readonly`).
-2. En wiwo.sac, entra a Gestión WhatsApp → WiWO Talk → **Subcuentas de la agencia**. Pega el **Company ID** de la agencia y ese token; se guarda cifrado (`wiwo_talk_agency`, migración `0029`).
+2. En wiwo.sac, entra a Gestión WhatsApp → WiWO Talk → **Subcuentas de la agencia** y pega ese token; se guarda cifrado (`wiwo_talk_agency`, migración `0029`). El **Company ID** es opcional: Boost no lo muestra en pantalla, así que wiwo.sac lo detecta de una subcuenta ya conectada. Por eso conviene conectar primero una, por ejemplo MG Motor.
 3. La lista muestra todas las subcuentas con su Location ID y si ya están conectadas. **Conectar** abre el formulario con el nombre y el Location ID ya puestos; solo falta pegar el token privado de esa subcuenta.
 
 ## Operación
