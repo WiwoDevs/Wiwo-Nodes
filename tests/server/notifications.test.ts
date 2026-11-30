@@ -71,11 +71,19 @@ describe("buildNotifications", () => {
     expect(result.unreadCount).toBe(1);
   });
 
-  it("limita el panel sin dejar de contar las no leídas", () => {
+  it("limita el panel y avisa con «+» que hay más no leídas", () => {
     const many = Array.from({ length: 40 }, (_, index) => row(`n${index}`, { receivedAt: minutesAgo(index + 1) }));
     const result = buildNotifications(many, { seenAt: minutesAgo(600), now: NOW });
     expect(result.items).toHaveLength(30);
-    expect(result.unreadCount).toBe(40);
+    expect(result.unreadCount).toBe(30);
+    expect(result.moreUnread).toBe(true);
+  });
+
+  it("nunca cuenta como no leído lo de más de 24 horas", () => {
+    const old = [row("viejo", { receivedAt: minutesAgo(30 * 60) }), row("nuevo", { receivedAt: minutesAgo(10) })];
+    const result = buildNotifications(old, { seenAt: minutesAgo(7 * 24 * 60), now: NOW });
+    expect(result.unreadCount).toBe(1);
+    expect(result.moreUnread).toBe(false);
   });
 
   it("titula y fecha en palabras", () => {

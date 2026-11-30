@@ -11,7 +11,11 @@ import type { Interaction, InteractionKind } from "../types";
 
 /** Cuántas notificaciones muestra el panel. */
 export const NOTIFICATION_LIMIT = 30;
-/** Sin nada leído todavía, cuenta como no leído lo de las últimas 24 horas. */
+/**
+ * Nunca cuenta como no leído lo de más de 24 horas (pedido del usuario, noviembre 2026: con días
+ * sin abrir la campana marcaba «99+» y dejaba de servir como aviso). Sin nada leído todavía,
+ * también son las últimas 24 horas.
+ */
 export const FIRST_VISIT_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
 export interface NotificationItem {
@@ -23,8 +27,10 @@ export interface NotificationItem {
 
 export interface NotificationsSummary {
   items: NotificationItem[];
-  /** No leídas entre todas las que califican (no solo las del panel). */
+  /** No leídas entre las que muestra el panel (como mucho el límite, p. ej. 30). */
   unreadCount: number;
+  /** Hay más no leídas que las que caben en el panel (el número se muestra como «30+»). */
+  moreUnread: boolean;
 }
 
 function timestamp(value: string | undefined): number {
@@ -34,7 +40,7 @@ function timestamp(value: string | undefined): number {
 
 /** Fecha desde la que todo cuenta como no leído. */
 export function effectiveSeenAt(seenAt: string | undefined, now = Date.now()): number {
-  return seenAt ? timestamp(seenAt) : now - FIRST_VISIT_WINDOW_MS;
+  return Math.max(seenAt ? timestamp(seenAt) : 0, now - FIRST_VISIT_WINDOW_MS);
 }
 
 export function notificationTitle(kind: InteractionKind): string {
@@ -58,9 +64,12 @@ export function buildNotifications(
       return { interaction, at, unread: timestamp(at) > seenFrom };
     })
     .sort((left, right) => timestamp(right.at) - timestamp(left.at));
+  const items = qualifying.slice(0, options.limit ?? NOTIFICATION_LIMIT);
+  const unreadCount = items.filter((item) => item.unread).length;
   return {
-    items: qualifying.slice(0, options.limit ?? NOTIFICATION_LIMIT),
-    unreadCount: qualifying.filter((item) => item.unread).length,
+    items,
+    unreadCount,
+    moreUnread: qualifying.filter((item) => item.unread).length > unreadCount,
   };
 }
 

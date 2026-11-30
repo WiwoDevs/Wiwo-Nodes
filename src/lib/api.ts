@@ -534,7 +534,8 @@ function mapRawStatus(
     return sentAutomatically ? "automated" : "answered_by_team";
   }
   if (status === "resolved") return "resolved";
-  if (status === "drafted") return "needs_review";
+  // Un borrador del protocolo no es una revisión: sigue pendiente (pedido del usuario, noviembre 2026).
+  if (status === "drafted") return "pending";
   if (status === "escalated") return "needs_review";
   return "pending";
 }
@@ -545,8 +546,11 @@ function mapStatus(interaction: ApiInteraction): InteractionStatus {
 
 function mapPriority(interaction: ApiInteraction): InteractionPriority {
   if (interaction.automation?.risk === "critical" || interaction.sentiment === "negative" || interaction.category === "reclamo") return "urgent";
-  if (interaction.automation?.effectiveRoute === "human_review") return "high";
-  if (interaction.confidence < 0.82 || interaction.status === "drafted") return "high";
+  // «Alta» solo para riesgo alto del protocolo: la ruta «revisión humana» la tiene casi todo mientras
+  // el envío automático está apagado.
+  if (interaction.automation?.risk === "high") return "high";
+  // Antes también un tema poco claro o un borrador: casi todo salía «Alta» y la etiqueta no
+  // distinguía nada (pedido del usuario, noviembre 2026).
   return "normal";
 }
 
@@ -835,7 +839,7 @@ function mapKpis(stats: ApiStats): DashboardKpi[] {
       value: formatMinutes(stats.medianResponseMinutes),
       detail: stats.medianResponseMinutes === null
         ? "Aún no hay casos respondidos"
-        : `Mediana · promedio ${formatMinutes(stats.averageResponseMinutes)}`,
+        : "Mediana de todos los casos respondidos",
       change: "",
       trend: "neutral",
     },
@@ -850,7 +854,8 @@ function mapBrandPerformance(brands: ApiBrand[], stats: ApiStats): BrandPerforma
       accountId: account?.id ?? brand.brandId,
       brandId: brand.brandId,
       brandName: brand.brandName,
-      handle: account?.handle ?? brand.brandId,
+      // Una cuenta de WiWO Talk no tiene usuario de red: su handle interno (wiwo-talk-…) no dice nada.
+      handle: account?.channels.length && account.channels.every((channel) => channel === "whatsapp") ? "WhatsApp · WiWO Talk" : account?.handle ?? brand.brandId,
       initials: initials(brand.brandName),
       totalInteractions: brand.total,
       directMessages: brand.dms,

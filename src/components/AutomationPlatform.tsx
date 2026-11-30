@@ -87,6 +87,7 @@ import { interactionKindLabel, SocialPlatformIcon } from "./SocialPlatformIcon";
 import { ContentContext } from "./ContentContext";
 import { greetingNameOf, salutationFor } from "../lib/greeting";
 import { deadlineLabel, isExpired, needsAction, replyDeadline } from "../lib/reply-window";
+import { lowValueRank } from "../lib/low-value";
 import { confirmAction } from "../lib/confirm";
 import type { WorkScope } from "../lib/work-scope";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -165,7 +166,7 @@ function durationLabel(execution: AutomationExecution): string {
 function interactionStatusLabel(status: Interaction["status"]): string {
   return ({
     pending: "Pendiente",
-    needs_review: "Revisión",
+    needs_review: "Escalado",
     automated: "Automatizada",
     answered_by_team: "Respondida por el equipo",
     resolved: "Resuelta",
@@ -578,6 +579,8 @@ export function AutomationPlatform({
   const [credentialTypes, setCredentialTypes] = useState<Array<{ type: string; name: string; description?: string; fields: string[] }>>([]);
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
+  /** Ejecuciones: por defecto solo las que fallaron (pedido del usuario, noviembre 2026). */
+  const [showAllExecutions, setShowAllExecutions] = useState(false);
   const [search, setSearch] = useState("");
   const [isLoading, setLoading] = useState(true);
   const [isCreating, setCreating] = useState(false);
@@ -657,7 +660,11 @@ export function AutomationPlatform({
 
   const filteredWorkflows = useMemo(() => (state?.workflows || []).filter((workflow) => !workflow.archived && `${workflow.name} ${workflow.description} ${workflow.tags.join(" ")}`.toLocaleLowerCase("es-CL").includes(search.toLocaleLowerCase("es-CL"))), [search, state?.workflows]);
   const selectedWorkflow = state?.workflows.find((workflow) => workflow.id === selectedWorkflowId);
-  const selectedExecution = state?.executions.find((execution) => execution.id === selectedExecutionId) || state?.executions[0];
+  // Las corridas correctas cada 5 minutos son idénticas: se listan solo las que fallaron, salvo
+  // que se pida ver todas; arriba queda la última corrida correcta.
+  const listedExecutions = (state?.executions ?? []).filter((execution) => showAllExecutions || execution.status !== "success");
+  const lastSuccessfulExecution = state?.executions.find((execution) => execution.status === "success");
+  const selectedExecution = listedExecutions.find((execution) => execution.id === selectedExecutionId) || listedExecutions[0];
   const projectId = state?.projects[0]?.id;
   const selectedCredentialType = credentialTypes.find((item) => item.type === credentialType);
 
@@ -748,7 +755,6 @@ export function AutomationPlatform({
     const allAttention = interactions.filter(needsAction);
     const attention = allAttention.filter((interaction) => !isExpired(interaction, now));
     const expiredCount = allAttention.length - attention.length;
-    const review = attention.filter((interaction) => interaction.status === "needs_review");
     const unassigned = attention.filter((interaction) => !interaction.assignee && !interaction.assignedTo);
     const dueSoon = attention.filter((interaction) => {
       const deadline = replyDeadline(interaction);
@@ -757,9 +763,11 @@ export function AutomationPlatform({
     const accountsWithAlerts = accounts.filter((account) => account.health !== "healthy");
     const priorityRank = { urgent: 0, high: 1, normal: 2 } as const;
     // Primero lo que vence antes; sin plazo (reseñas, otras redes) después, por prioridad y antigüedad.
+    // Menciones en historias, reacciones y eventos sin contenido van al final (casi nunca se responden).
     const byDeadline = (items: Interaction[]) => [...items]
       .sort((left, right) =>
-        (replyDeadline(left) ?? Number.POSITIVE_INFINITY) - (replyDeadline(right) ?? Number.POSITIVE_INFINITY)
+        lowValueRank(left) - lowValueRank(right)
+        || (replyDeadline(left) ?? Number.POSITIVE_INFINITY) - (replyDeadline(right) ?? Number.POSITIVE_INFINITY)
         || priorityRank[left.priority] - priorityRank[right.priority]
         || Date.parse(left.receivedAt) - Date.parse(right.receivedAt));
     const isAgentHome = homeRole === "agent";
@@ -784,7 +792,6 @@ export function AutomationPlatform({
     return <div className="platform-page platform-home" aria-busy={isOperationalLoading}>
       <section className="sac-home-intro" aria-labelledby="sac-home-title">
         <div className="sac-home-intro__copy">
-          <span className="eyebrow"><ChatCircleDots weight="fill" /> SAC multicuenta</span>
           <h2 id="sac-home-title" className="sac-home-greeting">
             <ThinkingOrb size="hero" className="sac-home-greeting__orb" label="" />
             {salutationFor()}{greetingName ? <>, <span className="wiwo-accent-name">{greetingName}</span></> : null}
@@ -808,15 +815,14 @@ export function AutomationPlatform({
       <section className="sac-home-kpis" aria-label="Prioridades operativas">
         {isAgentHome ? <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : mineDueSoon ? "is-warning" : "is-ready"} title="Casos asignados a ti que siguen dentro del plazo de respuesta de Meta">
           <span><UserFocus weight="duotone" /> Mis casos en plazo</span><strong>{isFirstLoad ? "—" : formatCount(mine.length)}</strong><small>{isFirstLoad ? "Cargando…" : mineDueSoon ? dueSoonLabel(mineDueSoon) : mine.length ? "Ninguno vence en las próximas 24 h" : "Toma uno con «Tomar siguiente»"}</small><ArrowRight />
-        </button> : <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : attention.length ? "is-warning" : "is-ready"} title="Casos sin responder o en revisión que siguen dentro del plazo de respuesta de Meta">
+        </button> : <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : attention.length ? "is-warning" : "is-ready"} title="Casos sin responder que siguen dentro del plazo de respuesta de Meta">
           <span><ChatCircleDots weight="duotone" /> Por atender en plazo</span><strong>{isFirstLoad ? "—" : formatCount(attention.length)}</strong><small>{isFirstLoad ? "Cargando…" : dueSoon.length ? dueSoonLabel(dueSoon.length) : "Sin vencimientos cercanos"}{!isFirstLoad && expiredCount ? <><br />{formatCount(expiredCount)} fuera de plazo</> : null}</small><ArrowRight />
         </button>}
-        <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : review.length ? "is-warning" : "is-ready"}>
-          <span><UserFocus weight="duotone" /> Revisión humana</span><strong>{isFirstLoad ? "—" : formatCount(review.length)}</strong><small>{isFirstLoad ? "Cargando…" : review.length ? "En plazo · requieren una decisión" : "Sin revisiones en plazo"}</small><ArrowRight />
-        </button>
-        <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : unassigned.length ? "is-warning" : "is-ready"}>
+        {/* Sin «Revisión humana» (eran los borradores del protocolo) ni «Sin asignar» para supervisores
+            y admins, que repetía «Por atender» (pedido del usuario, noviembre 2026). */}
+        {isAgentHome ? <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : unassigned.length ? "is-warning" : "is-ready"}>
           <span><UserFocus weight="duotone" /> Sin asignar</span><strong>{isFirstLoad ? "—" : formatCount(unassigned.length)}</strong><small>{isFirstLoad ? "Cargando…" : unassigned.length ? "En plazo · disponibles para tomar" : "Todo tiene responsable"}</small><ArrowRight />
-        </button>
+        </button> : null}
         {isAgentHome ? <button onClick={() => onNavigate("interactions")} className={isFirstLoad ? "is-loading" : dueSoon.length ? "is-warning" : "is-ready"} title="Casos en plazo de toda la bandeja que vencen en menos de 24 horas">
           <span><ChatCircleDots weight="duotone" /> Vencen en 24 h</span><strong>{isFirstLoad ? "—" : formatCount(dueSoon.length)}</strong><small>{isFirstLoad ? "Cargando…" : dueSoon.length ? "En toda la bandeja · atiende primero" : "Nada vence en las próximas 24 h"}</small><ArrowRight />
         </button> : <button onClick={() => onNavigate("accounts")} disabled={!canOpen("accounts")} className={`${isFirstLoad ? "is-loading" : accountsWithAlerts.length ? "is-warning" : "is-ready"}${canOpen("accounts") ? "" : " is-static"}`}>
@@ -844,7 +850,7 @@ export function AutomationPlatform({
               <ArrowRight className="sac-queue-arrow" />
             </button>)}
             {isFirstLoad ? <div className="sac-panel-empty" role="status"><ThinkingOrb size="md" label="" /><span><strong>Cargando conversaciones…</strong><small>Preparando la cola por plazo de respuesta.</small></span></div> : null}
-            {!isFirstLoad && !topQueue.length ? <div className="sac-panel-empty"><CheckCircle weight="fill" /><span><strong>Cola al día</strong><small>{expiredCount ? `No hay casos en plazo. ${formatCount(expiredCount)} quedan fuera de plazo en la bandeja.` : "No hay conversaciones pendientes o en revisión."}</small></span></div> : null}
+            {!isFirstLoad && !topQueue.length ? <div className="sac-panel-empty"><CheckCircle weight="fill" /><span><strong>Cola al día</strong><small>{expiredCount ? `No hay casos en plazo. ${formatCount(expiredCount)} quedan fuera de plazo en la bandeja.` : "No hay conversaciones pendientes."}</small></span></div> : null}
           </div>
         </section>
 
@@ -871,17 +877,18 @@ export function AutomationPlatform({
       <div className="execution-workspace">
         <div className="execution-master">
           <header>
-            <div><h2>Historial de ejecuciones</h2><p>{state.executions.length} registros conservados</p></div>
+            <div><h2>{showAllExecutions ? "Historial de ejecuciones" : "Ejecuciones con problemas"}</h2><p>{lastSuccessfulExecution ? `Última correcta: ${formatDate(lastSuccessfulExecution.startedAt)}` : "Aún no hay una ejecución correcta"}</p></div>
             <button className="icon-button" aria-label="Actualizar ejecuciones" onClick={() => void refresh()}><ArrowsClockwise /></button>
           </header>
-          {state.executions.map((execution) => (
+          <label className="execution-filter"><input type="checkbox" checked={showAllExecutions} onChange={(event) => setShowAllExecutions(event.target.checked)} /> Mostrar también las correctas ({state.executions.length} en total)</label>
+          {listedExecutions.map((execution) => (
             <button key={execution.id} className={selectedExecution?.id === execution.id ? "is-active" : ""} onClick={() => setSelectedExecutionId(execution.id)}>
               <StateBadge status={execution.status} />
               <span><strong>{state.workflows.find((item) => item.id === execution.workflowId)?.name || execution.workflowId}</strong><small>{executionModeLabel(execution.mode)}</small></span>
               <time>{formatDate(execution.startedAt)}</time>
             </button>
           ))}
-          {!state.executions.length ? <EmptyPlatform title="Sin ejecuciones" copy="Las ejecuciones manuales, programadas y webhook aparecerán aquí." /> : null}
+          {!listedExecutions.length ? <EmptyPlatform title={state.executions.length ? "Todo funcionando" : "Sin ejecuciones"} copy={state.executions.length ? "No hay ejecuciones con problemas. Marca «Mostrar también las correctas» para ver el historial." : "Las ejecuciones programadas y manuales aparecerán aquí."} /> : null}
         </div>
         {selectedExecution ? (
           <section className="execution-inspect">

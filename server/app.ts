@@ -4971,13 +4971,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           );
         }
       }
-      // En un DM ya respondido una persona puede seguir escribiendo, como en un chat: es otro
-      // mensaje a la misma conversación, pedido a propósito (`followUp`) y confirmado por ella.
-      // Un caso resuelto no: hay que reabrirlo. Un comentario recibe una sola respuesta.
+      // Un DM es un chat siempre abierto (pedido del usuario, noviembre 2026): respondido o
+      // resuelto, una persona puede seguir escribiendo; es otro mensaje a la misma conversación,
+      // pedido a propósito (`followUp`) y confirmado por ella. Un comentario recibe una sola respuesta.
       const followUpAllowed = body.followUp
         && body.approvedByHuman
         && interaction.type === "dm"
-        && interaction.status === "replied";
+        && ["replied", "resolved"].includes(interaction.status);
       if (["replied", "resolved"].includes(interaction.status) && !followUpAllowed) {
         throw new ApiError(409, "CASE_ALREADY_CLOSED", "La interacción ya fue respondida o cerrada.");
       }

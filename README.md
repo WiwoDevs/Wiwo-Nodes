@@ -49,7 +49,7 @@ Explicación sin tecnicismos, para el equipo: [docs/GUIA_COMENTARIOS_Y_MENCIONES
 | **Estilo Navidad** (WiwoLab + WiWO Ops) | Del 29/11 al 25/12 (hora de Santiago) aparece el aviso **Feliz Navidad**: cada persona activa el estilo navideño o sigue con el predeterminado; se recuerda en su navegador y se cambia con el **árbol** de la barra superior. Activo, la escena de WiWO Ops (cielo según la hora, nieve, guirnalda, pueblito, pino con regalos, muñeco de nieve, pingüino, zorrito y campanillas que respetan «Silenciar sonidos») queda detrás de la interfaz, con la paleta verde pino, rojo y dorado. | Todos |
 | **Notificaciones** (campana de la barra superior) | Lo nuevo de clientes en el mismo alcance del Inicio: mensajes, comentarios y reseñas, y WhatsApp para quien lo tiene activado, con un contador verde de no leídas. Un clic abre el caso; **Marcar todo como leído** lo guarda para esa persona en la base (vale en cualquier computador). No muestra lo resuelto, lo que respondió el equipo ni el spam detectado por reglas. | Todos |
 | **Asistente** (orbe flotante abajo a la derecha) | Responde cómo se usa wiwo.sac y qué permite el rol de cada persona, con preguntas sugeridas y la sección abierta como contexto. Solo orienta: no ejecuta acciones ni ve casos. Con la IA apagada responde las preguntas sugeridas con la guía. | Todos |
-| **Configuración** | Estado de la conexión con Metricool y la exportación Excel, **WhatsApp · WiWO Talk** (solo admins: cuántos clientes hay conectados y **Administrar** para conectar subcuentas), estado del servidor y la base de datos, reglas de respuesta (envío automático, revisión humana, claridad del tema para enviar solo, frecuencia de sincronización), los límites de cada red y **Sincronizar ahora**. | Supervisor, Admin |
+| **Configuración** | Estado de la conexión con Metricool y la exportación Excel, **WhatsApp · WiWO Talk** (solo admins: cuántos clientes hay conectados y **Administrar** para conectar subcuentas), estado del servidor y la base de datos, **Sincronización y respuestas** (frecuencia de sincronización; lo del envío automático va plegado mientras está apagado), los límites de cada red y **Sincronizar ahora**. | Supervisor, Admin |
 
 El menú y los botones se muestran según los **permisos** de cada persona, no según el nombre de su rol. Si un Admin le da a alguien un permiso extra, la sección correspondiente le aparece. El servidor vuelve a validar cada acción.
 
@@ -134,7 +134,7 @@ Ordenado de lo más listo a lo que requiere más trabajo:
 
 - **La recomendación es tan buena como el QA de la marca.** No conoce stock, precios ni el estado de un pedido. Sin un QA que cubra la consulta, responde que el equipo lo revisará o pide el dato que falta, en vez de inventar.
 - **Se puede equivocar.** DeepSeek Flash es rápido y barato, no el modelo más capaz. Por eso nada se aplica solo. Cambiar de modelo, o pasar a Claude, es solo configuración.
-- **Las reglas de spam pueden marcar algo legítimo**, como un concurso real. Por eso descartar es manual, se confirma y se puede reabrir.
+- **Las reglas de spam pueden marcar algo legítimo**, como un concurso real. Por eso descartar es manual y se confirma; si era un DM real, se le puede seguir escribiendo desde el chat.
 - **El asistente solo sabe lo que dice su guía de uso** (`SAC_GUIDE` en `server/help-assistant.ts`). No ve datos ni el estado real de las cuentas, y hay que actualizar la guía cuando cambie una función. Sin IA responde solo sus cuatro preguntas sugeridas.
 
 **De privacidad y costo**

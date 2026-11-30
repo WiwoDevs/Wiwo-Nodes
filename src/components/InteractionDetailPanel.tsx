@@ -58,8 +58,6 @@ export interface InteractionDetailPanelProps {
   ) => void | Promise<void>;
   onResolve: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => void | Promise<void>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => void | Promise<void>;
-  /** Vuelve a pendiente un caso cerrado (p. ej. por un saludo automático) para poder responderlo. */
-  onReopen?: (interactionId: string) => boolean | Promise<boolean>;
   onChangeAssignment: (detail: InteractionDetail) => void | Promise<void>;
   onAddInternalNote: (detail: InteractionDetail, text: string) => boolean | Promise<boolean>;
   /** Marca a mano si el mensaje cuenta como caso SAC en el reporte; `null` vuelve a lo automático. */
@@ -78,7 +76,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 function statusLabel(status: InteractionStatus) {
   if (status === "automated") return "Respondido";
   if (status === "answered_by_team") return "Respondido por el equipo";
-  if (status === "needs_review") return "Revisión humana";
+  if (status === "needs_review") return "Escalado";
   if (status === "resolved") return "Resuelto";
   return "Pendiente";
 }
@@ -175,7 +173,6 @@ export function InteractionDetailPanel({
   onReconcileDelivery,
   onResolve,
   onEscalate,
-  onReopen,
   onChangeAssignment,
   onAddInternalNote,
   onSetTriage,
@@ -316,27 +313,10 @@ export function InteractionDetailPanel({
         ? "El caso está resuelto; no hay una respuesta pendiente."
         : "No hay una respuesta pendiente.";
 
-  // Un caso cerrado se puede volver a pendiente para responderlo (p. ej. si lo cerró un saludo
-  // automático de la cuenta y el cliente sigue sin respuesta real).
-  // Si el caso abierto es el mensaje de la cuenta, se reabre el último mensaje del cliente.
-  const reopenTargetId = detail && caseClosed
-    ? detail.direction === "inbound"
-      ? detail.id
-      : [...detail.conversationHistory]
-        .filter((message) => message.direction === "inbound")
-        .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-        .at(-1)?.id
-    : undefined;
-  const canReopen = Boolean(reopenTargetId && onReopen && canTriage);
-  const reopenCase = async () => {
-    if (!reopenTargetId || !onReopen) return;
-    const confirmed = await confirmAction({
-      title: "¿Reabrir este caso?",
-      message: "El último mensaje del cliente vuelve a pendiente para que puedas responderlo. Queda registrado quién lo reabrió.",
-      confirmLabel: "Reabrir",
-    });
-    if (confirmed) await onReopen(reopenTargetId);
-  };
+  // Un DM es un chat siempre abierto (pedido del usuario, noviembre 2026): respondido o resuelto,
+  // se puede seguir escribiendo a la misma conversación. Ya no hay «Reabrir caso».
+  const followUpOpen = Boolean(detail && detail.kind === "dm" && detail.direction === "inbound" && caseClosed);
+  const composerLocked = caseClosed && !followUpOpen;
 
   const openStatusForm = (intent: "escalated" | "resolved") => {
     setStatusIntent(intent);
@@ -354,7 +334,7 @@ export function InteractionDetailPanel({
   shortcutsRef.current = {
     onNavigate,
     navigation,
-    canReply: Boolean(detail) && canWrite && !caseClosed,
+    canReply: Boolean(detail) && canWrite && !composerLocked,
     canEscalate: Boolean(detail) && canTriage && !caseClosed && !isSaving,
     focusComposer,
     openEscalate: () => openStatusForm("escalated"),
@@ -554,7 +534,9 @@ export function InteractionDetailPanel({
             </header>
             <ContentContext text={detail.text} context={detail.contentContext} />
             <small className={`case-reply-window${providerReplyWindowExpired ? " case-reply-window--expired" : ""}`}>
-              {caseClosed
+              {followUpOpen
+                ? "Ya se respondió · puedes seguir escribiendo en esta conversación"
+                : caseClosed
                 ? closedCaseMessage
                 : detail.kind === "review"
                 ? "Respuesta manual disponible · sujeta a validación del proveedor"
@@ -566,12 +548,6 @@ export function InteractionDetailPanel({
                 ? "Respuesta manual disponible · Metricool no informa un plazo para esta red"
                 : `Respuesta manual disponible · plazo recomendado hasta ${formatDate(new Date(providerReplyDeadline).toISOString())}`}
             </small>
-            {canReopen ? (
-              <button className="button button--secondary case-reopen-button" type="button" onClick={() => void reopenCase()} disabled={isSaving}>
-                <ArrowCounterClockwise size={15} weight="bold" aria-hidden="true" />
-                Reabrir caso
-              </button>
-            ) : null}
           </section>
 
           {historyExpanded ? (
@@ -694,7 +670,7 @@ export function InteractionDetailPanel({
                 <label htmlFor="case-draft-text">Respuesta editable</label>
                 <small>Puedes ajustar la recomendación o escribir una respuesta completamente personal.</small>
               </div>
-              <button className="button button--tertiary" type="button" onClick={() => changeDraft("")} disabled={isSaving || !canWrite || caseClosed || !draftText}>
+              <button className="button button--tertiary" type="button" onClick={() => changeDraft("")} disabled={isSaving || !canWrite || composerLocked || !draftText}>
                 Escribir personalmente
               </button>
             </header>
@@ -705,7 +681,7 @@ export function InteractionDetailPanel({
               onChange={(event) => changeDraft(event.target.value)}
               placeholder="Escribe o ajusta el borrador para revisión humana"
               rows={5}
-              disabled={!canWrite || caseClosed}
+              disabled={!canWrite || composerLocked}
             />
             <small className="case-reply-card__draft-state" aria-live="polite">
               {isDraftDirty ? "Cambios locales sin guardar · la actualización automática no los reemplazará" : "Borrador sincronizado con el caso"}
@@ -742,10 +718,6 @@ export function InteractionDetailPanel({
                 <UserFocus size={16} weight="bold" aria-hidden="true" />
                 Escalar
               </button>
-              <button className="button button--secondary" type="button" onClick={() => openStatusForm("resolved")} disabled={isSaving || !canTriage || caseClosed}>
-                <CheckCircle size={16} weight="bold" aria-hidden="true" />
-                Resolver
-              </button>
               <button className="button button--primary" type="submit" disabled={isSaving || !canWrite || caseClosed || draftText.trim().length === 0}>
                 <NotePencil size={16} weight="bold" aria-hidden="true" />
                 {isSaving ? "Guardando" : "Guardar borrador"}
@@ -768,9 +740,9 @@ export function InteractionDetailPanel({
                     });
                   if (confirmed) void onSendReply(detail, text);
                 }}
-                disabled={isSaving || !canWrite || caseClosed || deliveryBlocksSend || draftText.trim().length === 0 || detail.direction !== "inbound"}
+                disabled={isSaving || !canWrite || composerLocked || deliveryBlocksSend || draftText.trim().length === 0 || detail.direction !== "inbound"}
                 aria-describedby={!caseClosed && detail.direction === "inbound" ? "reply-provider-notice" : undefined}
-                title={caseClosed
+                title={composerLocked
                   ? "El caso ya fue respondido por el equipo"
                   : deliveryBlocksSend
                   ? "Existe una entrega activa o pendiente de conciliación"

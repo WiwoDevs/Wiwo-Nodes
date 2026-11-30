@@ -64,10 +64,10 @@ El polling visible solo ejecuta lecturas GET y no activa `/sync`, el protocolo S
 
 ## Seguir escribiendo en un DM (modo chat)
 
-- En Mensajes directos, un DM ya respondido no se bloquea: el cuadro sigue disponible ("Ya está respondido. Puedes seguir escribiendo") y cada mensaje se envía a la misma conversación (botón o Ctrl + Enter). No hace falta esperar a que el cliente escriba de nuevo.
+- En Mensajes directos y DM WhatsApp el chat está siempre abierto: un DM respondido, automático o resuelto no se bloquea ni se muestra cerrado, y cada mensaje se envía a la misma conversación (botón o Ctrl + Enter). No hace falta esperar a que el cliente escriba de nuevo.
 - La confirmación aparece solo la primera vez que se envía en cada conversación durante la sesión del navegador; los mensajes siguientes a esa persona salen directo. Cada envío queda auditado igual.
 - Cuando no hay nada pendiente, el chat se abre en el último mensaje del cliente, no en la última respuesta de la cuenta. Si el cliente escribe de nuevo con el chat abierto, el chat pasa a su mensaje nuevo (salvo que haya texto sin enviar), y las respuestas del chatbot de la marca aparecen solas.
-- Sigue cerrado: un caso **resuelto** (se reabre con **Reabrir caso**), los comentarios (una respuesta pública por comentario) y cualquier caso con una entrega en curso o incierta.
+- Sigue cerrado: un comentario ya respondido (una respuesta pública por comentario) y cualquier caso con una entrega en curso o incierta. Ya no existen **Resolver** ni **Reabrir caso** en la web (pedido del usuario, noviembre 2026).
 
 ## WhatsApp (Baileys, no oficial)
 
@@ -81,10 +81,10 @@ Detalle completo, riesgos y tabla de síntomas: [WHATSAPP.md](WHATSAPP.md#operac
 6. Debe correr **un solo** worker de WhatsApp por servidor. "Otra conexión de wiwo.sac tomó este número" indica dos procesos con la misma sesión.
 7. **Desvincular** borra las credenciales del número. Perder el volumen `sac-flow-whatsapp-auth` solo obliga a volver a vincular: no se respalda a propósito, para no multiplicar copias de credenciales.
 
-## Casos cerrados por la cuenta y "Reabrir caso"
+## Casos cerrados por la cuenta
 
 - Cuando la cuenta manda un mensaje después del del cliente, wiwo.sac marca el caso **Respondido por el equipo** y bloquea la respuesta para no contestar dos veces. Los saludos automáticos de Meta (respuesta instantánea, mensaje de ausencia, bots) no cuentan: un texto que la cuenta mandó igual en 3 o más conversaciones dentro de los 60 s del mensaje del cliente se ignora y el caso sigue pendiente.
-- Si aun así un caso quedó cerrado y el cliente necesita respuesta (por ejemplo, un saludo automático que se repite poco), **Reabrir caso** (en el aviso "Este caso ya no requiere respuesta" de Mensajes directos y Comentarios o en el detalle de la Bandeja; permiso *Notas y estados*) vuelve a pendiente el último mensaje del cliente y lo deja seleccionado. Queda en la auditoría quién lo reabrió y la sincronización no lo vuelve a cerrar por la respuesta anterior.
+- Si aun así un DM quedó cerrado y el cliente necesita respuesta, se le escribe igual desde el chat (siempre abierto). La API mantiene la ruta de reabrir (`status: "pending"`, motivo `reopened`), pero la web ya no tiene el botón **Reabrir caso**.
 - Este cambio no reabre solo los casos que ya estaban cerrados por un saludo automático antes del despliegue; esos se reabren a mano o con una corrección de datos aprobada.
 
 ## Clientes ocultos y carga manual de TikTok/LinkedIn
@@ -127,7 +127,7 @@ Detalle completo, riesgos y tabla de síntomas: [WHATSAPP.md](WHATSAPP.md#operac
 - **Qué se detecta:** el mismo comentario repetido 3 o más veces por una cuenta, el mismo comentario desde 3 o más cuentas en 72 horas, comentarios que solo etiquetan a otras personas, spam promocional y estafas que suplantan a Meta, y lo que la IA en sombra marcó como spam o estafa. Solo se señala: nada se cierra solo.
 - **Dónde se ve:** en la Bandeja, el filtro **Spam** oculta por defecto lo detectado por reglas y avisa cuántas conversaciones quedaron ocultas; **Solo posible spam** las muestra con el motivo. En Comentarios, cada publicación dice cuántos comentarios parecen spam y esos van al final de la fila.
 - **Descartar:** Supervisor o Admin pulsa **Descartar spam** (Bandeja, con el filtro *Solo posible spam*, o en la publicación abierta). La ventana dice cuántos casos y por qué; al confirmar, quedan cerrados como «Spam o contenido no válido» y no cuentan en el reporte. Los sensibles quedan para revisión humana. El comentario sigue publicado en Instagram/Facebook: wiwo.sac no borra ni oculta nada en la red. El registro `noise_discarded` dice cuántos y de qué tipo.
-- **Si se descartó algo real:** abrir el caso (filtro *Estado → Resuelto*) y usar **Reabrir caso**; si además debe contar en el reporte, marcarlo como caso desde el detalle.
+- **Si se descartó algo real:** abrir el caso (filtro *Estado → Resuelto*); si es un DM se puede seguir escribiendo desde el chat, y si debe contar en el reporte, marcarlo como caso desde el detalle.
 
 ## Respaldos de la base
 
