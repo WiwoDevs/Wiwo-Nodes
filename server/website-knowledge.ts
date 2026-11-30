@@ -221,7 +221,7 @@ Incluye solo lo que aparece en las páginas, sin inventar ni completar:
 - Preguntas frecuentes importantes.
 - Promociones solo si dicen su fecha de vigencia.
 
-Formato: secciones cortas con títulos en mayúsculas y listas con guiones. Sin adornos. Si una sección no aparece en las páginas, no la incluyas. Como máximo ${KNOWLEDGE_MAX_LENGTH - 500} caracteres.`;
+Formato: secciones cortas con títulos en mayúsculas y listas con guiones. Sin adornos. Si una sección no aparece en las páginas, no la incluyas ni digas que falta. Si las páginas no tienen nada de lo anterior, devuelve conocimiento como texto vacío. Como máximo ${KNOWLEDGE_MAX_LENGTH - 500} caracteres.`;
 
 export interface LearnResult {
   knowledge: string;
@@ -277,7 +277,14 @@ export async function learnFromWebsite(
       maxTokens: 3_000,
     });
     const knowledge = (result.json as { conocimiento?: unknown })?.conocimiento;
-    if (typeof knowledge !== "string" || !knowledge.trim()) throw new WebsiteKnowledgeError("AI_EMPTY", "La IA no encontró información útil en el sitio.");
+    // Un resumen que solo dice «no hay información» no le sirve al asistente: se avisa en vez de
+    // devolverlo (pasó con sitios que cargan todo con JavaScript, noviembre 2026).
+    const useless = typeof knowledge === "string"
+      && knowledge.trim().length < 600
+      && /(no (hay|contiene|aparece|incluye)|sin informaci[oó]n|informaci[oó]n (insuficiente|suficiente))/i.test(knowledge);
+    if (typeof knowledge !== "string" || !knowledge.trim() || useless) {
+      throw new WebsiteKnowledgeError("AI_EMPTY", "El sitio no tiene información útil para atender (puede cargarse con JavaScript). Escribe a mano lo que la IA puede contar.");
+    }
     return { knowledge: knowledge.trim().slice(0, KNOWLEDGE_MAX_LENGTH), pages };
   } catch (error) {
     if (error instanceof WebsiteKnowledgeError) throw error;
