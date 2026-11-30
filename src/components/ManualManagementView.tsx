@@ -1557,11 +1557,14 @@ export function ManualManagementView({
                     </section>
                   ) : null}
 
-                  <section className="manual-inbox-composer" aria-label="Compositor de respuesta humana">
+                  <section className={`manual-inbox-composer${isCommentSurface ? " manual-inbox-composer--comment" : ""}`} aria-label="Compositor de respuesta humana">
                     {isCommentSurface ? (
                       // Estado y asignación son del comentario que se responde (no del post): viven aquí,
                       // junto a quién se responde, y la acción queda ligada a su ID y versión.
                       <div className="manual-inbox-reply-target manual-inbox-reply-target--comment" aria-live="polite">
+                        <span className="manual-inbox-reply-target__avatar" aria-hidden="true">
+                          {visibleDetail.customerName.replace(/^@/, "").slice(0, 2).toLocaleUpperCase("es-CL")}
+                        </span>
                         <span className="manual-inbox-reply-target__who">
                           Respondiendo a <strong>{visibleDetail.customerName}</strong>
                         </span>
@@ -1595,7 +1598,14 @@ export function ManualManagementView({
                       onUse={updateDraft}
                     />
 
-                    <label htmlFor="manual-inbox-draft">Respuesta personal</label>
+                    {isCommentSurface ? (
+                      <div className="manual-inbox-composer__heading">
+                        <label htmlFor="manual-inbox-draft">Respuesta pública</label>
+                        <small>Se publica bajo el comentario de {visibleDetail.customerName}: cualquiera puede verla.</small>
+                      </div>
+                    ) : (
+                      <label htmlFor="manual-inbox-draft">Respuesta personal</label>
+                    )}
                     {deliveryBlocksSend ? (
                       <p className="manual-inbox-delivery-warning" role="alert">
                         <WarningCircle size={16} weight="duotone" aria-hidden="true" />
@@ -1628,9 +1638,16 @@ export function ManualManagementView({
                       disabled={!canWrite || isSaving || composerLocked}
                       placeholder={followUpOpen
                         ? "Escribe otro mensaje para esta conversación (Ctrl + Enter para enviar)"
-                        : "Escribe una respuesta humana para este caso"}
+                        : isCommentSurface
+                          ? `Escribe la respuesta a ${visibleDetail.customerName} (Ctrl + Enter para enviar)`
+                          : "Escribe una respuesta humana para este caso"}
                     />
                     <EmojiPicker onPick={insertEmoji} disabled={!canWrite || isSaving || composerLocked} />
+                    {isCommentSurface ? (
+                      <small className={`manual-inbox-composer__count${draftText.length > 350 ? " is-long" : ""}`} aria-live="polite" title="Una respuesta pública se lee mejor corta: hasta unos 350 caracteres">
+                        {draftText.length} / 350
+                      </small>
+                    ) : null}
                     </div>
                     {visibleDetail.platform === "whatsapp" && onUploadAttachment && !isTalkChat ? (
                       <div className="manual-inbox-whatsapp-tools">
