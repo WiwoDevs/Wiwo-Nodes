@@ -82,7 +82,7 @@ automático, auditoría) no se puede delegar.
 
 El menú lateral muestra a cada persona solo lo que sus permisos le dejan usar (basta uno):
 Inicio, Bandeja SAC y Gestión DMs/comentarios para todos; **Resumen SAC** y **Reportes** con *Ver
-métricas y cola*; **Flujo SAC** y **Configuración** con *Ajustar el flujo SAC* (o *Publicar* para el flujo);
+métricas y cola*; **Configuración** con *Configurar respuestas*;
 **Cuentas** con *Gestionar marcas* o *Ver métricas y cola*; **Automatización**, **Ejecuciones** y
 **Plantillas** con *Editar automatizaciones*; **Credenciales** y **Usuarios** solo Admin. Con los
 permisos por defecto, el Agente ve las 4 primeras, el Supervisor suma Resumen, Reportes, Flujo,
@@ -119,7 +119,7 @@ Hay dos clases de Admin. El **admin principal** está en `SAC_FLOW_AUTH_ADMIN_EM
 todo. El **admin asignado** recibió el rol Admin desde la app: administra igual (usuarios,
 credenciales, envío automático), pero no puede dar el rol Admin ni cambiar a otro admin, solo
 mira la pestaña **Roles** (no crea, edita ni restablece roles) y no puede dar a nadie los
-permisos sensibles: *Gestionar marcas*, *Editar automatizaciones*, *Publicar el flujo SAC*,
+permisos sensibles: *Gestionar clientes*, *Ver ejecuciones*,
 *Archivar vencidos en lote* y *Exportar a Excel*. Eso incluye asignar un rol que los traiga a
 quien no los tenía (por ejemplo, pasar un Agente a Supervisor). Sí puede quitarlos o bajar de
 rol a alguien.

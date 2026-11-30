@@ -60,8 +60,8 @@ describe("Guía y prompt del asistente", () => {
     const admin: HelpActor = { role: "admin", roleName: "Admin", permissions: [...PERMISSION_KEYS], masterAdmin: false };
     const prompt = helpSystemPrompt(admin, "platform-home");
     expect(prompt).toContain("Flujo SAC, Automatización, Plantillas y Credenciales ya no existen en el menú");
-    expect(prompt).toContain("- Publicar el flujo SAC: SÍ (sin sección en el menú");
-    expect(prompt).toContain("- Editar automatizaciones: SÍ (solo abre Ejecuciones");
+    expect(prompt).not.toContain("Publicar el flujo SAC");
+    expect(prompt).toContain("- Ver ejecuciones: SÍ (solo abre Ejecuciones");
     expect(SAC_GUIDE).not.toMatch(/credenciales|ejecutar automatizaciones/i);
     const offline = offlineHelpAnswer(HELP_SUGGESTIONS[0], admin) ?? "";
     expect(offline).not.toMatch(/Flujo SAC|Automatización|Plantillas|Credenciales/);
@@ -161,7 +161,7 @@ describe("POST /api/help/ask", () => {
 
     const admin = await ask(app, "admin", "¿Puedo crear marcas?");
     expect(admin.statusCode).toBe(200);
-    expect(requests[1]!.system).toContain("- Gestionar marcas: SÍ");
+    expect(requests[1]!.system).toContain("- Gestionar clientes: SÍ");
     expect(requests[1]!.system).toContain("Como Admin tiene además las tareas exclusivas");
   });
 

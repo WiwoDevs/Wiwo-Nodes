@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   WarningCircle,
+  WhatsappLogo,
   Wrench,
   XCircle,
 } from "@phosphor-icons/react";
@@ -43,6 +44,11 @@ export interface SettingsViewProps {
   onRunDiagnostics?: () => void;
   onSaveAutomationSettings?: (settings: AutomationSettings) => void | Promise<void>;
   onOpenRequirement?: (requirement: ProjectRequirement) => void;
+  /**
+   * WhatsApp por WiWO Talk: conexiones de subcuentas (solo admins). Sin esta prop la fila no
+   * aparece. `connections`/`active` vienen del estado de WhatsApp; `null` mientras carga.
+   */
+  wiwoTalk?: { connections: number | null; active: number | null; onOpen: () => void };
 }
 
 function serviceStatusLabel(status: ServiceStatus) {
@@ -89,7 +95,9 @@ export function SettingsView({
   onRunDiagnostics,
   onSaveAutomationSettings,
   onOpenRequirement,
+  wiwoTalk,
 }: SettingsViewProps) {
+  const talkReady = Boolean(wiwoTalk?.connections && wiwoTalk.active === wiwoTalk.connections);
   const [settings, setSettings] = useState<AutomationSettings>(() => ({ ...automationSettings }));
   const completeRequirements = requirements.filter((requirement) => requirement.complete).length;
 
@@ -111,7 +119,7 @@ export function SettingsView({
           <p className="view-header__eyebrow">Sistema</p>
           <h1 id="settings-title" className="view-header__title">Configuración</h1>
           <p className="view-header__description">
-            Conexión con Metricool, estado del sistema y reglas de respuesta.
+            Conexiones con Metricool y WhatsApp, estado del sistema y reglas de respuesta.
           </p>
         </div>
         <div className="view-header__actions">
@@ -159,6 +167,35 @@ export function SettingsView({
                   </div>
                 </section>
               ))}
+              {wiwoTalk ? (
+                <section className="integration-row">
+                  <span className="integration-row__icon integration-row__icon--whatsapp">
+                    <WhatsappLogo size={22} weight="duotone" aria-hidden="true" />
+                  </span>
+                  <div className="integration-row__content">
+                    <div className="integration-row__titleline">
+                      <h3>WhatsApp · WiWO Talk</h3>
+                      {wiwoTalk.connections === null ? null : (
+                        <span className={`service-status service-status--${talkReady ? "ready" : "needs_action"}`}>
+                          <ServiceStatusIcon status={talkReady ? "ready" : "needs_action"} />
+                          {wiwoTalk.connections === 0
+                            ? "Sin clientes conectados"
+                            : `${wiwoTalk.connections} ${wiwoTalk.connections === 1 ? "cliente conectado" : "clientes conectados"}`}
+                        </span>
+                      )}
+                    </div>
+                    <p>Conecta el WhatsApp de cada cliente con su subcuenta de WiWO Talk (Boost). Sus chats se atienden en DM WhatsApp.</p>
+                    {wiwoTalk.connections !== null && wiwoTalk.active !== null && wiwoTalk.active < wiwoTalk.connections ? (
+                      <small>{wiwoTalk.connections - wiwoTalk.active} en pausa o con problemas.</small>
+                    ) : null}
+                  </div>
+                  <div className="integration-row__actions">
+                    <button className="button button--secondary" type="button" onClick={wiwoTalk.onOpen}>
+                      Administrar
+                    </button>
+                  </div>
+                </section>
+              ) : null}
             </div>
           </article>
 

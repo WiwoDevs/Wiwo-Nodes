@@ -2058,6 +2058,7 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 /* Resumen SAC y Configuración: íconos informativos sobre fondo neutro */
 .kpi-card .kpi-card__icon,
 .integration-row__icon--metricool { color: var(--neo-fg); background: var(--neo-hover); }
+.integration-row__icon--whatsapp { color: var(--neo-fg); background: var(--neo-hover); }
 .kpi-card--pending .kpi-card__icon { color: var(--rose); background: var(--rose-soft); }
 
 /* Usuarios */
@@ -2071,7 +2072,7 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 .case-notes-card > header span { color: var(--neo-fg); background: var(--neo-hover); }
 .case-audit-card__dot { color: var(--neo-muted-fg); background: var(--neo-muted-fg); }
 
-/* ── WhatsApp: números vinculados (solo admins principales) y acciones de Gestión WhatsApp ── */
+/* ── WhatsApp: números vinculados (solo admins principales) y acciones de DM WhatsApp ── */
 .manual-inbox-whatsapp-actions {
   display: flex;
   grid-column: 1 / -1;
@@ -2584,3 +2585,141 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 .wiwo-talk-agency__name { display: grid; min-width: 0; }
 .wiwo-talk-agency__name strong { overflow: hidden; color: var(--neo-fg); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .wiwo-talk-agency__name small { color: var(--neo-muted-fg); font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* ── Selector de cuenta (pedido del usuario, noviembre 2026) ─────────────────────────────────
+   Botón: nombre del rótulo pequeño arriba. Variante detallada (Mensajes directos, Comentarios,
+   DM WhatsApp): foto de la cuenta, íconos de sus redes, el número con «por responder», los
+   vencidos aparte, «Al día», una línea que explica el número y la ayuda de teclado al pie. */
+.account-filter__trigger-copy { display: grid; flex: 1 1 auto; min-width: 0; text-align: left; }
+.account-filter__trigger-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-filter--detailed .account-filter__trigger-copy small {
+  color: var(--neo-muted-fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+.account-filter--detailed .account-filter__trigger-copy span { line-height: 1.25; }
+.manual-inbox-account-picker .account-filter--detailed .account-filter__trigger {
+  height: 48px;
+  gap: 10px;
+  padding: 0 12px 0 8px;
+}
+.account-filter--detailed .account-filter__trigger:hover { border-color: var(--neo-muted-fg); }
+.account-filter--detailed .account-filter__trigger[aria-expanded="true"] {
+  border-color: var(--neo-blue);
+  box-shadow: 0 0 0 3px var(--neo-focus-glow);
+}
+.account-filter--detailed .account-filter__caret { transition: transform 0.15s ease; }
+.account-filter--detailed .account-filter__trigger[aria-expanded="true"] .account-filter__caret { transform: rotate(180deg); }
+
+.account-filter__avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font-size: 11px;
+  font-weight: 700;
+}
+.account-filter__avatar .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; }
+
+.manual-inbox-account-picker .account-filter--detailed .account-filter__popover {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(560px, 75vh);
+  right: 0;
+  left: auto;
+}
+.account-filter--detailed .account-filter__list { flex: 1 1 auto; min-height: 0; padding: 4px 6px 6px; }
+.account-filter__intro {
+  margin: 0;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--neo-border);
+  color: var(--neo-muted-fg);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.account-filter__intro-pill {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: #1a1a1a;
+  background: var(--neo-green);
+  font-size: 11px;
+  font-weight: 800;
+}
+.account-filter--detailed .account-filter__search { padding: 10px 14px; }
+.account-filter--detailed .account-filter__search input { font-size: 13px; }
+
+.account-filter--detailed .account-filter__option {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 16px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.account-filter--detailed .account-filter__option:not(:has(.account-filter__avatar)) { grid-template-columns: minmax(0, 1fr) auto 16px; }
+.account-filter--detailed .account-filter__option.is-active { background: var(--neo-hover); }
+.account-filter--detailed .account-filter__option.is-selected { box-shadow: inset 0 0 0 1px var(--neo-blue); }
+.account-filter--detailed .account-filter__option.is-selected strong { color: var(--neo-fg); }
+.account-filter--detailed .account-filter__copy { gap: 3px; }
+.account-filter--detailed .account-filter__copy strong { font-size: 13px; font-weight: 650; }
+.account-filter__meta { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.account-filter__meta small {
+  overflow: hidden;
+  color: var(--neo-muted-fg);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-filter__networks { display: inline-flex; flex: 0 0 auto; gap: 4px; color: var(--neo-muted-fg); }
+.account-filter__network { display: inline-grid; place-items: center; }
+
+.account-filter__status {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+.account-filter__status small { color: var(--neo-muted-fg); font-size: 10.5px; line-height: 1.2; white-space: nowrap; }
+.account-filter--detailed .account-filter__count { min-width: 28px; padding: 2px 8px; font-size: 12px; }
+.account-filter__status .account-filter__calm { color: var(--neo-muted-fg); font-size: 11.5px; }
+.account-filter__status .account-filter__expired { color: var(--neo-muted-fg); }
+.account-filter__check { color: var(--neo-blue); }
+.account-filter--detailed .account-filter__group {
+  padding: 10px 10px 6px;
+  font-size: 11px;
+}
+.account-filter--detailed .account-filter__empty { padding: 14px 10px; font-size: 12.5px; }
+.account-filter__keys {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--neo-border);
+  color: var(--neo-muted-fg);
+  font-size: 11px;
+}
+.account-filter__keys kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 2px;
+  padding: 0 4px;
+  border: 1px solid var(--neo-border);
+  border-radius: 4px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font: inherit;
+  font-size: 10.5px;
+  text-align: center;
+}
+@media (hover: none) { .account-filter__keys { display: none; } }
+@media (max-width: 760px) {
+  .manual-inbox-account-picker .account-filter--detailed .account-filter__popover { left: 0; right: auto; width: calc(100vw - 32px); }
+}

@@ -1,10 +1,27 @@
 /**
- * Filtro de cuenta con búsqueda: lista alfabética, usuario y red de cada cuenta (para
- * distinguir marcas con el mismo nombre, p. ej. dos "FlixBus") y los casos en plazo de cada una.
+ * Filtro de cuenta con búsqueda: usuario y redes de cada cuenta (para distinguir marcas con el
+ * mismo nombre, p. ej. dos "FlixBus") y los casos de cada una.
+ *
+ * `variant="detailed"` (Mensajes directos, Comentarios, DM WhatsApp): foto de la cuenta, íconos de
+ * sus redes, el número con su significado en palabras («por responder»), los vencidos aparte, «Al
+ * día» cuando no queda nada, una línea que explica el número y la ayuda de teclado al pie.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { CaretDown, MagnifyingGlass } from "@phosphor-icons/react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  CaretDown,
+  Check,
+  FacebookLogo,
+  GoogleLogo,
+  InstagramLogo,
+  LinkedinLogo,
+  MagnifyingGlass,
+  TiktokLogo,
+  WhatsappLogo,
+  XLogo,
+  YoutubeLogo,
+} from "@phosphor-icons/react";
 import type { BrandAccount } from "../types";
+import { ProfileAvatar } from "./ProfileAvatar";
 
 type AccountFilterProps = {
   accounts: BrandAccount[];
@@ -18,12 +35,20 @@ type AccountFilterProps = {
   allLabel?: string;
   /** Agrega «Solo cuentas En SAC» (valor "sac") cuando hay cuentas marcadas en Clientes. */
   sacOption?: boolean;
-  /** Sin la opción «Todas las cuentas» (Gestión DMs/comentarios, que siempre trabaja una cuenta). */
+  /** Sin la opción «Todas las cuentas» (Mensajes directos/Comentarios, que siempre trabajan una cuenta). */
   hideAll?: boolean;
   /** Ordena cada grupo por el número (más casos primero) en vez de por nombre. */
   sortByCount?: boolean;
-  /** Texto extra por cuenta bajo el nombre (p. ej. «12 vencidos»). */
+  /** Texto extra por cuenta bajo el nombre (variante compacta). */
   extraDetail?: Record<string, string>;
+  /** Variante detallada: casos vencidos (fuera de plazo) por cuenta, mostrados aparte del número. */
+  expiredCounts?: Record<string, number>;
+  /** Variante detallada: palabras bajo el número (p. ej. «por responder»). */
+  countCaption?: string;
+  /** Variante detallada: línea al abrir que explica qué significa el número. */
+  intro?: ReactNode;
+  /** `compact` (Bandeja SAC, Clientes) o `detailed` (Mensajes directos, Comentarios, DM WhatsApp). */
+  variant?: "compact" | "detailed";
   /** Texto del botón cuando no hay cuenta elegida. */
   placeholder?: string;
   disabled?: boolean;
@@ -31,7 +56,18 @@ type AccountFilterProps = {
   label?: string;
 };
 
-type Option = { id: string; name: string; detail: string; count?: number; group?: "sac" | "other" };
+type Option = {
+  id: string;
+  name: string;
+  /** Texto de búsqueda y de la variante compacta. */
+  detail: string;
+  count?: number;
+  group?: "sac" | "other";
+  account?: BrandAccount;
+  /** Usuario solo cuando aporta (distinto del nombre). */
+  handle?: string;
+  platforms?: string[];
+};
 
 function normalize(value: string): string {
   return value.toLocaleLowerCase("es-CL").normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -45,15 +81,64 @@ const PLATFORM_LABEL: Record<string, string> = {
   youtube: "YouTube",
   linkedin: "LinkedIn",
   google_business: "Google",
+  whatsapp: "WhatsApp",
 };
 
-export function AccountFilter({ accounts, value, onChange, inWindowCounts, countLabel = "Casos por atender en plazo", allLabel = "Todas las cuentas", sacOption = false, hideAll = false, sortByCount = false, extraDetail, placeholder = "Selecciona una cuenta", disabled = false, label }: AccountFilterProps) {
+function PlatformIcon({ platform }: { platform: string }) {
+  const props = { size: 13, weight: "fill" as const, "aria-hidden": true };
+  if (platform === "instagram") return <InstagramLogo {...props} />;
+  if (platform === "facebook") return <FacebookLogo {...props} />;
+  if (platform === "tiktok") return <TiktokLogo {...props} />;
+  if (platform === "youtube") return <YoutubeLogo {...props} />;
+  if (platform === "linkedin") return <LinkedinLogo {...props} />;
+  if (platform === "x") return <XLogo {...props} />;
+  if (platform === "google_business") return <GoogleLogo {...props} />;
+  if (platform === "whatsapp") return <WhatsappLogo {...props} />;
+  return null;
+}
+
+function initialsOf(account: BrandAccount): string {
+  if (account.initials) return account.initials;
+  return account.name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("") || "?";
+}
+
+function AccountAvatar({ account }: { account?: BrandAccount }) {
+  if (!account) return null;
+  return (
+    <span className="account-filter__avatar" aria-hidden="true">
+      <ProfileAvatar url={`/api/media/brand-picture/${account.brandId ?? account.id}`} initials={initialsOf(account)} />
+    </span>
+  );
+}
+
+export function AccountFilter({
+  accounts,
+  value,
+  onChange,
+  inWindowCounts,
+  countLabel = "Casos por atender en plazo",
+  allLabel = "Todas las cuentas",
+  sacOption = false,
+  hideAll = false,
+  sortByCount = false,
+  extraDetail,
+  expiredCounts,
+  countCaption = "por responder",
+  intro,
+  variant = "compact",
+  placeholder = "Selecciona una cuenta",
+  disabled = false,
+  label,
+}: AccountFilterProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
+  const detailed = variant === "detailed";
 
   const options = useMemo<Option[]>(() => {
     // Con cuentas marcadas «En SAC» (Clientes), esas van primero en su propio grupo.
@@ -61,6 +146,7 @@ export function AccountFilter({ accounts, value, onChange, inWindowCounts, count
     const sorted = [...accounts].sort((left, right) =>
       (grouped ? Number(Boolean(right.sacChannels?.length)) - Number(Boolean(left.sacChannels?.length)) : 0)
       || (sortByCount ? (inWindowCounts[right.id] ?? 0) - (inWindowCounts[left.id] ?? 0) : 0)
+      || (sortByCount ? (expiredCounts?.[right.id] ?? 0) - (expiredCounts?.[left.id] ?? 0) : 0)
       || left.name.localeCompare(right.name, "es"));
     return [
       ...(hideAll ? [] : [{ id: "all", name: allLabel, detail: `${accounts.length} cuentas` }]),
@@ -71,26 +157,33 @@ export function AccountFilter({ accounts, value, onChange, inWindowCounts, count
         count: accounts.filter((account) => account.sacChannels?.length).reduce((sum, account) => sum + (inWindowCounts[account.id] ?? 0), 0),
       }] : []),
       ...sorted.map((account) => {
-        const handle = account.accountHandle || account.channels[0]?.username;
-        const networks = [...new Set(account.channels.map((channel) => PLATFORM_LABEL[channel.platform] ?? channel.platform))].join(" · ");
+        const rawHandle = (account.accountHandle || account.channels[0]?.username || "").replace(/^@/, "");
+        const platforms = [...new Set(account.channels.map((channel) => channel.platform))];
+        const networks = platforms.map((platform) => PLATFORM_LABEL[platform] ?? platform).join(" · ");
+        // El usuario solo se muestra cuando dice algo que el nombre no dice (p. ej. «@energiacolbun»).
+        const handleAdds = rawHandle && normalize(rawHandle).replace(/[^a-z0-9]/g, "") !== normalize(account.name).replace(/[^a-z0-9]/g, "");
         return {
           id: account.id,
           name: account.name,
-          detail: [handle ? `@${handle.replace(/^@/, "")}` : null, networks || null, extraDetail?.[account.id] || null].filter(Boolean).join(" · "),
+          detail: [rawHandle ? `@${rawHandle}` : null, networks || null, extraDetail?.[account.id] || null].filter(Boolean).join(" · "),
           count: inWindowCounts[account.id] ?? 0,
+          account,
+          handle: handleAdds ? `@${rawHandle}` : undefined,
+          platforms,
           ...(grouped ? { group: account.sacChannels?.length ? "sac" as const : "other" as const } : {}),
         };
       }),
     ];
-  }, [accounts, allLabel, extraDetail, hideAll, inWindowCounts, sacOption, sortByCount]);
+  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, sacOption, sortByCount]);
 
   const visible = useMemo(() => {
     const term = normalize(query.trim());
     if (!term) return options;
     return options.filter((option) => option.id === "all" || option.id === "sac" || normalize(`${option.name} ${option.detail}`).includes(term));
   }, [options, query]);
+  const matches = visible.filter((option) => option.id !== "all" && option.id !== "sac").length;
 
-  const selected = options.find((option) => option.id === value) ?? (hideAll ? { id: "", name: placeholder, detail: "" } : options[0]!);
+  const selected = options.find((option) => option.id === value) ?? (hideAll ? { id: "", name: placeholder, detail: "" } as Option : options[0]!);
 
   useEffect(() => {
     if (!open) return;
@@ -105,10 +198,23 @@ export function AccountFilter({ accounts, value, onChange, inWindowCounts, count
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function choose(id: string) {
-    onChange(id);
+  // La opción activa (teclado) siempre queda a la vista dentro de la lista.
+  useEffect(() => {
+    if (!open) return;
+    const option = visible[active];
+    if (!option) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-option-id="${CSS.escape(option.id)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active, open, visible]);
+
+  function close(returnFocus = false) {
     setOpen(false);
     setQuery("");
+    if (returnFocus) triggerRef.current?.focus();
+  }
+
+  function choose(id: string) {
+    onChange(id);
+    close(true);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -118,33 +224,94 @@ export function AccountFilter({ accounts, value, onChange, inWindowCounts, count
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActive((current) => Math.max(0, current - 1));
+    } else if (event.key === "Home" && detailed) {
+      event.preventDefault();
+      setActive(0);
+    } else if (event.key === "End" && detailed) {
+      event.preventDefault();
+      setActive(visible.length - 1);
     } else if (event.key === "Enter") {
       event.preventDefault();
       const option = visible[active];
       if (option) choose(option.id);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setOpen(false);
+      close(true);
+    } else if (event.key === "Tab") {
+      close();
     }
   }
 
+  /** Lo que dice cada cuenta en palabras (lector de pantalla y título del botón). */
+  function describe(option: Option): string {
+    if (!option.account) return option.detail;
+    const count = option.count ?? 0;
+    const expired = expiredCounts?.[option.id] ?? 0;
+    return [
+      option.handle,
+      option.platforms?.map((platform) => PLATFORM_LABEL[platform] ?? platform).join(", "),
+      count ? `${count} ${countCaption}` : expired ? null : "al día",
+      expired ? `${expired} ${expired === 1 ? "vencido" : "vencidos"}` : null,
+    ].filter(Boolean).join(". ");
+  }
+
+  function renderStatus(option: Option) {
+    const count = option.count ?? 0;
+    if (!detailed) {
+      return count ? <em className="account-filter__count" title={countLabel}>{count}</em> : null;
+    }
+    if (!option.account) {
+      return count ? (
+        <span className="account-filter__status">
+          <em className="account-filter__count" title={countLabel}>{count}</em>
+          <small>{countCaption}</small>
+        </span>
+      ) : null;
+    }
+    const expired = expiredCounts?.[option.id] ?? 0;
+    return (
+      <span className="account-filter__status" aria-hidden="true">
+        {count ? (
+          <>
+            <em className="account-filter__count" title={countLabel}>{count}</em>
+            <small>{countCaption}</small>
+          </>
+        ) : expired ? null : <small className="account-filter__calm">Al día</small>}
+        {expired ? (
+          <small className="account-filter__expired" title="Fuera del plazo de respuesta de Meta">
+            {expired} {expired === 1 ? "vencido" : "vencidos"}
+          </small>
+        ) : null}
+      </span>
+    );
+  }
+
+  const selectedCount = selected.count ?? 0;
+
   return (
-    <div className="account-filter" ref={rootRef}>
+    <div className={`account-filter${detailed ? " account-filter--detailed" : ""}`} ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="account-filter__trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={label ? `${label}: ${selected.name}` : undefined}
+        aria-label={label ? `${label}: ${selected.name}${detailed && selected.account ? `. ${describe(selected)}` : ""}` : undefined}
         disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
-        title={selected.id === "all" ? allLabel : `${selected.name} · ${selected.detail}`}
+        onClick={() => (open ? close() : setOpen(true))}
+        title={selected.id === "all" ? allLabel : `${selected.name} · ${detailed ? describe(selected) : selected.detail}`}
       >
-        <span>{selected.name}</span>
-        <CaretDown size={14} weight="bold" aria-hidden="true" />
+        {detailed ? <AccountAvatar account={selected.account} /> : null}
+        <span className="account-filter__trigger-copy">
+          {detailed && label ? <small>{label}</small> : null}
+          <span>{selected.name}</span>
+        </span>
+        {detailed && selectedCount ? <em className="account-filter__count" aria-hidden="true">{selectedCount}</em> : null}
+        <CaretDown className="account-filter__caret" size={14} weight="bold" aria-hidden="true" />
       </button>
       {open ? (
         <div className="account-filter__popover">
+          {detailed && intro ? <p className="account-filter__intro">{intro}</p> : null}
           <label className="account-filter__search">
             <MagnifyingGlass size={15} aria-hidden="true" />
             <input
@@ -152,41 +319,66 @@ export function AccountFilter({ accounts, value, onChange, inWindowCounts, count
               value={query}
               onChange={(event) => { setQuery(event.target.value); setActive(0); }}
               onKeyDown={onKeyDown}
-              placeholder="Buscar cuenta"
+              placeholder={detailed ? "Buscar por nombre, @usuario o red" : "Buscar cuenta"}
               aria-label="Buscar cuenta"
               role="combobox"
               aria-expanded="true"
+              aria-autocomplete="list"
               aria-controls={listId}
               aria-activedescendant={visible[active] ? `${listId}-${visible[active]!.id}` : undefined}
             />
           </label>
-          <ul id={listId} role="listbox" aria-label="Cuentas" className="account-filter__list">
+          <ul id={listId} ref={listRef} role="listbox" aria-label="Cuentas" className="account-filter__list">
             {visible.map((option, index) => [
               option.group && option.group !== visible[index - 1]?.group ? (
                 <li key={`grupo-${option.group}`} role="presentation" className="account-filter__group">
                   {option.group === "sac"
-                    ? `En SAC (${visible.filter((item) => item.group === "sac").length})`
+                    ? `${detailed ? "Cuentas En SAC" : "En SAC"} (${visible.filter((item) => item.group === "sac").length})`
                     : `Otras cuentas (${visible.filter((item) => item.group === "other").length})`}
                 </li>
               ) : null,
               <li
                 key={option.id}
                 id={`${listId}-${option.id}`}
+                data-option-id={option.id}
                 role="option"
                 aria-selected={option.id === value}
+                aria-label={detailed ? `${option.name}. ${describe(option)}` : undefined}
                 className={`account-filter__option${index === active ? " is-active" : ""}${option.id === value ? " is-selected" : ""}`}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => { event.preventDefault(); choose(option.id); }}
               >
+                {detailed ? <AccountAvatar account={option.account} /> : null}
                 <span className="account-filter__copy">
                   <strong>{option.name}</strong>
-                  {option.detail ? <small>{option.detail}</small> : null}
+                  {detailed ? (
+                    option.account ? (
+                      <span className="account-filter__meta" aria-hidden="true">
+                        {option.platforms?.length ? (
+                          <span className="account-filter__networks">
+                            {option.platforms.map((platform) => (
+                              <span key={platform} className="account-filter__network" title={PLATFORM_LABEL[platform] ?? platform}>
+                                <PlatformIcon platform={platform} />
+                              </span>
+                            ))}
+                          </span>
+                        ) : null}
+                        {option.handle ? <small>{option.handle}</small> : null}
+                      </span>
+                    ) : option.detail ? <small>{option.detail}</small> : null
+                  ) : option.detail ? <small>{option.detail}</small> : null}
                 </span>
-                {option.count ? <em className="account-filter__count" title={countLabel}>{option.count}</em> : null}
+                {renderStatus(option)}
+                {detailed && option.id === value ? <Check className="account-filter__check" size={15} weight="bold" aria-hidden="true" /> : null}
               </li>,
             ])}
-            {visible.length === 1 && query ? <li className="account-filter__empty">Ninguna cuenta coincide.</li> : null}
+            {query && matches === 0 ? <li className="account-filter__empty">Ninguna cuenta coincide con «{query.trim()}».</li> : null}
           </ul>
+          {detailed ? (
+            <p className="account-filter__keys" aria-hidden="true">
+              <kbd>↑</kbd><kbd>↓</kbd> moverse · <kbd>Enter</kbd> elegir · <kbd>Esc</kbd> cerrar
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

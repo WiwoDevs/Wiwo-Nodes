@@ -19,7 +19,6 @@ import {
   Play,
   SidebarSimple,
   UsersThree,
-  Plugs,
   WhatsappLogo,
   Sun,
   TestTube,
@@ -128,7 +127,7 @@ type EditorTab = "editor" | "executions" | "evaluations";
 
 /**
  * Vistas de respuesta por cuenta. Comparten componente y difieren solo en la superficie.
- * Gestión WhatsApp es Gestión DMs limitada a los chats de WhatsApp (que Gestión DMs no muestra).
+ * DM WhatsApp es Gestión DMs limitada a los chats de WhatsApp (que Gestión DMs no muestra).
  */
 const MANUAL_VIEWS = ["manual-dms", "manual-whatsapp", "manual-comments"] as const;
 /** Respaldo en el navegador de lo leído en la campana (cuando la sesión no tiene correo). */
@@ -198,7 +197,7 @@ const navigation: Array<{
   { id: "platform-home", label: "Inicio", icon: House, group: null },
   { id: "interactions", label: "Bandeja SAC", icon: ChatCircleDots, badge: "0", group: "Bandejas" },
   { id: "manual-dms", label: "Mensajes directos", railLabel: "Mensajes", icon: ChatsCircle, group: "Bandejas" },
-  { id: "manual-whatsapp", label: "Gestión WhatsApp", railLabel: "Gestión Whats­App", icon: WhatsappLogo, group: "Bandejas" },
+  { id: "manual-whatsapp", label: "DM WhatsApp", railLabel: "DM Whats­App", icon: WhatsappLogo, group: "Bandejas" },
   { id: "manual-comments", label: "Comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas" },
   { id: "dashboard", label: "Resumen SAC", icon: ChartLineUp, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
@@ -258,7 +257,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
     description: "Mensajes privados de Instagram y Facebook, por persona y con su historial",
   },
   "manual-whatsapp": {
-    title: "Gestión de WhatsApp",
+    title: "DM WhatsApp",
     description: "Chats de WhatsApp de los clientes conectados por WiWO Talk, por contacto",
   },
   "manual-comments": {
@@ -275,7 +274,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   },
   settings: {
     title: "Configuración",
-    description: "Conexión con Metricool, estado del sistema y reglas de respuesta",
+    description: "Conexiones con Metricool y WhatsApp, estado del sistema y reglas de respuesta",
   },
 };
 
@@ -646,7 +645,7 @@ export function App({ onSignOut, sessionActor }: {
   );
   /**
    * Cuentas de redes sociales para Mensajes directos y Comentarios: sin las cuentas que solo tienen
-   * WhatsApp (las conexiones de WiWO Talk), que viven en Gestión WhatsApp.
+   * WhatsApp (las conexiones de WiWO Talk), que viven en DM WhatsApp.
    */
   const socialAccounts = useMemo(
     () => operationalAccounts.filter(hasSocialChannel),
@@ -688,7 +687,7 @@ export function App({ onSignOut, sessionActor }: {
     return visibleData.interactions.filter((interaction) => interaction.accountId === manualAccountId
       && (interaction.platform === "whatsapp") === whatsappView);
   }, [manualAccountId, view, visibleData.interactions]);
-  /** Números de WhatsApp de las marcas visibles (estado para Gestión WhatsApp). */
+  /** Números de WhatsApp de las marcas visibles (estado para DM WhatsApp). */
   const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatusData | null>(null);
 
   const [showWiwoTalk, setShowWiwoTalk] = useState(false);
@@ -1096,7 +1095,7 @@ export function App({ onSignOut, sessionActor }: {
     if (editorTab === "evaluations") void refreshWorkflowValidation();
   }, [view, editorTab]);
 
-  // Estado de los números de WhatsApp: al abrir Gestión WhatsApp y cada 30 s mientras está abierta.
+  // Estado de los números de WhatsApp: al abrir DM WhatsApp y cada 30 s mientras está abierta.
   const refreshWhatsAppStatus = useCallback(async () => {
     try {
       setWhatsappStatus(await loadWhatsAppStatus());
@@ -1105,7 +1104,8 @@ export function App({ onSignOut, sessionActor }: {
     }
   }, []);
   useEffect(() => {
-    if (view !== "manual-whatsapp" || connectionIssue) return;
+    // También en Configuración, que muestra cuántos clientes hay conectados por WiWO Talk.
+    if ((view !== "manual-whatsapp" && view !== "settings") || connectionIssue) return;
     void refreshWhatsAppStatus();
     const timer = window.setInterval(() => void refreshWhatsAppStatus(), 30_000);
     return () => window.clearInterval(timer);
@@ -2595,25 +2595,18 @@ export function App({ onSignOut, sessionActor }: {
                 onLoadOlderMessages: loadOlderWhatsAppMessages,
                 isLoadingOlderMessages: isLoadingOlderWhatsApp,
                 heading: {
-                  title: "Gestión de WhatsApp",
+                  title: "DM WhatsApp",
                   description: "Chats de WhatsApp de los clientes conectados por WiWO Talk, por contacto.",
                 },
                 emptyAccounts: canHideBrands
-                  ? { title: "Aún no hay clientes con WhatsApp", detail: "Conecta un cliente en «WiWO Talk» con el token de su subcuenta." }
+                  ? { title: "Aún no hay clientes con WhatsApp", detail: "Conecta un cliente en Configuración → WhatsApp · WiWO Talk, con el token de su subcuenta." }
                   : { title: "Aún no hay clientes con WhatsApp", detail: "Un admin debe conectar el WhatsApp de cada cliente en WiWO Talk." },
-                headerActions: (
+                // Las conexiones de WiWO Talk se administran en Configuración (pedido del usuario).
+                headerActions: selectedManualAccount && whatsappAccounts.find((account) => account.id === selectedManualAccount.id)?.channels[0]?.status === "disconnected" ? (
                   <div className="manual-inbox-whatsapp-actions">
-                    {selectedManualAccount && whatsappAccounts.find((account) => account.id === selectedManualAccount.id)?.channels[0]?.status === "disconnected" ? (
-                      <small className="is-warning">La conexión de WiWO Talk de este cliente está en pausa o requiere atención.</small>
-                    ) : null}
-                    {canHideBrands ? (
-                      <button className="manual-inbox-refresh" type="button" onClick={() => setShowWiwoTalk(true)}>
-                        <Plugs size={17} weight="bold" aria-hidden="true" />
-                        WiWO Talk
-                      </button>
-                    ) : null}
+                    <small className="is-warning">La conexión de WiWO Talk de este cliente está en pausa o requiere atención.</small>
                   </div>
-                ),
+                ) : undefined,
               } : {})}
               interactions={manualInteractions}
               selectedAccountId={manualAccountId}
@@ -2750,6 +2743,11 @@ export function App({ onSignOut, sessionActor }: {
               onOpenRequirement={(requirement) =>
                 setToast({ tone: requirement.complete ? "success" : "warning", title: requirement.label, detail: requirement.description })
               }
+              wiwoTalk={canHideBrands ? {
+                connections: whatsappStatus ? (whatsappStatus.talk ?? []).length : null,
+                active: whatsappStatus ? (whatsappStatus.talk ?? []).filter((connection) => connection.status === "active").length : null,
+                onOpen: () => setShowWiwoTalk(true),
+              } : undefined}
             />
           </div>
         ) : null}

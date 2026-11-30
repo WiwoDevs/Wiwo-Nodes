@@ -28,7 +28,7 @@ export interface SessionActor {
   email?: string;
   /** Admin principal (SAC_FLOW_AUTH_ADMIN_EMAILS): el único que oculta o muestra clientes. */
   masterAdmin?: boolean;
-  /** WhatsApp para esta persona (Usuarios y roles); false = no ve Gestión WhatsApp. */
+  /** WhatsApp para esta persona (Usuarios y roles); false = no ve DM WhatsApp. */
   whatsappEnabled?: boolean;
   /** Hasta cuándo leyó sus notificaciones de la campana (por persona, en la base). */
   notificationsSeenAt?: string;

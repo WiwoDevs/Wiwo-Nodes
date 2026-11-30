@@ -172,7 +172,7 @@ export interface UserAccessRecord {
   hiddenBrandsUpdatedBy?: string;
   hiddenBrandsUpdatedAt?: string;
   /**
-   * Si esta persona puede usar WhatsApp (ver Gestión WhatsApp y enviar por WhatsApp). Ajuste
+   * Si esta persona puede usar WhatsApp (ver DM WhatsApp y enviar por WhatsApp). Ajuste
    * individual guardado en la base; ausente = activado. Solo un admin principal lo cambia.
    */
   whatsappEnabled?: boolean;

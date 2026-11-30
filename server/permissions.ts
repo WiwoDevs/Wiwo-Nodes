@@ -31,11 +31,16 @@ export type Permission = (typeof PERMISSION_KEYS)[number];
 
 export interface PermissionDefinition {
   key: Permission;
-  group: "Bandeja" | "Reportes" | "Flujo y automatizaciones" | "Marcas";
+  group: "Bandeja" | "Reportes" | "Sistema" | "Clientes";
   label: string;
   description: string;
 }
 
+/**
+ * Lo que se ve y se asigna en Usuarios y roles. `workflow.publish` sigue en PERMISSION_KEYS (roles
+ * guardados y la API del flujo, que ya no tiene sección) pero no se muestra: el editor del Flujo SAC
+ * se retiró de la web (pedido del usuario, noviembre 2026). Los demás se nombran por lo que abren hoy.
+ */
 export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { key: "inbox.reply", group: "Bandeja", label: "Responder", description: "Redactar, guardar y enviar respuestas, y ver el estado de los envíos." },
   { key: "inbox.triage", group: "Bandeja", label: "Notas y estados", description: "Agregar notas internas, cambiar el estado de un caso y evaluar el protocolo SAC." },
@@ -47,11 +52,10 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { key: "metrics.read", group: "Reportes", label: "Ver métricas y cola", description: "Ver métricas técnicas y la cola de trabajos de sincronización." },
   { key: "deliveries.reconcile", group: "Reportes", label: "Conciliar envíos", description: "Marcar el resultado real de un envío dudoso." },
   { key: "records.import", group: "Reportes", label: "Cargar registros manuales", description: "Subir el Excel BD SAC con los casos de TikTok y LinkedIn que Metricool no trae; cuentan en Reportes y METRIQ." },
-  { key: "workflow.edit", group: "Flujo y automatizaciones", label: "Ajustar el flujo SAC", description: "Cambiar reglas del flujo SAC, sin activar el envío automático." },
-  { key: "workflow.publish", group: "Flujo y automatizaciones", label: "Publicar el flujo SAC", description: "Publicar una versión del flujo SAC o volver a una anterior." },
-  { key: "automations.run", group: "Flujo y automatizaciones", label: "Ejecutar automatizaciones", description: "Probar y reintentar flujos y automatizaciones, y llamar webhooks." },
-  { key: "automations.edit", group: "Flujo y automatizaciones", label: "Editar automatizaciones", description: "Crear, editar, publicar, importar y archivar automatizaciones, proyectos, carpetas y etiquetas." },
-  { key: "brands.manage", group: "Marcas", label: "Gestionar marcas", description: "Crear y editar marcas, vincular cuentas de Metricool y gestionar planillas y documentos." },
+  { key: "workflow.edit", group: "Sistema", label: "Configurar respuestas", description: "Abrir Configuración y cambiar las reglas de respuesta, sin activar el envío automático." },
+  { key: "automations.edit", group: "Sistema", label: "Ver ejecuciones", description: "Abrir Ejecuciones: el historial de sincronizaciones y procesos automáticos." },
+  { key: "automations.run", group: "Sistema", label: "Reintentar ejecuciones", description: "Volver a correr una ejecución que falló, desde Ejecuciones." },
+  { key: "brands.manage", group: "Clientes", label: "Gestionar clientes", description: "Crear y editar clientes, vincular cuentas de Metricool y gestionar planillas y documentos." },
 ];
 
 /** Lo que solo Admin puede hacer; se muestra como referencia, no se puede asignar a otro rol. */
