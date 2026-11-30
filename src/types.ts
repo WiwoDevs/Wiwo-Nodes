@@ -457,6 +457,8 @@ export interface ConversationMessage {
   postContext?: InteractionPostContext;
   /** Detalle propio de WhatsApp: tics, cita, reacciones, editado/borrado y quién envió. */
   whatsapp?: WhatsAppMessageDetail;
+  /** Asistente IA: respondió (con su nombre), lo pasó a una persona (motivo) o, en modo práctica, qué habría respondido. */
+  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
 }
 
 export type WhatsAppDeliveryState = "sent" | "delivered" | "read" | "played";

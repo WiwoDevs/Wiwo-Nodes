@@ -4,6 +4,7 @@ import {
   Buildings,
   ChartLineUp,
   PresentationChart,
+  Robot,
   ChatCircleDots,
   ChatCircleText,
   ChatsCircle,
@@ -33,6 +34,7 @@ import { ManualManagementView } from "./components/ManualManagementView";
 
 import { WiwoTalkPanel } from "./components/WiwoTalkPanel";
 import { TeamClientsView } from "./components/TeamClientsView";
+import { AiAgentView } from "./components/AiAgentView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
 import { NotificationsMenu } from "./components/NotificationsMenu";
 import { buildNotifications } from "./lib/notifications";
@@ -123,7 +125,7 @@ const AutomationPlatform = lazy(() =>
   import("./components/AutomationPlatform").then((module) => ({ default: module.AutomationPlatform })),
 );
 
-type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings";
+type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent";
 type EditorTab = "editor" | "executions" | "evaluations";
 
 /**
@@ -202,6 +204,7 @@ const navigation: Array<{
   { id: "manual-comments", label: "Comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas" },
   { id: "dashboard", label: "Resumen SAC", icon: ChartLineUp, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
+  { id: "ai-agent", label: "Asistente IA", railLabel: "Asis­tente IA", icon: Robot, group: "Operación SAC" },
   { id: "accounts", label: "Clientes", icon: Buildings, badge: "0", group: "Sistema" },
   { id: "automation-executions", label: "Ejecuciones", railLabel: "Ejecu­ciones", icon: ClockCounterClockwise, group: "Sistema" },
   { id: "users", label: "Usuarios", icon: UsersThree, group: "Sistema", adminOnly: true },
@@ -264,6 +267,10 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   "manual-comments": {
     title: "Comentarios",
     description: "Comentarios y reseñas de Instagram, Facebook y otras redes, por publicación",
+  },
+  "ai-agent": {
+    title: "Asistente IA",
+    description: "Personalidad por marca y respuestas automáticas de los mensajes directos",
   },
   accounts: {
     title: "Clientes",
@@ -552,6 +559,8 @@ export function App({ onSignOut, sessionActor }: {
     if (navActor.role === "admin") return true;
     // Usuarios: los supervisores abren solo «Clientes por persona» (ocultar clientes a agentes y lectores).
     if (destination === "users" && navActor.role === "supervisor") return true;
+    // Asistente IA: lo ajustan supervisores y admins (pedido del usuario, noviembre 2026).
+    if (destination === "ai-agent") return navActor.role === "supervisor";
     if (navigation.some((item) => item.id === destination && item.adminOnly)) return false;
     const required = VIEW_PERMISSIONS[destination];
     return !required || required.some((permission) => can(navActor, permission));
@@ -2695,6 +2704,11 @@ export function App({ onSignOut, sessionActor }: {
               brands={operationalAccounts.map((account) => ({ id: account.brandId ?? account.id, name: account.name, handle: account.accountHandle }))}
               brandsLoading={isLoadingData}
             />
+          </div>
+        ) : null}
+        {view === "ai-agent" && (navIsAdmin || navActor?.role === "supervisor") ? (
+          <div className="content-page">
+            <AiAgentView onToast={showPlatformToast} />
           </div>
         ) : null}
         {view === "users" && !navIsAdmin && navActor?.role === "supervisor" ? (

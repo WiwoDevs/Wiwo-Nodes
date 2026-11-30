@@ -58,6 +58,9 @@ import {
   brandVisibilitySchema,
   brandSacUsageSchema,
   userHiddenBrandsSchema,
+  brandAiAgentSchema,
+  brandAiAgentPreviewSchema,
+  brandAiAgentImproveSchema,
   userWhatsAppSchema,
   notificationsSeenSchema,
   messageVolumeQuerySchema,
@@ -133,11 +136,13 @@ import {
   ReplyDraftError,
   threadHistory,
 } from "./ai-reply-draft.js";
+import { AGENT_CHANNELS, AgentReplyError, AiAgentRunner, defaultAgent, generateAgentReply, improveAgentText, sensitiveForAgent, wantsHuman } from "./ai-agent.js";
 import { InboxChangeLog, MAX_LIVE_CLIENTS, trackInteractionChanges } from "./inbox-live.js";
 import type {
   ActorContext,
   ActorRole,
   Brand,
+  BrandAiAgent,
   CatalogStore,
   Channel,
   ConversationMessage,
@@ -251,6 +256,8 @@ export interface SacFlowApp extends FastifyInstance {
   sacFlow: {
     config: AppConfig;
     repository: SacFlowRepository;
+    /** Asistente IA por marca (en pruebas se llama a runOnce). */
+    aiAgent?: AiAgentRunner;
   };
 }
 
@@ -3865,6 +3872,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           status: item.status,
           contentContext: publicItem.contentContext,
           postContext: publicPostContext(item),
+          ...(item.direction === "inbound" && item.metricoolRef?.aiAgent ? {
+            aiAgent: {
+              ...(item.metricoolRef.aiAgent.repliedAt ? { repliedBy: item.metricoolRef.aiAgent.personaName || "Asistente IA" } : {}),
+              ...(item.metricoolRef.aiAgent.handoffReason ? { handoffReason: item.metricoolRef.aiAgent.handoffReason } : {}),
+              ...(item.metricoolRef.aiAgent.practiceText ? { practiceText: item.metricoolRef.aiAgent.practiceText } : {}),
+            },
+          } : {}),
           ...(item.metricoolRef?.whatsapp ? {
             whatsapp: {
               ...(item.metricoolRef.whatsapp.status ? { status: item.metricoolRef.whatsapp.status } : {}),
@@ -4099,6 +4113,153 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       throw new ApiError(503, "AI_HELP_FAILED", "El asistente no pudo responder en este momento. Puedes volver a intentar.");
     }
   });
+
+  // ── Asistente IA por marca (pedido del usuario, noviembre 2026) ───────────────────────────
+  // Supervisores y admins ajustan la personalidad, la prueban y deciden si responde sola los DMs.
+  // Envía por la ruta de respuesta con el actor de servicio; sin envíos automáticos permitidos en el
+  // servidor queda en modo práctica (deja escrito lo que habría respondido). Ver server/ai-agent.ts.
+  const aiAgentCanSend = () => !config.demoMode
+    && !config.operations.outboundSendsDisabled
+    && !config.operations.metricoolMutationsDisabled
+    && Boolean(config.security.apiKey);
+  const aiAllowedForBrand = (brandId: string) => config.ai.brandIds === "all" || config.ai.brandIds.includes(brandId);
+  const aiAgentStatus = () => ({
+    aiReady: aiProviderState.ready,
+    ...(aiProviderState.ready ? {} : { aiReason: aiProviderState.reason }),
+    sendsAllowed: aiAgentCanSend(),
+  });
+  const agentFor = async (brand: Brand): Promise<BrandAiAgent> =>
+    (await repository.listBrandAiAgents()).find((item) => item.brandId === brand.id) ?? defaultAgent(brand);
+  const brandForAgent = async (actor: ActorContext, brandId: string): Promise<Brand> => {
+    assertBrandAccess(actor, brandId);
+    const brand = (await repository.snapshotCatalog()).brands.find((item) => item.id === brandId && item.active && item.account.active);
+    if (!brand) throw new ApiError(404, "BRAND_NOT_FOUND", "El cliente no existe o está oculto.");
+    return brand;
+  };
+
+  app.get("/api/ai-agents", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const saved = new Map((await repository.listBrandAiAgents()).map((agent) => [agent.brandId, agent]));
+    const brands = filterBrandsForActor(actor, (await repository.snapshotCatalog()).brands)
+      .filter((brand) => brand.active && brand.account.active)
+      .filter((brand) => brand.account.channels.some((channel) => AGENT_CHANNELS.includes(channel)));
+    return {
+      data: {
+        ...aiAgentStatus(),
+        agents: brands.map((brand) => ({
+          brandName: brand.name,
+          aiAllowed: aiAllowedForBrand(brand.id),
+          agent: saved.get(brand.id) ?? defaultAgent(brand),
+        })),
+      },
+      meta: { ...apiMeta(config), externalWrites: false },
+    };
+  });
+
+  app.put("/api/brands/:brandId/ai-agent", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAiAgentSchema.parse(request.body);
+    if (body.enabled && !aiAllowedForBrand(brand.id)) {
+      throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    }
+    if (body.enabled && !aiProviderState.ready) {
+      throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    }
+    const previous = await agentFor(brand);
+    const at = new Date().toISOString();
+    const agent: BrandAiAgent = {
+      ...body,
+      brandId: brand.id,
+      // Desde que se enciende: nunca contesta mensajes anteriores.
+      ...(body.enabled ? { enabledAt: previous.enabled && previous.enabledAt ? previous.enabledAt : at } : {}),
+      updatedBy: actor.displayName,
+      updatedAt: at,
+    };
+    await repository.saveBrandAiAgent(agent);
+    request.log.info({ event: "ai_agent_saved", brandId: brand.id, enabled: agent.enabled, by: actor.userId }, "Asistente IA actualizado.");
+    return { data: { ...aiAgentStatus(), agent }, meta: { ...apiMeta(config), externalWrites: false } };
+  });
+
+  app.post("/api/brands/:brandId/ai-agent/preview", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAiAgentPreviewSchema.parse(request.body);
+    if (!aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    if (!aiAllowedForBrand(brand.id)) throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    const agent: BrandAiAgent = { ...body.agent, brandId: brand.id };
+    const sample = { channel: "instagram", type: "dm" } as Interaction;
+    if (wantsHuman(body.message, agent.handoff.keywords)) {
+      return { data: { action: "handoff", reason: "Pidió hablar con una persona.", text: agent.handoff.message }, meta: { ...apiMeta(config), externalWrites: false } };
+    }
+    try {
+      const reply = await generateAgentReply({
+        brand,
+        agent,
+        message: body.message,
+        history: [],
+        answers: applicableApprovedAnswers(brand, sample),
+        firstReply: true,
+      }, aiProviderState.provider);
+      const handoff = reply.requiereHumano || reply.sinRespuesta || reply.advertencias.length > 0;
+      return {
+        data: handoff
+          ? { action: "handoff", reason: reply.advertencias[0] ?? (reply.motivo || "Necesita a una persona."), text: agent.handoff.message, draft: reply.texto }
+          : { action: "reply", text: reply.texto, reason: reply.motivo },
+        meta: { ...apiMeta(config), externalWrites: false },
+      };
+    } catch (error) {
+      if (error instanceof AgentReplyError) throw new ApiError(502, "AI_AGENT_FAILED", error.message);
+      throw error;
+    }
+  });
+
+  app.post("/api/brands/:brandId/ai-agent/improve", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAiAgentImproveSchema.parse(request.body);
+    if (!aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    if (!aiAllowedForBrand(brand.id)) throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    try {
+      const text = await improveAgentText({ brand, agent: { ...body.agent, brandId: brand.id }, text: body.text, instruction: body.instruction }, aiProviderState.provider);
+      return { data: { text }, meta: { ...apiMeta(config), externalWrites: false } };
+    } catch (error) {
+      if (error instanceof AgentReplyError) throw new ApiError(502, "AI_AGENT_FAILED", error.message);
+      throw error;
+    }
+  });
+
+  const aiAgentRunner = new AiAgentRunner({
+    repository,
+    provider: () => (aiProviderState.ready ? aiProviderState.provider : undefined),
+    canSend: aiAgentCanSend,
+    send: async (interaction, text) => {
+      const current = await repository.findInteraction(interaction.id);
+      if (!current) return false;
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/interactions/${encodeURIComponent(current.id)}/reply`,
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": config.security.apiKey ?? "",
+          "idempotency-key": `ai-agent:${current.id}:${createHash("sha256").update(text).digest("hex").slice(0, 16)}`,
+        },
+        payload: { text, mode: "send", approvedByHuman: false, aiAgent: true, expectedVersion: current.version },
+      });
+      if (response.statusCode >= 400) {
+        app.log.warn({ event: "ai_agent_send_failed", status: response.statusCode, code: (response.json() as { error?: { code?: string } })?.error?.code }, "El asistente IA no pudo enviar.");
+      }
+      return response.statusCode < 400;
+    },
+    // Solo eventos y conteos: nunca texto de clientes.
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.aiAgent = aiAgentRunner;
+  if (!config.demoMode) aiAgentRunner.start(config.ai.agentIntervalMs);
+  app.addHook("onClose", async () => aiAgentRunner.stop());
 
   app.get("/api/ai/availability", async (request) => {
     const actor = requireRole(config, request, "viewer");
@@ -4909,7 +5070,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const brand = store.brands.find((item) => item.id === interaction.brandId);
     if (!brand) throw new ApiError(409, "BRAND_NOT_FOUND", "La marca asociada ya no existe.");
     const confidence = body.confidence ?? interaction.confidence;
-    const sensitive = requiresHumanReview(interaction, store.workflow, confidence);
+    // Asistente IA de la marca: solo el actor de servicio, solo DMs de Instagram/Facebook de una
+    // marca con el asistente encendido, y nunca un caso delicado (sin la regla de claridad del tema:
+    // la IA entiende el mensaje; si no sabe, se lo pasa a una persona antes de llegar aquí).
+    const agentSend = body.aiAgent === true;
+    if (agentSend) {
+      if (actor.source !== "service" || body.approvedByHuman) {
+        throw new ApiError(403, "AI_AGENT_SERVICE_ONLY", "Solo el asistente IA interno puede enviar como asistente.");
+      }
+      const agent = (await repository.listBrandAiAgents()).find((item) => item.brandId === interaction.brandId);
+      if (!agent?.enabled || interaction.type !== "dm" || !AGENT_CHANNELS.includes(interaction.channel) || !agent.channels.includes(interaction.channel)) {
+        throw new ApiError(409, "AI_AGENT_NOT_ENABLED", "El asistente IA no está encendido para esta conversación.");
+      }
+    }
+    const sensitive = agentSend
+      ? sensitiveForAgent(interaction, store.workflow)
+      : requiresHumanReview(interaction, store.workflow, confidence);
     let updatedAfterDelivery: Interaction | undefined;
     let replyDeliveryId: string | undefined;
     let replyDeliveryStatus: "sent" | "demo_simulated" | "queued" | undefined;
@@ -4987,13 +5163,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         outboundSendsDisabled: false,
         autoSendInfrastructureReady: true,
       });
-      const autoSendAllowed = store.workflow.autoReplyEnabled
-        && accountAllowlisted
-        && !sensitive
-        && workflowPublished
-        && ["new", "pending", "drafted"].includes(interaction.status)
-        && !interaction.assignedTo
-        && currentAssessment.recommendedRoute === "auto_reply";
+      const autoSendAllowed = agentSend
+        // El asistente IA tiene sus propias reglas (server/ai-agent.ts); aquí solo se exige que el
+        // caso siga abierto, sin responsable y no sea delicado.
+        ? !sensitive && ["new", "pending", "drafted"].includes(interaction.status) && !interaction.assignedTo
+        : store.workflow.autoReplyEnabled
+          && accountAllowlisted
+          && !sensitive
+          && workflowPublished
+          && ["new", "pending", "drafted"].includes(interaction.status)
+          && !interaction.assignedTo
+          && currentAssessment.recommendedRoute === "auto_reply";
       if (sensitive && !body.approvedByHuman) {
         throw new ApiError(
           409,

@@ -214,6 +214,7 @@ type ApiConversationMessage = {
   contentContext?: InteractionContentContext;
   postContext?: InteractionPostContext;
   whatsapp?: WhatsAppMessageDetail;
+  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
 };
 
 type ApiStats = {
@@ -1087,6 +1088,7 @@ export async function loadInteractionDetail(interactionId: string): Promise<Inte
     contentContext: message.contentContext,
     postContext: message.postContext,
     ...(message.whatsapp ? { whatsapp: message.whatsapp } : {}),
+    ...(message.aiAgent ? { aiAgent: message.aiAgent } : {}),
   }));
   // La persona del caso viaja con su historial: así la vista en vivo reconoce que un cambio en
   // esa conversación (p. ej. la respuesta del chatbot) es del chat abierto y lo refresca, aunque
@@ -2174,4 +2176,67 @@ export async function setTeamHiddenBrands(email: string, brandIds: string[]): Pr
   const response = await fetch(`${API_BASE}/team/hidden-brands`, jsonInit("PUT", { email, brandIds }));
   if (!response.ok) await throwApiError(response);
   return (await response.json() as { data: TeamClientVisibility }).data;
+}
+
+/** Asistente IA por marca (ver server/ai-agent.ts). */
+export interface BrandAiAgentConfig {
+  brandId: string;
+  enabled: boolean;
+  enabledAt?: string;
+  channels: Array<"instagram" | "facebook">;
+  persona: {
+    name: string;
+    tone: string;
+    formality: "tu" | "usted";
+    emojis: boolean;
+    greeting: string;
+    signOff: string;
+    knowledge: string;
+    neverSay: string[];
+  };
+  handoff: { keywords: string[]; message: string; maxAiReplies: number };
+  defaultMessages: Array<{ id: string; label: string; text: string }>;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface AiAgentsOverview {
+  aiReady: boolean;
+  aiReason?: string;
+  /** El servidor permite envíos automáticos; si no, el asistente queda en modo práctica. */
+  sendsAllowed: boolean;
+  agents: Array<{ brandName: string; aiAllowed: boolean; agent: BrandAiAgentConfig }>;
+}
+
+export type AiAgentPreview =
+  | { action: "reply"; text: string; reason?: string }
+  | { action: "handoff"; reason: string; text: string; draft?: string };
+
+function agentPayload(agent: BrandAiAgentConfig) {
+  const { brandId: _brandId, enabledAt: _enabledAt, updatedAt: _updatedAt, updatedBy: _updatedBy, ...body } = agent;
+  return body;
+}
+
+export async function listAiAgents(): Promise<AiAgentsOverview> {
+  const response = await fetch(`${API_BASE}/ai-agents`);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: AiAgentsOverview }).data;
+}
+
+export async function saveAiAgent(agent: BrandAiAgentConfig): Promise<{ agent: BrandAiAgentConfig; sendsAllowed: boolean }> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(agent.brandId)}/ai-agent`, jsonInit("PUT", agentPayload(agent)));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { agent: BrandAiAgentConfig; sendsAllowed: boolean } }).data;
+}
+
+export async function previewAiAgent(agent: BrandAiAgentConfig, message: string): Promise<AiAgentPreview> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(agent.brandId)}/ai-agent/preview`, jsonInit("POST", { message, agent: agentPayload(agent) }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: AiAgentPreview }).data;
+}
+
+export async function improveAiAgentText(agent: BrandAiAgentConfig, text: string, instruction?: string): Promise<string> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(agent.brandId)}/ai-agent/improve`, jsonInit("POST", { text, ...(instruction ? { instruction } : {}), agent: agentPayload(agent) }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { text: string } }).data.text;
 }

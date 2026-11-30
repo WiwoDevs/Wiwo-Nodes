@@ -26,6 +26,7 @@ import type {
   WhatsAppLine,
   WiwoTalkConnection,
   WiwoTalkAgency,
+  BrandAiAgent,
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import type { AccessRoleRecord, Permission } from "./permissions.js";
@@ -176,6 +177,9 @@ export interface SacFlowRepository {
   /** Token de agencia de WiWO Talk (solo para listar subcuentas); null si no hay. */
   getWiwoTalkAgency(): Promise<WiwoTalkAgency | null>;
   saveWiwoTalkAgency(agency: WiwoTalkAgency | null): Promise<void>;
+  /** Asistente IA por marca (personalidad, mensajes por defecto y si responde solo). */
+  listBrandAiAgents(): Promise<BrandAiAgent[]>;
+  saveBrandAiAgent(agent: BrandAiAgent): Promise<void>;
 }
 
 export interface SetUserPermissionOverridesInput {

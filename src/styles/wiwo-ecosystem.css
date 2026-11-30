@@ -2634,8 +2634,9 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   flex-direction: column;
   width: min(440px, calc(100vw - 32px));
   max-height: min(560px, 75vh);
-  right: 0;
-  left: auto;
+  /* El selector está a la izquierda del encabezado: abre hacia la derecha (hacia la izquierda quedaba bajo el menú lateral). */
+  left: 0;
+  right: auto;
 }
 .account-filter--detailed .account-filter__list { flex: 1 1 auto; min-height: 0; padding: 4px 6px 6px; }
 .account-filter__intro {
@@ -2836,3 +2837,125 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 .media-lightbox__button:hover { background: rgba(255, 255, 255, 0.24); }
 .media-lightbox__button:focus-visible { outline: 3px solid var(--neo-blue); outline-offset: 2px; }
 .media-lightbox__close { width: 40px; padding: 0; justify-content: center; }
+
+/* Chat: lo que hizo el asistente IA con el mensaje del cliente. */
+.manual-inbox-message__ai {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.manual-inbox-message__ai.is-handoff { border-left: 3px solid #f5a524; }
+.manual-inbox-message__ai.is-practice { border-left: 3px dashed var(--neo-muted-fg); color: var(--neo-muted-fg); }
+.manual-inbox-message__ai strong { color: var(--neo-fg); }
+
+/* ── Asistente IA por marca (pedido del usuario, noviembre 2026) ───────────────────────────── */
+.ai-agent-practice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--neo-border);
+  border-radius: 12px;
+  color: var(--neo-muted-fg);
+  background: var(--neo-card);
+  font-size: 13px;
+}
+.ai-agent-practice strong { color: var(--neo-fg); }
+.ai-agent-layout { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ai-agent-brands { position: sticky; top: 96px; padding: 12px; }
+.ai-agent-brands ul { display: grid; gap: 4px; max-height: 70vh; margin: 10px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.ai-agent-brands li button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-agent-brands li button:hover { background: var(--neo-hover); }
+.ai-agent-brands li button.is-active { background: var(--neo-hover); box-shadow: inset 3px 0 0 var(--neo-blue); }
+.ai-agent-brands li button strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.ai-agent-state { flex: 0 0 auto; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.ai-agent-state--on { color: #1a1a1a; background: var(--neo-green); }
+.ai-agent-state--practice { color: var(--neo-fg); background: var(--neo-hover); outline: 1px dashed var(--neo-muted-fg); }
+.ai-agent-state--off { color: var(--neo-muted-fg); background: var(--neo-hover); }
+.ai-agent-editor { display: grid; gap: 14px; }
+.ai-agent-section { display: grid; gap: 12px; padding: 18px; }
+.ai-agent-section > header { display: grid; gap: 4px; }
+.ai-agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.ai-agent-section .form-field { display: grid; gap: 6px; }
+.ai-agent-section .form-field > span { color: var(--neo-fg); font-size: 12.5px; font-weight: 600; }
+.ai-agent-section input:not([type="checkbox"]),
+.ai-agent-section textarea,
+.ai-agent-section select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--neo-border);
+  border-radius: 10px;
+  color: var(--neo-fg);
+  background: var(--neo-input, var(--neo-canvas));
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+.ai-agent-section input:focus-visible,
+.ai-agent-section textarea:focus-visible,
+.ai-agent-section select:focus-visible { border-color: var(--neo-blue); outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.ai-agent-narrow { max-width: 420px; }
+.ai-agent-check, .ai-agent-channels label { display: inline-flex; align-items: center; gap: 8px; color: var(--neo-fg); font-size: 13px; }
+.ai-agent-channels { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; padding: 0; border: 0; }
+.ai-agent-channels legend { margin-bottom: 6px; color: var(--neo-muted-fg); font-size: 12px; }
+.ai-agent-improve {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-agent-improve:hover:not(:disabled) { background: var(--neo-hover); }
+.ai-agent-improve:disabled { opacity: .5; cursor: default; }
+.ai-agent-default { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--neo-border); border-radius: 10px; }
+.ai-agent-default__actions { display: flex; gap: 8px; }
+.ai-agent-try { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.ai-agent-preview { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--neo-hover); font-size: 13px; }
+.ai-agent-preview p { margin: 0; color: var(--neo-fg); white-space: pre-wrap; }
+.ai-agent-preview small { color: var(--neo-muted-fg); }
+.ai-agent-preview--handoff { border-left: 3px solid #f5a524; }
+.ai-agent-preview--reply { border-left: 3px solid var(--neo-green); }
+.ai-agent-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 12px 0;
+  background: var(--neo-canvas);
+}
+/* Botones a la izquierda: la esquina derecha es del orbe de ayuda. */
+.ai-agent-footer small { order: 3; color: var(--neo-muted-fg); }
+@media (max-width: 900px) {
+  .ai-agent-layout { grid-template-columns: minmax(0, 1fr); }
+  .ai-agent-brands { position: static; }
+  .ai-agent-try { grid-template-columns: minmax(0, 1fr); }
+}

@@ -30,7 +30,7 @@ import type {
   WorkflowVersion,
 } from "./types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
-import type { UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
+import type { BrandAiAgent, UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type { AccessRoleRecord } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -1092,6 +1092,16 @@ export class JsonRepository implements SacFlowRepository {
       else connections.push(connection);
       store.wiwoTalkConnections = connections;
       return clone(connection);
+    });
+  }
+
+  async listBrandAiAgents(): Promise<BrandAiAgent[]> {
+    return this.exclusive(async () => clone((await this.readUnlocked()).aiAgents ?? []));
+  }
+
+  async saveBrandAiAgent(agent: BrandAiAgent): Promise<void> {
+    await this.mutate((store) => {
+      store.aiAgents = [...(store.aiAgents ?? []).filter((item) => item.brandId !== agent.brandId), clone(agent)];
     });
   }
 

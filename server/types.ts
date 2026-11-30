@@ -584,6 +584,8 @@ export interface Interaction {
     parentCommentId?: string;
     /** Foto de perfil de la persona (`imageProfileUrl` del participante en Metricool). */
     customerPictureUrl?: string;
+    /** Asistente IA de la marca sobre este mensaje del cliente (respuesta enviada o traspaso a una persona). */
+    aiAgent?: InteractionAiAgentState;
     contentContext?: InteractionContentContext;
     post?: {
       id: string;
@@ -762,6 +764,8 @@ export interface ConversationMessage {
     deleted?: boolean;
     sentBy?: string;
   };
+  /** Asistente IA: respondió (con su nombre), lo pasó a una persona (motivo) o, en modo práctica, qué habría respondido. */
+  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
 }
 
 export interface WorkflowNode {
@@ -909,6 +913,8 @@ export interface DataStore {
   whatsappLines?: WhatsAppLine[];
   wiwoTalkConnections?: WiwoTalkConnection[];
   wiwoTalkAgency?: WiwoTalkAgency | null;
+  /** Solo JSON local; en PostgreSQL vive en la tabla `brand_ai_agents`. */
+  aiAgents?: BrandAiAgent[];
   /** Solo JSON local; en PostgreSQL vive en la tabla `whatsapp_delivery_options`. */
   whatsappDeliveryOptions?: Array<{ deliveryId: string; options: import("./whatsapp/media.js").WhatsAppDeliveryOptions }>;
 }
@@ -981,4 +987,68 @@ export interface InteractionStats {
     averageResponseMinutes: number | null;
     responseSampleSize: number;
   }>;
+}
+
+/**
+ * Asistente IA por marca (pedido del usuario, noviembre 2026): su personalidad, sus mensajes por
+ * defecto y si responde solo los mensajes directos. Lo ajustan supervisores y admins. Responde
+ * hasta que el caso necesita a una persona (lo pide el cliente, es delicado o no sabe), y entonces
+ * se lo pasa al equipo. Ver `server/ai-agent.ts`.
+ */
+export interface BrandAiAgentPersona {
+  /** Cómo se presenta (p. ej. «Sofi de Converse»); vacío = habla como la marca. */
+  name: string;
+  /** Tono en palabras (p. ej. «cercano, juvenil, con humor»). */
+  tone: string;
+  formality: "tu" | "usted";
+  emojis: boolean;
+  /** Saludo para la primera respuesta de una conversación. */
+  greeting: string;
+  /** Despedida o firma, opcional. */
+  signOff: string;
+  /** Lo que la IA puede contar además del QA aprobado (horarios, envíos, tallas…). */
+  knowledge: string;
+  /** Palabras o temas que nunca usa. */
+  neverSay: string[];
+}
+
+export interface BrandAiAgentDefaultMessage {
+  id: string;
+  /** Para qué sirve (p. ej. «Fuera de horario», «Seguimiento de pedido»). */
+  label: string;
+  text: string;
+}
+
+export interface BrandAiAgent {
+  brandId: string;
+  /** Responde solo. Apagado, la personalidad igual mejora las sugerencias. */
+  enabled: boolean;
+  /** Desde cuándo responde solo: nunca contesta mensajes anteriores. */
+  enabledAt?: string;
+  /** Redes de mensajes directos donde responde (por ahora Instagram y Facebook). */
+  channels: Channel[];
+  persona: BrandAiAgentPersona;
+  handoff: {
+    /** Frases que piden a una persona (además de las de siempre: «persona real», «humano», «ejecutivo»…). */
+    keywords: string[];
+    /** Lo que dice al pasar la conversación al equipo; vacío = no dice nada. */
+    message: string;
+    /** Respuestas de la IA por conversación en 24 h antes de pasarla al equipo. */
+    maxAiReplies: number;
+  };
+  defaultMessages: BrandAiAgentDefaultMessage[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+/** Lo que hizo el asistente con un mensaje del cliente (en `metricoolRef.aiAgent`). */
+export interface InteractionAiAgentState {
+  repliedAt?: string;
+  /** Nombre con que respondió (la persona o la marca). */
+  personaName?: string;
+  handoffAt?: string;
+  /** Motivo en palabras para el equipo (p. ej. «Pidió hablar con una persona»). */
+  handoffReason?: string;
+  /** Modo práctica: el servidor no permite envíos automáticos y la IA solo dejó su respuesta. */
+  practiceText?: string;
 }

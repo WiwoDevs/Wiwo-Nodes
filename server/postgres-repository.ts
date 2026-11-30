@@ -34,7 +34,7 @@ import type {
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
-import type { AccessRole, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
+import type { AccessRole, BrandAiAgent, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import { normalizePermissions, type AccessRoleRecord, type BaseRole, type Permission } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -2262,6 +2262,29 @@ export class PostgresRepository implements SacFlowRepository {
         ],
       );
       return wiwoTalkFromRow(result.rows[0]!);
+    }, { write: true });
+  }
+
+  async listBrandAiAgents(): Promise<BrandAiAgent[]> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const result = await client.query<{ brand_key: string; config: BrandAiAgent }>(
+        "SELECT brand_key, config FROM brand_ai_agents WHERE organization_id = $1 ORDER BY brand_key",
+        [organizationId],
+      );
+      return result.rows.map((row) => ({ ...row.config, brandId: row.brand_key }));
+    });
+  }
+
+  async saveBrandAiAgent(agent: BrandAiAgent): Promise<void> {
+    await this.withTenantClient(async (client, organizationId) => {
+      await client.query(
+        `INSERT INTO brand_ai_agents (organization_id, brand_key, config, updated_at)
+         VALUES ($1, $2, $3::jsonb, $4::timestamptz)
+         ON CONFLICT (organization_id, brand_key) DO UPDATE SET
+           config = EXCLUDED.config,
+           updated_at = EXCLUDED.updated_at`,
+        [organizationId, agent.brandId, JSON.stringify(agent), agent.updatedAt ?? new Date().toISOString()],
+      );
     }, { write: true });
   }
 
