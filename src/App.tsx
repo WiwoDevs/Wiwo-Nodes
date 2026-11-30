@@ -143,6 +143,14 @@ function manualSurfaceOf(view: ViewId): ManualSurface {
   return "dm";
 }
 
+/**
+ * Si la cuenta tiene alguna red social (no solo WhatsApp). Las cuentas de WiWO Talk solo tienen
+ * WhatsApp y no se ofrecen en Mensajes directos ni en Comentarios.
+ */
+function hasSocialChannel(account: BrandAccount): boolean {
+  return account.channels.length === 0 || account.channels.some((channel) => channel.platform !== "whatsapp");
+}
+
 function isManualView(value: ViewId): value is ManualViewId {
   return (MANUAL_VIEWS as readonly string[]).includes(value);
 }
@@ -189,9 +197,9 @@ const navigation: Array<{
 }> = [
   { id: "platform-home", label: "Inicio", icon: House, group: null },
   { id: "interactions", label: "Bandeja SAC", icon: ChatCircleDots, badge: "0", group: "Bandejas" },
-  { id: "manual-dms", label: "Gestión DMs", icon: ChatsCircle, group: "Bandejas" },
+  { id: "manual-dms", label: "Mensajes directos", railLabel: "Mensajes", icon: ChatsCircle, group: "Bandejas" },
   { id: "manual-whatsapp", label: "Gestión WhatsApp", railLabel: "Gestión Whats­App", icon: WhatsappLogo, group: "Bandejas" },
-  { id: "manual-comments", label: "Gestión comentarios", railLabel: "Gestión comen­tarios", icon: ChatCircleText, group: "Bandejas" },
+  { id: "manual-comments", label: "Comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas" },
   { id: "dashboard", label: "Resumen SAC", icon: ChartLineUp, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
   { id: "accounts", label: "Clientes", icon: Buildings, badge: "0", group: "Sistema" },
@@ -246,16 +254,16 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
     description: "Una bandeja por persona con todo su contexto",
   },
   "manual-dms": {
-    title: "Gestión de mensajes directos",
-    description: "Conversaciones privadas por contacto, con su historial completo",
+    title: "Mensajes directos",
+    description: "Mensajes privados de Instagram y Facebook, por persona y con su historial",
   },
   "manual-whatsapp": {
     title: "Gestión de WhatsApp",
     description: "Chats de WhatsApp de los clientes conectados por WiWO Talk, por contacto",
   },
   "manual-comments": {
-    title: "Gestión de comentarios",
-    description: "Comentarios agrupados por publicación, con el contexto del post",
+    title: "Comentarios",
+    description: "Comentarios y reseñas de Instagram, Facebook y otras redes, por publicación",
   },
   accounts: {
     title: "Clientes",
@@ -635,6 +643,14 @@ export function App({ onSignOut, sessionActor }: {
   const operationalAccounts = useMemo(
     () => visibleData.accounts.filter((account) => account.brandActive !== false && account.accountActive !== false),
     [visibleData.accounts],
+  );
+  /**
+   * Cuentas de redes sociales para Mensajes directos y Comentarios: sin las cuentas que solo tienen
+   * WhatsApp (las conexiones de WiWO Talk), que viven en Gestión WhatsApp.
+   */
+  const socialAccounts = useMemo(
+    () => operationalAccounts.filter(hasSocialChannel),
+    [operationalAccounts],
   );
   /** Marcas visibles para la carga manual de TikTok/LinkedIn, por nombre. */
   const manualImportBrands = useMemo(
@@ -1099,7 +1115,7 @@ export function App({ onSignOut, sessionActor }: {
     const accounts = view === "manual-whatsapp"
       ? whatsappAccounts
       : (operationalData?.accounts ?? []).filter((account) =>
-        account.brandActive !== false && account.accountActive !== false);
+        account.brandActive !== false && account.accountActive !== false && hasSocialChannel(account));
     if (accounts.length === 0) {
       if (manualAccountId !== null) setManualAccountId(null);
       return;
@@ -2569,7 +2585,7 @@ export function App({ onSignOut, sessionActor }: {
               surfaceKind={view === "manual-comments" ? "comment" : "dm"}
               // Solo cuentas operativas: una marca desactivada no debe poder seleccionarse
               // para responder. Sigue apareciendo en Clientes para poder reactivarla.
-              accounts={view === "manual-whatsapp" ? whatsappAccounts : operationalAccounts}
+              accounts={view === "manual-whatsapp" ? whatsappAccounts : socialAccounts}
               pendingCounts={manualPendingCounts[manualSurfaceOf(view)]}
               {...(view === "manual-whatsapp" ? {
                 onUploadAttachment: (detail: InteractionDetail, file: File) => uploadWhatsAppAttachment(detail.id, file),

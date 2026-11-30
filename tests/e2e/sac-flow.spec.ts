@@ -670,9 +670,9 @@ test("manages one account in a simplified two-pane manual workspace with exact h
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Centro de operaciones SAC" })).toBeVisible();
-  await page.getByRole("button", { name: "Gestión comentarios", exact: true }).click();
+  await page.getByRole("button", { name: "Comentarios", exact: true }).click();
   const workspace = page.locator(".manual-inbox-view");
-  await expect(workspace.getByRole("heading", { name: "Gestión de comentarios", exact: true })).toBeVisible();
+  await expect(workspace.getByRole("heading", { name: "Comentarios", exact: true })).toBeVisible();
   await expect(page.locator(".manual-inbox-grid > .manual-inbox-column")).toHaveCount(2);
   await expect(workspace.getByRole("button", { name: /^Cuenta: Marca / })).toBeVisible();
   expect(syncRequests).toBe(0);
@@ -722,9 +722,9 @@ test("manages one account in a simplified two-pane manual workspace with exact h
 
 test("keeps the manual workspace within the mobile viewport", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.includes("mobile"), "Mobile-only responsive assertion.");
-  await page.getByRole("button", { name: "Gestión DMs", exact: true }).click();
+  await page.getByRole("button", { name: "Mensajes directos", exact: true }).click();
   const workspace = page.locator(".manual-inbox-view");
-  await expect(workspace.getByRole("heading", { name: "Gestión de DMs", exact: true })).toBeVisible();
+  await expect(workspace.getByRole("heading", { name: "Mensajes directos", exact: true })).toBeVisible();
   const grid = workspace.locator(".manual-inbox-grid");
   await expect(grid).toBeVisible();
   const geometry = await workspace.evaluate((element) => ({
