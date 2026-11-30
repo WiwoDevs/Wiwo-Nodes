@@ -4,7 +4,7 @@ WiWO Talk es HighLevel (GoHighLevel) con marca blanca. Los clientes que tienen s
 
 ## Claves por conexión, en la base
 
-- Cada subcuenta es una **conexión** (`wiwo_talk_connections`, migración `0028_wiwo_talk_connections.sql`) con su propia cuenta en wiwo.sac. Al conectar, wiwo.sac crea esa cuenta con el **nombre de la conexión** que se escribe. No se elige un cliente existente, y puede haber varias conectadas a la vez.
+- Cada subcuenta es una **conexión** (`wiwo_talk_connections`, migración `0028_wiwo_talk_connections.sql`) con su propia cuenta en wiwo.sac. Al conectar, wiwo.sac crea esa cuenta con el **nombre de la conexión** que se escribe. No se elige un cliente existente, y puede haber varias conectadas a la vez. En Postgres, la cuenta lleva el canal `whatsapp`, permitido desde la migración `0030_social_accounts_whatsapp.sql`.
 - **No hay variables de entorno con tokens.** El token `pit-…` y el secreto del webhook se guardan cifrados en `encrypted_secrets` con `CredentialVault` (AES-256-GCM). La clave de cifrado es la de credenciales de la API (`SAC_FLOW_CREDENTIALS_ENCRYPTION_KEY`), la misma de las demás credenciales.
 - El token nunca vuelve al navegador ni a los registros: la web solo ve sus últimos 4 caracteres.
 - Cualquier **admin** (principal o asignado desde la app) administra conexiones: el token da acceso a todos los chats y contactos de la subcuenta.
