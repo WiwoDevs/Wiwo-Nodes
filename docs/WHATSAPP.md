@@ -1,5 +1,7 @@
 # WhatsApp en wiwo.sac
 
+> **Noviembre 2026:** por pedido del usuario, la conexión directa (**Números de WhatsApp**, Baileys) se quitó de la web. Gestión WhatsApp solo ofrece **WiWO Talk** ([WIWO_TALK.md](WIWO_TALK.md)). El código, el worker y las rutas de abajo siguen en el servidor y los chats ya recibidos se siguen viendo, pero ya no hay botón para vincular números.
+
 Los mensajes de WhatsApp de las marcas entran a la bandeja y se responden desde **Gestión WhatsApp** (grupo Bandejas), con el mismo flujo de entrega auditable que los DMs de Metricool. La conexión usa **Baileys** (`@whiskeysockets/baileys`, versión fija `7.0.0-rc14`), que vincula cada número como un dispositivo de **WhatsApp Web**. Baileys queda detrás de un adaptador, así que se puede cambiar a la API oficial de Meta sin tocar la web ni la bandeja.
 
 ## Riesgos (leer antes de vincular un número)

@@ -1,7 +1,8 @@
 /*
- * Pantalla de inicio de sesión con la anatomía de WiWO Ops: escena de primavera de fondo,
- * velo oscuro de marca, orbe WIWO y lema a la izquierda, panel de vidrio "Entrar" a la
- * derecha. Siempre en esquema oscuro, igual que Ops, sin importar el tema de la app.
+ * Pantalla de inicio de sesión como las demás páginas WiWO: el lienzo oscuro de MetriQ con su
+ * lavado de marca tenue (azul abajo a la derecha, verde arriba), orbe WIWO y lema a la izquierda,
+ * y la tarjeta "Entrar" a la derecha. Sin escena ilustrada (pedido del usuario, noviembre 2026).
+ * Siempre en esquema oscuro, sin importar el tema de la app.
  */
 @import "./wiwo-orb.css";
 
@@ -32,26 +33,19 @@
   color: var(--wl-texto);
   color-scheme: dark;
   font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
-  background: #15101c;
+  background-color: #121212;
+  background-image:
+    radial-gradient(86% 62% at 100% 96%, rgba(66, 66, 255, 0.18), transparent 64%),
+    radial-gradient(70% 52% at 4% 0%, rgba(255, 255, 255, 0.045), transparent 58%),
+    radial-gradient(48% 40% at 96% 2%, rgba(59, 255, 0, 0.06), transparent 62%);
+  background-repeat: no-repeat;
 }
 
-/* Escena ilustrada (SVG de WiWO Ops). Sus clases utilitarias se definen aquí. */
-.wl-scene,
-.wl-scene .fixed { position: fixed; inset: 0; }
-.wl-scene { z-index: 0; overflow: hidden; pointer-events: none; }
-.wl-scene .inset-0 { inset: 0; }
-.wl-scene .overflow-hidden { overflow: hidden; }
-.wl-scene .pointer-events-none { pointer-events: none; }
-.wl-scene .size-full,
-.wl-scene svg { display: block; width: 100%; height: 100%; }
-
-/* Velo de marca sobre la escena (fondo-marca[data-superficie=marco] en Ops). */
 .wl-main {
   position: relative;
   z-index: 1;
   height: 100%;
   overflow-y: auto;
-  background: rgb(21 16 28 / 0.78);
 }
 
 .wl-layout {
@@ -103,40 +97,24 @@
   .wl-mobile-brand { display: none; }
 }
 
-/* Panel de vidrio (panel-vidrio en Ops). */
+/* Tarjeta "Entrar": la tarjeta Neo de MetriQ (sólida, borde fino, 12px). */
 .wl-panel {
   position: relative;
   overflow: hidden;
   width: 100%;
   max-width: 28rem;
   padding: 1.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  border-radius: 1rem;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)), rgba(41, 41, 41, 0.66);
-  box-shadow: 0 24px 70px rgba(41, 41, 41, 0.32);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 12px;
+  background: #1c1c1c;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   animation: wl-entrar-abajo var(--wiwo-motion-fast) var(--wiwo-ease-emphasized) both;
-}
-
-.wl-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(125deg, rgba(255, 255, 255, 0.18), transparent 34%), linear-gradient(315deg, rgba(255, 255, 255, 0.08), transparent 46%);
 }
 
 .wl-panel > * { position: relative; z-index: 1; }
 
 @media (min-width: 640px) {
   .wl-panel { padding: 2rem; }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .wl-panel { background: #1f1f23; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .wl-panel::before { display: none; }
-  .wl-main { background: #15101c; }
 }
 
 @keyframes wl-entrar-abajo {

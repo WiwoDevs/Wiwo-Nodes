@@ -31,8 +31,9 @@ import { ReportsView } from "./components/ReportsView";
 import { InteractionDetailPanel } from "./components/InteractionDetailPanel";
 import { InteractionsView, type InteractionsViewProps } from "./components/InteractionsView";
 import { ManualManagementView } from "./components/ManualManagementView";
-import { WhatsAppLinesPanel } from "./components/WhatsAppLinesPanel";
+
 import { WiwoTalkPanel } from "./components/WiwoTalkPanel";
+import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
 import { NotificationsMenu } from "./components/NotificationsMenu";
 import { buildNotifications } from "./lib/notifications";
 import { SettingsView } from "./components/SettingsView";
@@ -249,7 +250,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   },
   "manual-whatsapp": {
     title: "Gestión de WhatsApp",
-    description: "Chats de WhatsApp de los números vinculados, por contacto",
+    description: "Chats de WhatsApp de los clientes En SAC (WiWO Talk), por contacto",
   },
   "manual-comments": {
     title: "Gestión de comentarios",
@@ -670,7 +671,7 @@ export function App({ onSignOut, sessionActor }: {
   }, [manualAccountId, view, visibleData.interactions]);
   /** Números de WhatsApp de las marcas visibles (estado para Gestión WhatsApp). */
   const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatusData | null>(null);
-  const [showWhatsAppLines, setShowWhatsAppLines] = useState(false);
+
   const [showWiwoTalk, setShowWiwoTalk] = useState(false);
   /**
    * Cuentas que atienden WhatsApp: las marcas con un número configurado o con chats de WhatsApp.
@@ -2336,6 +2337,7 @@ export function App({ onSignOut, sessionActor }: {
       </aside>
 
       <main className="app-main" id="main-content">
+        <NavidadTheme />
         <header className="topbar">
           <div className="topbar-wordmark">
             <span className="wiwo-logo" role="img" aria-label="wiwo.sac" />
@@ -2348,6 +2350,7 @@ export function App({ onSignOut, sessionActor }: {
             </div>
           </div>
           <div className="topbar-actions">
+            <NavidadToggle />
             <SoundToggle />
             <button className="icon-button theme-toggle" aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} title={theme === "dark" ? "Modo claro" : "Modo oscuro"} onClick={toggleTheme}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>
             <button className="icon-button" aria-label="Buscar conversaciones" onClick={() => navigateToView("interactions")}><MagnifyingGlass size={19} /></button>
@@ -2574,23 +2577,15 @@ export function App({ onSignOut, sessionActor }: {
                 isLoadingOlderMessages: isLoadingOlderWhatsApp,
                 heading: {
                   title: "Gestión de WhatsApp",
-                  description: "Chats de los números de WhatsApp vinculados, por contacto. Cada respuesta sale con pausa y «escribiendo…».",
+                  description: "Chats de WhatsApp de los clientes En SAC conectados por WiWO Talk, por contacto.",
                 },
                 emptyAccounts: canHideBrands
-                  ? { title: "Aún no hay números de WhatsApp", detail: "Agrega un número en «Números de WhatsApp» y vincúlalo desde el teléfono de la marca." }
-                  : { title: "Aún no hay números de WhatsApp", detail: "Un admin debe vincular el número de WhatsApp de cada marca." },
+                  ? { title: "Aún no hay clientes con WhatsApp", detail: "Conecta un cliente En SAC en «WiWO Talk» con el token de su subcuenta." }
+                  : { title: "Aún no hay clientes con WhatsApp", detail: "Un admin debe conectar cada cliente En SAC en WiWO Talk." },
                 headerActions: (
                   <div className="manual-inbox-whatsapp-actions">
-                    {whatsappStatus?.mode === "disabled" ? (
-                      <small className="is-warning">WhatsApp no está habilitado en este servidor.</small>
-                    ) : selectedManualAccount && whatsappAccounts.find((account) => account.id === selectedManualAccount.id)?.channels[0]?.status === "disconnected" ? (
-                      <small className="is-warning">Número desconectado: las respuestas quedan en cola hasta que vuelva.</small>
-                    ) : null}
-                    {canHideBrands ? (
-                      <button className="manual-inbox-refresh" type="button" onClick={() => setShowWhatsAppLines(true)}>
-                        <WhatsappLogo size={17} weight="bold" aria-hidden="true" />
-                        Números de WhatsApp
-                      </button>
+                    {selectedManualAccount && whatsappAccounts.find((account) => account.id === selectedManualAccount.id)?.channels[0]?.status === "disconnected" ? (
+                      <small className="is-warning">La conexión de WiWO Talk de este cliente está en pausa o requiere atención.</small>
                     ) : null}
                     {canHideBrands ? (
                       <button className="manual-inbox-refresh" type="button" onClick={() => setShowWiwoTalk(true)}>
@@ -2744,22 +2739,6 @@ export function App({ onSignOut, sessionActor }: {
       {isExportOpen ? (
         <ExportDialog accounts={visibleData.accounts} onClose={() => setExportOpen(false)} onExport={runExport} />
       ) : null}
-      {showWhatsAppLines && canHideBrands ? (
-        <WhatsAppLinesPanel
-          brands={operationalAccounts.map((account) => ({ id: account.brandId ?? account.id, name: account.name }))}
-          onClose={() => {
-            setShowWhatsAppLines(false);
-            // Mientras el panel estuvo abierto el número pudo conectarse o caerse.
-            void refreshWhatsAppStatus();
-          }}
-          onChanged={() => {
-            void refreshWhatsAppStatus();
-            void syncInboxChanges();
-          }}
-          onNotify={(tone, title, detail) => setToast({ tone, title, detail: detail ?? "" })}
-        />
-      ) : null}
-
       {showWiwoTalk && canHideBrands ? (
         <WiwoTalkPanel
           // WiWO Talk es para los clientes que el equipo atiende en SAC: solo se eligen los marcados
