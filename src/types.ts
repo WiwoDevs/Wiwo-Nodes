@@ -332,6 +332,10 @@ export interface Interaction {
   contentContext?: InteractionContentContext;
   /** Posible spam o ruido del mensaje que se abre. */
   noise?: NoiseSignal;
+  /** Tema del mensaje del cliente (el mismo del Smart Display). */
+  theme?: "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
+  /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
+  critical?: boolean;
 }
 
 export interface ManualPostSummary {

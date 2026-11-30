@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { conversationKey } from "./sac-automation.js";
 import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPostThumbnail } from "./post-thumbnails.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
+import { isCritical, themeOf, type SmartTheme } from "./smart-display.js";
 import {
   isMetricoolContentUnavailable,
   metricoolContentContextForDisplay,
@@ -38,6 +39,10 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   postContext?: PublicPostContext;
   /** Posible spam o ruido (reglas o IA en sombra); solo señala, nunca descarta. */
   noise?: NoiseSignal;
+  /** Tema del mensaje del cliente, el mismo del Smart Display (social, reclamo, sensible…). */
+  theme?: SmartTheme;
+  /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
+  critical?: boolean;
 };
 
 export interface InboxContactLatest {
@@ -203,6 +208,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     } : undefined,
     postContext: publicPostContext(interaction),
     ...(noise ? { noise } : {}),
+    ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(isCritical(interaction) ? { critical: true } : {}) } : {}),
   };
 }
 

@@ -1,0 +1,41 @@
+/**
+ * Clasificación de un mensaje del cliente en las listas de Mensajes directos y Comentarios
+ * (pedido del usuario, noviembre 2026): crítico, prioridad (Urgente/Alta), «Revisión humana» y el
+ * tema del Smart Display (Social, Reclamo, Sensible, General, Positivo, Mención). «Otros» y la
+ * prioridad normal no se muestran: solo lo que ayuda a decidir qué atender primero.
+ */
+import type { Interaction } from "../types";
+
+const THEME_LABEL: Record<NonNullable<Interaction["theme"]>, string | null> = {
+  social: "Social",
+  reclamo: "Reclamo",
+  sensible: "Sensible",
+  general: "General",
+  positivo: "Positivo",
+  menciones: "Mención",
+  otros: null,
+};
+
+const THEME_HINT: Record<NonNullable<Interaction["theme"]>, string> = {
+  social: "Funa, polémica o denuncia pública",
+  reclamo: "Reclamo o mensaje negativo",
+  sensible: "Legal, pagos, fraude, salud o datos personales",
+  general: "Pregunta sobre producto, precio, despacho, tiendas…",
+  positivo: "Saludo o agradecimiento",
+  menciones: "Mención en historia, reacción o archivo sin texto",
+  otros: "",
+};
+
+export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "priority" | "status" | "theme" | "direction"> }) {
+  if (interaction.direction === "outbound") return null;
+  const theme = interaction.theme ? THEME_LABEL[interaction.theme] : null;
+  const tags = [
+    interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title="Caso crítico abierto: funa, polémica, amenaza, fraude, legal o salud">Crítico</span> : null,
+    interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,
+    interaction.priority === "high" ? <span key="high" className="classification-tag classification-tag--high">Alta</span> : null,
+    interaction.status === "needs_review" ? <span key="review" className="classification-tag classification-tag--review">Revisión humana</span> : null,
+    theme && interaction.theme ? <span key="theme" className={`classification-tag classification-tag--theme classification-tag--${interaction.theme}`} title={THEME_HINT[interaction.theme]}>{theme}</span> : null,
+  ].filter(Boolean);
+  if (!tags.length) return null;
+  return <span className="classification-tags">{tags}</span>;
+}

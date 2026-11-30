@@ -1,3 +1,4 @@
+import { ClassificationTags } from "./ClassificationTags";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowClockwise,
@@ -1243,6 +1244,13 @@ export function ManualManagementView({
                             : (entry.latest.conversationSummary?.latestDirection ?? entry.latest.direction) === "outbound" ? <b>Equipo: </b> : null}
                           <ContentContext text={entry.latest.preview} context={entry.latest.contentContext} compact />
                         </p>
+                        {entry.postId ? (
+                          entry.items.some((item) => item.critical) ? (
+                            <span className="classification-tags">
+                              <span className="classification-tag classification-tag--critical">{entry.items.filter((item) => item.critical).length} crítico{entry.items.filter((item) => item.critical).length === 1 ? "" : "s"}</span>
+                            </span>
+                          ) : null
+                        ) : <ClassificationTags interaction={entry.target} />}
                         <span className="manual-inbox-contact__meta">
                           <span>
                             <SocialPlatformIcon platform={entry.target.platform} size={14} weight="fill" aria-hidden="true" />
@@ -1437,6 +1445,7 @@ export function ManualManagementView({
                                       </span>
                                     </span>
                                     <p><ContentContext text={interaction.preview} context={interaction.contentContext} compact /></p>
+                                    <ClassificationTags interaction={interaction} />
                                     {interaction.noise ? (
                                       <small className={`manual-inbox-comment__noise manual-inbox-comment__noise--${interaction.noise.origen}`}>
                                         {interaction.noise.origen === "ia" ? interaction.noise.label : `Posible spam · ${interaction.noise.label.charAt(0).toLowerCase()}${interaction.noise.label.slice(1)}`}
