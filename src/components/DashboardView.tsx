@@ -1,3 +1,4 @@
+import { SmartDisplay } from "./SmartDisplay";
 import {
   ArrowClockwise,
   ArrowDownRight,
@@ -32,6 +33,8 @@ export interface DashboardViewProps {
   onRefresh?: () => void;
   onExport?: () => void;
   onSelectBrand?: (accountId: string) => void;
+  /** Smart Display: abrir los mensajes directos de una cuenta con casos críticos. */
+  onOpenCriticalAccount?: (accountId: string) => void;
   onOpenInteraction?: (interaction: Interaction) => void;
   onViewAllAccounts?: () => void;
   onViewAllInteractions?: () => void;
@@ -55,7 +58,7 @@ function PlatformIcon({ platform }: Pick<Interaction, "platform">) {
 function responseLabel(status: Interaction["status"]) {
   if (status === "automated") return "Respuesta automática";
   if (status === "answered_by_team") return "Respondido por el equipo";
-  if (status === "needs_review") return "Escalado";
+  if (status === "needs_review") return "Revisión humana";
   if (status === "resolved") return "Resuelto";
   return "Sin responder";
 }
@@ -71,6 +74,7 @@ export function DashboardView({
   onRefresh,
   onExport,
   onSelectBrand,
+  onOpenCriticalAccount,
   onOpenInteraction,
   onViewAllAccounts,
   onViewAllInteractions,
@@ -112,6 +116,8 @@ export function DashboardView({
           </button>
         </div>
       </header>
+
+      <SmartDisplay onOpenAccount={onOpenCriticalAccount} />
 
       <div className="kpi-grid" aria-label="Indicadores principales">
         {kpis.map((kpi) => (

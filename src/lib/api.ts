@@ -535,8 +535,9 @@ function mapRawStatus(
     return sentAutomatically ? "automated" : "answered_by_team";
   }
   if (status === "resolved") return "resolved";
-  // Un borrador del protocolo no es una revisión: sigue pendiente (pedido del usuario, noviembre 2026).
-  if (status === "drafted") return "pending";
+  // Un borrador del protocolo queda en «Revisión humana» (se devolvió por pedido del usuario,
+  // noviembre 2026: lo usan los Reportes y el Smart Display).
+  if (status === "drafted") return "needs_review";
   if (status === "escalated") return "needs_review";
   return "pending";
 }
@@ -547,11 +548,9 @@ function mapStatus(interaction: ApiInteraction): InteractionStatus {
 
 function mapPriority(interaction: ApiInteraction): InteractionPriority {
   if (interaction.automation?.risk === "critical" || interaction.sentiment === "negative" || interaction.category === "reclamo") return "urgent";
-  // «Alta» solo para riesgo alto del protocolo: la ruta «revisión humana» la tiene casi todo mientras
-  // el envío automático está apagado.
-  if (interaction.automation?.risk === "high") return "high";
-  // Antes también un tema poco claro o un borrador: casi todo salía «Alta» y la etiqueta no
-  // distinguía nada (pedido del usuario, noviembre 2026).
+  // Prioridad como estaba antes de la limpieza (se devolvió por pedido del usuario, noviembre 2026).
+  if (interaction.automation?.effectiveRoute === "human_review") return "high";
+  if (interaction.confidence < 0.82 || interaction.status === "drafted") return "high";
   return "normal";
 }
 
@@ -2252,4 +2251,27 @@ export async function learnAiAgentWebsite(brandId: string, urls: string[]): Prom
   const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/ai-agent/learn`, jsonInit("POST", { urls }));
   if (!response.ok) await throwApiError(response);
   return (await response.json() as { data: AiAgentLearnResult }).data;
+}
+
+/** Smart Display de SAC (Resumen SAC): ver server/smart-display.ts. */
+export type SmartTheme = "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
+export interface SmartDisplayData {
+  from: string;
+  to: string;
+  accounts: { active: number; inSac: number; total: number };
+  totals: { messages: number; dms: number; comments: number };
+  themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
+  critical: {
+    total: number;
+    dms: number;
+    comments: number;
+    accounts: Array<{ brandId: string; accountId: string; name: string; dms: number; comments: number; latestAt: string }>;
+  };
+  generatedAt: string;
+}
+
+export async function getSmartDisplay(scope: "sac" | "all", period: "today" | "24h" | "7d"): Promise<SmartDisplayData> {
+  const response = await fetch(`${API_BASE}/stats/smart-display?scope=${scope}&period=${period}`);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: SmartDisplayData }).data;
 }

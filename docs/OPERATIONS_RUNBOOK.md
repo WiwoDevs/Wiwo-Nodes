@@ -67,7 +67,7 @@ El polling visible solo ejecuta lecturas GET y no activa `/sync`, el protocolo S
 - En Mensajes directos y DM WhatsApp el chat está siempre abierto: un DM respondido, automático o resuelto no se bloquea ni se muestra cerrado, y cada mensaje se envía a la misma conversación (botón o Ctrl + Enter). No hace falta esperar a que el cliente escriba de nuevo.
 - La confirmación aparece solo la primera vez que se envía en cada conversación durante la sesión del navegador; los mensajes siguientes a esa persona salen directo. Cada envío queda auditado igual.
 - Cuando no hay nada pendiente, el chat se abre en el último mensaje del cliente, no en la última respuesta de la cuenta. Si el cliente escribe de nuevo con el chat abierto, el chat pasa a su mensaje nuevo (salvo que haya texto sin enviar), y las respuestas del chatbot de la marca aparecen solas.
-- Sigue cerrado: un comentario ya respondido (una respuesta pública por comentario) y cualquier caso con una entrega en curso o incierta. Ya no existen **Resolver** ni **Reabrir caso** en la web (pedido del usuario, noviembre 2026).
+- Sigue cerrado: un comentario ya respondido (una respuesta pública por comentario) y cualquier caso con una entrega en curso o incierta. **Resolver** sigue disponible para cerrar con motivo un caso que no necesita respuesta (cuenta en los Reportes); un DM resuelto sigue abierto para escribir. **Reabrir caso** ya no existe en la web (pedido del usuario, noviembre 2026).
 
 ## WhatsApp (Baileys, no oficial)
 

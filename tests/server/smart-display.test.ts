@@ -1,0 +1,95 @@
+/**
+ * Smart Display de SAC: temas (social, reclamo, sensible, general, positivo, otros), críticos
+ * abiertos por cuenta (uno por conversación) y cuentas activas. Datos ficticios.
+ */
+import { describe, expect, it } from "vitest";
+import { buildSmartDisplay, isCritical, isSocialText, themeOf } from "../../server/smart-display.js";
+import type { Brand, Interaction } from "../../server/types.js";
+
+const NOW = new Date("2026-11-30T15:00:00.000Z");
+const FROM = new Date("2026-11-30T03:00:00.000Z");
+
+function brand(id: string, inSac: boolean): Brand {
+  return {
+    id,
+    name: `Marca ${id}`,
+    color: "#000",
+    active: true,
+    account: { id: `acc-${id}`, brandId: id, name: id, handle: `@${id}`, channels: ["instagram"], active: true, ...(inSac ? { sacChannels: ["instagram"] } : {}) },
+  } as Brand;
+}
+
+let counter = 0;
+function message(brandId: string, text: string, extra: Partial<Interaction> = {}): Interaction {
+  counter += 1;
+  const id = `m${counter}`;
+  return {
+    id,
+    externalId: id,
+    brandId,
+    accountId: `acc-${brandId}`,
+    channel: "instagram",
+    type: "comment",
+    direction: "inbound",
+    customerName: "Cliente",
+    customerHandle: id,
+    text,
+    category: "sin_clasificar",
+    sentiment: "neutral",
+    confidence: 0.5,
+    status: "new",
+    source: "metricool",
+    createdAt: "2026-11-30T12:00:00.000Z",
+    updatedAt: "2026-11-30T12:00:00.000Z",
+    version: 1,
+    internalNotes: [],
+    audit: [],
+    metricoolRef: { conversationId: id, threadId: id },
+    ...extra,
+  } as Interaction;
+}
+
+describe("Smart Display de SAC", () => {
+  it("agrupa por tema", () => {
+    expect(isSocialText("Vamos a funar a esta marca, qué vergüenza")).toBe(true);
+    expect(themeOf(message("a", "Esto es una polémica total"))).toBe("social");
+    expect(themeOf(message("a", "¿Cuánto cuesta?", { category: "precio" }))).toBe("general");
+    expect(themeOf(message("a", "pésimo servicio", { category: "reclamo" }))).toBe("reclamo");
+    expect(themeOf(message("a", "me cobraron dos veces", { category: "pago" }))).toBe("sensible");
+    expect(themeOf(message("a", "¡Gracias!", { category: "agradecimiento" }))).toBe("positivo");
+    expect(themeOf(message("a", "jaja"))).toBe("otros");
+    expect(themeOf(message("a", "Ya van más de 20 días hábiles y no me han dado solución"))).toBe("reclamo");
+    expect(themeOf(message("a", "", { metricoolRef: { contentContext: { kind: "story_mention" } } }))).toBe("menciones");
+  });
+
+  it("marca crítico solo lo abierto y grave", () => {
+    expect(isCritical(message("a", "los voy a funar"))).toBe(true);
+    expect(isCritical(message("a", "hola", { category: "legal" }))).toBe(true);
+    expect(isCritical(message("a", "hola", { aiTriage: { sensible: true } as Interaction["aiTriage"] }))).toBe(true);
+    expect(isCritical(message("a", "los voy a funar", { status: "replied" }))).toBe(false);
+    expect(isCritical(message("a", "¿tienen talla 42?", { category: "stock" }))).toBe(false);
+  });
+
+  it("cuenta cuentas activas, temas del período y críticos por cuenta", () => {
+    const brands = [brand("a", true), brand("b", true), brand("c", false)];
+    const interactions = [
+      message("a", "¿Precio?", { category: "precio" }),
+      message("a", "Qué escándalo lo que hicieron", { type: "dm", metricoolRef: { conversationId: "dm-1" } }),
+      message("a", "Y además los voy a funar", { type: "dm", metricoolRef: { conversationId: "dm-1" }, createdAt: "2026-11-30T13:00:00.000Z" }),
+      message("b", "Llamaré a mi abogado", { category: "legal" }),
+      message("b", "Antes del período", { createdAt: "2026-11-29T10:00:00.000Z" }),
+      message("a", "Equipo", { direction: "outbound" }),
+      message("a", "Cargado a mano", { source: "planilla" }),
+      message("c", "Fuera del alcance funa"),
+    ];
+    const data = buildSmartDisplay({ brands: brands.slice(0, 2), allBrands: brands, interactions, from: FROM, to: NOW, now: NOW });
+    expect(data.accounts).toEqual({ active: 2, inSac: 2, total: 3 });
+    expect(data.totals).toEqual({ messages: 4, dms: 2, comments: 2 });
+    expect(data.themes.comments.general).toBe(1);
+    expect(data.themes.comments.sensible).toBe(1);
+    expect(data.themes.dms.social).toBe(2);
+    // La conversación con dos mensajes críticos cuenta una vez.
+    expect(data.critical).toMatchObject({ total: 2, dms: 1, comments: 1 });
+    expect(data.critical.accounts.map((row) => [row.brandId, row.dms, row.comments])).toEqual([["a", 1, 0], ["b", 0, 1]]);
+  });
+});

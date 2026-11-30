@@ -120,6 +120,7 @@ export interface InteractionsViewProps {
   onOpenInteraction?: (interaction: Interaction) => void;
   onSendAutomaticResponse?: (interaction: Interaction) => void | Promise<void>;
   onSendAutomaticResponses?: (interactions: Interaction[]) => void | Promise<void>;
+  onResolveInteraction?: (interaction: Interaction) => void | Promise<void>;
   /** Archivar como histórico los casos fuera de plazo (permiso inbox.archive_expired). */
   canArchiveExpired?: boolean;
   onArchiveExpired?: (scope: { accountId?: string; type?: "dm" | "comment" }) => void | Promise<void>;
@@ -158,15 +159,19 @@ function normalize(value: string) {
 function responseLabel(status: InteractionStatus) {
   if (status === "automated") return "Respuesta automática";
   if (status === "answered_by_team") return "Respondido por el equipo";
-  if (status === "needs_review") return "Escalado";
+  if (status === "needs_review") return "Revisión humana";
   if (status === "resolved") return "Resuelto";
   return "Sin responder";
 }
 
 function automationRouteLabel(interaction: Interaction): string | undefined {
-  // Con el envío automático apagado, la ruta del protocolo («Revisión obligatoria», «Borrador
-  // seguro»…) no distingue nada; solo se avisa la cuarentena (pedido del usuario, noviembre 2026).
-  return interaction.automation?.effectiveRoute === "quarantine" ? "Cuarentena" : undefined;
+  const route = interaction.automation?.effectiveRoute;
+  if (!route) return undefined;
+  if (route === "auto_reply") return "Elegible para auto-respuesta";
+  if (route === "draft") return "Borrador seguro";
+  if (route === "human_review") return "Revisión obligatoria";
+  if (route === "quarantine") return "Cuarentena";
+  return "Sin acción";
 }
 
 function contactIdentity(interaction: Interaction): string {
@@ -219,6 +224,7 @@ export function InteractionsView({
   onOpenInteraction,
   onSendAutomaticResponse,
   onSendAutomaticResponses,
+  onResolveInteraction,
   canArchiveExpired = false,
   onArchiveExpired,
   canDiscardNoise = false,
@@ -528,6 +534,10 @@ export function InteractionsView({
     void onSendAutomaticResponses?.(eligible);
   };
 
+  const resolveInteraction = (interaction: Interaction) => {
+    void onResolveInteraction?.(interaction);
+  };
+
   const clearFilters = () => {
     setQuery("");
     setSearchQuery("");
@@ -713,7 +723,7 @@ export function InteractionsView({
             <option value="pending">Sin responder</option>
             <option value="answered_by_team">Respondido por el equipo</option>
             <option value="automated">Respuesta automática</option>
-            <option value="needs_review">Escalado</option>
+            <option value="needs_review">Revisión humana</option>
             <option value="resolved">Resuelto</option>
           </select>
         </label>
@@ -998,6 +1008,15 @@ export function InteractionsView({
                           >
                             <UserFocus size={15} weight="bold" aria-hidden="true" />
                             Revisar
+                          </button>
+                        ) : interaction.status === "automated" && canWrite && hasReplyTarget ? (
+                          <button
+                            className="row-action"
+                            type="button"
+                            onClick={() => resolveInteraction(interaction)}
+                          >
+                            <CheckCircle size={15} weight="bold" aria-hidden="true" />
+                            Resolver
                           </button>
                         ) : (
                           <button
