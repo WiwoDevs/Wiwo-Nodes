@@ -1356,7 +1356,7 @@ Subcuentas de WiWO Talk (HighLevel con marca blanca) cuyo WhatsApp se atiende de
 | Método | Ruta | Body | Resultado |
 |---|---|---|---|
 | `GET` | `/api/wiwo-talk/agency` | — | `{ agency: { companyId, tokenHint, updatedAt } | null }` |
-| `PUT` | `/api/wiwo-talk/agency` | `{ companyId, token }` | Comprueba con `GET /locations/search?companyId=` y lo guarda cifrado (`422 WIWO_TALK_*` si HighLevel lo rechaza) |
+| `PUT` | `/api/wiwo-talk/agency` | `{ companyId?, token }` | Sin `companyId` lo detecta de una subcuenta ya conectada (`GET /locations/:id` trae `companyId`; `422 WIWO_TALK_COMPANY_ID_UNKNOWN` si no hay ninguna). Comprueba con `GET /locations/search?companyId=` y lo guarda cifrado (`422 WIWO_TALK_*` si HighLevel lo rechaza) |
 | `DELETE` | `/api/wiwo-talk/agency` | — | Quita el token; las conexiones siguen |
 | `GET` | `/api/wiwo-talk/agency/locations` | — | `{ locations: [{ id, name, connectionId?, connectionLabel? }] }` ordenadas por nombre, hasta 1.000; `409 WIWO_TALK_AGENCY_MISSING` sin token |
 

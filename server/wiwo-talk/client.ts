@@ -165,11 +165,13 @@ export class WiwoTalkClient {
   }
 
   /** Comprueba el token y la subcuenta; devuelve su nombre. */
-  async getLocation(locationId: string): Promise<{ id: string; name?: string }> {
+  async getLocation(locationId: string): Promise<{ id: string; name?: string; companyId?: string }> {
     const payload = await this.request<{ location?: Record<string, unknown> }>("GET", `/locations/${encodeURIComponent(locationId)}`);
     const id = asString(payload.location?.id) ?? locationId;
     const name = asString(payload.location?.name);
-    return { id, ...(name ? { name } : {}) };
+    // La subcuenta trae el id de su agencia: sirve para listar las demás sin pedirlo a mano.
+    const companyId = asString(payload.location?.companyId);
+    return { id, ...(name ? { name } : {}), ...(companyId ? { companyId } : {}) };
   }
 
   /**

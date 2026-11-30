@@ -60,10 +60,10 @@ export function WiwoTalkAgencyList({ refreshKey, onConnect, onNotify }: WiwoTalk
 
   async function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    if (!companyId.trim() || !token.trim()) return;
+    if (!token.trim()) return;
     setSaving(true);
     try {
-      setAgency(await saveWiwoTalkAgency({ companyId: companyId.trim(), token: token.trim() }));
+      setAgency(await saveWiwoTalkAgency({ ...(companyId.trim() ? { companyId: companyId.trim() } : {}), token: token.trim() }));
       setEditing(false);
       setToken("");
       onNotify("success", "Token de la agencia guardado", "Se guarda cifrado y solo sirve para listar las subcuentas.");
@@ -119,15 +119,15 @@ export function WiwoTalkAgencyList({ refreshKey, onConnect, onNotify }: WiwoTalk
       {!agency || editing ? (
         <form className="wiwo-talk__token" onSubmit={(event) => void handleSave(event)} autoComplete="off">
           <label className="form-field">
-            <span>Company ID de la agencia</span>
+            <span>Company ID de la agencia (opcional)</span>
             <input
               value={companyId}
               onChange={(event) => setCompanyId(event.target.value)}
               spellCheck={false}
-              placeholder="Vista de agencia → Settings → Company (ID de la empresa)"
-              required
+              placeholder="Déjalo vacío: se detecta de una subcuenta ya conectada"
               disabled={saving}
             />
+            <small>Boost no lo muestra en pantalla. Si ya conectaste una subcuenta (por ejemplo MG Motor), wiwo.sac lo obtiene solo.</small>
           </label>
           <label className="form-field">
             <span>Token de integración privada de la agencia</span>
@@ -145,7 +145,7 @@ export function WiwoTalkAgencyList({ refreshKey, onConnect, onNotify }: WiwoTalk
           </label>
           <div className="metricool-import__actions">
             {editing ? <button className="button button--secondary" type="button" onClick={() => setEditing(false)} disabled={saving}>Cancelar</button> : null}
-            <button className="button button--primary" type="submit" disabled={saving || !companyId.trim() || !token.trim()}>
+            <button className="button button--primary" type="submit" disabled={saving || !token.trim()}>
               {saving ? <BusyOrb /> : null} {saving ? "Comprobando…" : "Guardar y listar subcuentas"}
             </button>
           </div>

@@ -38,7 +38,8 @@ const createBody = z.object({
 }).strict();
 const tokenBody = z.object({ token }).strict();
 const agencyBody = z.object({
-  companyId: z.string().trim().regex(/^[A-Za-z0-9_-]{6,64}$/, "Company ID inválido."),
+  // Opcional: sin él, se detecta de una subcuenta ya conectada.
+  companyId: z.string().trim().regex(/^[A-Za-z0-9_-]{6,64}$/, "Company ID inválido.").optional().or(z.literal("").transform(() => undefined)),
   token,
 }).strict();
 const pauseBody = z.object({ paused: z.boolean() }).strict();

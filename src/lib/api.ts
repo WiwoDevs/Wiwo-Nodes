@@ -1779,7 +1779,7 @@ export async function loadWiwoTalkAgency(): Promise<WiwoTalkAgencyView | null> {
 }
 
 /** Guarda cifrado el token de agencia (solo lista subcuentas) después de comprobarlo. */
-export async function saveWiwoTalkAgency(input: { companyId: string; token: string }): Promise<WiwoTalkAgencyView | null> {
+export async function saveWiwoTalkAgency(input: { companyId?: string; token: string }): Promise<WiwoTalkAgencyView | null> {
   const response = await fetch(`${API_BASE}/wiwo-talk/agency`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },

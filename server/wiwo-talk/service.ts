@@ -532,17 +532,42 @@ export class WiwoTalkService {
   }
 
   /** Guarda (cifrado) el token de agencia después de comprobar que lista subcuentas. */
-  async setAgency(input: { companyId: string; token: string; updatedBy: string }): Promise<void> {
+  /**
+   * El Company ID de la agencia, leído de una subcuenta ya conectada (HighLevel lo entrega con los
+   * datos de la subcuenta). Boost no lo muestra en pantalla, así que no hay que buscarlo a mano.
+   */
+  private async detectCompanyId(): Promise<string | undefined> {
+    if (this.options.demoMode) return "COMPdemoAgencia";
+    for (const connection of await this.list()) {
+      try {
+        const location = await this.clientFor(connection).getLocation(connection.locationId);
+        if (location.companyId) return location.companyId;
+      } catch {
+        // Esa conexión puede tener el token vencido: se prueba con la siguiente.
+      }
+    }
+    return undefined;
+  }
+
+  async setAgency(input: { companyId?: string; token: string; updatedBy: string }): Promise<void> {
+    const companyId = input.companyId || await this.detectCompanyId();
+    if (!companyId) {
+      throw new WiwoTalkServiceError(
+        422,
+        "WIWO_TALK_COMPANY_ID_UNKNOWN",
+        "Conecta primero una subcuenta (por ejemplo MG Motor) para detectar el Company ID de la agencia, o escríbelo.",
+      );
+    }
     if (!this.options.demoMode) {
       try {
-        await new WiwoTalkClient(input.token, this.options.fetchImpl).searchLocations(input.companyId, { limit: 1 });
+        await new WiwoTalkClient(input.token, this.options.fetchImpl).searchLocations(companyId, { limit: 1 });
       } catch (error) {
         if (error instanceof WiwoTalkError) throw new WiwoTalkServiceError(error.status === 0 ? 502 : 422, error.code, error.message);
         throw error;
       }
     }
     const agency: WiwoTalkAgency = {
-      companyId: input.companyId,
+      companyId,
       encryptedToken: this.options.vault.encrypt({ token: input.token }),
       tokenHint: input.token.slice(-4),
       updatedBy: input.updatedBy,
