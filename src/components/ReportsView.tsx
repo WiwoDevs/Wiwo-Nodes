@@ -322,7 +322,6 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
     <section className="app-view reports-view" aria-labelledby="reports-title">
       <header className="view-header">
         <div className="view-header__copy">
-          <p className="view-header__eyebrow">Reporte mensual</p>
           <h1 id="reports-title" className="view-header__title">Reportes</h1>
           <p className="view-header__description">
             Las cifras del informe SAC de cada marca: casos, respuestas, motivos y tono del mes, con lo que hay que revisar antes de presentar.

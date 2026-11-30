@@ -13,6 +13,8 @@ import { ProfileAvatar } from "./ProfileAvatar";
 type NotificationsMenuProps = {
   items: NotificationItem[];
   unreadCount: number;
+  /** Hay más no leídas que las del panel: el número se muestra con «+». */
+  moreUnread?: boolean;
   /** Casos por atender en plazo (lo que antes mostraba la campana). */
   pendingCount?: number;
   loading?: boolean;
@@ -26,7 +28,7 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toLocaleUpperCase("es") || "?";
 }
 
-export function NotificationsMenu({ items, unreadCount, pendingCount, loading = false, onOpen, onMarkAllRead, onOpenInbox }: NotificationsMenuProps) {
+export function NotificationsMenu({ items, unreadCount, moreUnread = false, pendingCount, loading = false, onOpen, onMarkAllRead, onOpenInbox }: NotificationsMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -53,7 +55,7 @@ export function NotificationsMenu({ items, unreadCount, pendingCount, loading = 
     };
   }, [open]);
 
-  const badge = unreadCount > 99 ? "99+" : String(unreadCount);
+  const badge = moreUnread ? `${unreadCount}+` : String(unreadCount);
 
   return (
     <div className="notifications-menu" ref={rootRef}>
@@ -61,7 +63,7 @@ export function NotificationsMenu({ items, unreadCount, pendingCount, loading = 
         ref={buttonRef}
         type="button"
         className="icon-button notification-button"
-        aria-label={unreadCount ? `Notificaciones: ${unreadCount} sin leer` : "Notificaciones"}
+        aria-label={unreadCount ? `Notificaciones: ${badge} sin leer` : "Notificaciones"}
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={panelId}

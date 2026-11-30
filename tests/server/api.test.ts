@@ -2700,7 +2700,7 @@ describe("SAC Flow API", () => {
     expect(inbound?.automation).toBeUndefined();
   });
 
-  it("lets a person keep writing in an answered DM, never in a comment or a resolved case", async () => {
+  it("lets a person keep writing in an answered or resolved DM (always-open chat), never in a comment", async () => {
     const { app } = await makeApp();
     const snapshot = await app.sacFlow.repository.snapshot();
     const dm = snapshot.interactions.find((item) => item.type === "dm" && item.direction === "inbound")!;
@@ -2736,8 +2736,12 @@ describe("SAC Flow API", () => {
     expect(onComment.statusCode).toBe(409);
 
     await app.sacFlow.repository.updateInteraction(dm.id, (current) => { current.status = "resolved"; });
+    // Un DM resuelto sigue siendo un chat abierto: se puede seguir escribiendo (sin «Reabrir caso»).
     const onResolved = await send(dm.id, { text: "Después de resolver", followUp: true });
-    expect(onResolved.statusCode).toBe(409);
+    expect(onResolved.statusCode).toBe(200);
+    // Sin pedirlo a propósito, no.
+    await app.sacFlow.repository.updateInteraction(dm.id, (current) => { current.status = "resolved"; });
+    expect((await send(dm.id, { text: "Sin la marca" })).statusCode).toBe(409);
   });
 
   it("shows a reply sent from wiwo.sac once even after Metricool syncs it back", async () => {

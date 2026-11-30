@@ -210,13 +210,38 @@ export function SettingsView({
           >
             <header className="panel__header">
               <div>
-                <h2 id="automation-settings-title" className="panel__title">Reglas de respuesta</h2>
+                <h2 id="automation-settings-title" className="panel__title">Sincronización y respuestas</h2>
                 <p className="panel__description">
-                  Controles globales para las respuestas automáticas de las cuentas aprobadas.
+                  Cada cuánto se lee Metricool y las reglas del envío automático.
                 </p>
               </div>
             </header>
 
+            <div className="settings-fields-grid">
+              <label className="select-setting">
+                <span>
+                  <strong>Frecuencia de sincronización</strong>
+                  <small>Intervalo de consulta al Inbox de Metricool.</small>
+                </span>
+                <select
+                  value={settings.pollingIntervalMinutes}
+                  onChange={(event) => updateSetting("pollingIntervalMinutes", Number(event.target.value))}
+                  disabled={!canEditSettings}
+                >
+                  <option value="5">Cada 5 minutos</option>
+                  <option value="10">Cada 10 minutos</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Lo del envío automático va plegado (pedido del usuario, noviembre 2026): está apagado
+                y hoy todo lo responde una persona. Se abre solo si está encendido. */}
+            <details className="settings-auto-send" open={settings.automaticRepliesEnabled}>
+              <summary>
+                <strong>Envío automático</strong>
+                <span className={settings.automaticRepliesEnabled ? "settings-auto-send__state is-on" : "settings-auto-send__state"}>{settings.automaticRepliesEnabled ? "Encendido" : "Apagado"}</span>
+                <small>Hoy todo lo responde una persona. Estas reglas solo aplican si lo enciendes.</small>
+              </summary>
             <fieldset className="settings-fieldset">
               <legend className="sr-only">Activación y revisión de respuestas automáticas</legend>
 
@@ -265,7 +290,7 @@ export function SettingsView({
               </label>
             </fieldset>
 
-            <div className="settings-fields-grid">
+              <div className="settings-fields-grid">
               <label className="select-setting">
                 <span>
                   <strong>Claridad del tema para enviar solo</strong>
@@ -291,21 +316,8 @@ export function SettingsView({
                 </select>
               </label>
 
-              <label className="select-setting">
-                <span>
-                  <strong>Frecuencia de sincronización</strong>
-                  <small>Intervalo de consulta al Inbox de Metricool.</small>
-                </span>
-                <select
-                  value={settings.pollingIntervalMinutes}
-                  onChange={(event) => updateSetting("pollingIntervalMinutes", Number(event.target.value))}
-                  disabled={!canEditSettings}
-                >
-                  <option value="5">Cada 5 minutos</option>
-                  <option value="10">Cada 10 minutos</option>
-                </select>
-              </label>
-            </div>
+              </div>
+            </details>
 
             <footer className="panel__footer panel__footer--actions">
               <p className="settings-footnote">

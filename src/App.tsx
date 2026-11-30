@@ -1604,7 +1604,8 @@ export function App({ onSignOut, sessionActor }: {
     if (isMutatingInteraction || isRunning) return false;
     setMutatingInteraction(true);
     // Un DM ya respondido sigue abierto como un chat: el mensaje nuevo va a la misma conversación.
-    const followUp = detail.kind === "dm" && detail.direction === "inbound" && detail.status === "answered_by_team";
+    // Un DM es un chat siempre abierto: respondido, automático o resuelto, se sigue escribiendo.
+    const followUp = detail.kind === "dm" && detail.direction === "inbound" && ["answered_by_team", "automated", "resolved"].includes(detail.status);
     try {
       const result = await saveInteractionReply(detail.id, text, "send", detail.version, { followUp, ...options });
       await syncInboxChanges();
@@ -1724,36 +1725,6 @@ export function App({ onSignOut, sessionActor }: {
       setToast({
         tone: "warning",
         title: "No se pudo escalar el caso",
-        detail: error instanceof Error ? error.message : "Revisa la API real.",
-      });
-      return false;
-    } finally {
-      setMutatingInteraction(false);
-    }
-  }
-
-  /**
-   * Vuelve a pendiente el mensaje del cliente (el caso cerrado o el último mensaje entrante
-   * de esa conversación) y lo deja seleccionado para responderlo.
-   */
-  async function reopenInteraction(interactionId: string) {
-    if (isMutatingInteraction || isRunning) return false;
-    setMutatingInteraction(true);
-    try {
-      const current = await loadInteractionDetail(interactionId);
-      await updateInteractionStatus(interactionId, "pending", "reopened", undefined, current.version);
-      await syncInboxChanges();
-      await openInteractionDetail({ id: interactionId }, detailPresentation);
-      setToast({
-        tone: "success",
-        title: "Caso reabierto",
-        detail: "Volvió a pendiente: ya puedes responderlo.",
-      });
-      return true;
-    } catch (error) {
-      setToast({
-        tone: "warning",
-        title: "No se pudo reabrir el caso",
         detail: error instanceof Error ? error.message : "Revisa la API real.",
       });
       return false;
@@ -2371,7 +2342,6 @@ export function App({ onSignOut, sessionActor }: {
             <div className="breadcrumb"><span>{activeNav?.label}</span><span>/</span><strong>{activeNav?.group ?? "Operación SAC"}</strong></div>
             <div>
               <h1>{page.title}</h1>
-              <p>{page.description}</p>
             </div>
           </div>
           <div className="topbar-actions">
@@ -2382,6 +2352,7 @@ export function App({ onSignOut, sessionActor }: {
             <NotificationsMenu
               items={notifications.items}
               unreadCount={notifications.unreadCount}
+              moreUnread={notifications.moreUnread}
               pendingCount={inWindowPending}
               loading={isLoadingData && !operationalData}
               onOpen={(interaction) => void openInteractionDetail(interaction, "panel")}
@@ -2570,7 +2541,6 @@ export function App({ onSignOut, sessionActor }: {
               onOpenInteraction={openInteractionDetail}
               onSendAutomaticResponse={createDraft}
               onSendAutomaticResponses={createDrafts}
-              onResolveInteraction={(interaction) => { void resolveInteraction(interaction, "answered"); }}
               canArchiveExpired={allowed("inbox.archive_expired")}
               onArchiveExpired={archiveExpired}
               currentUserId={visibleData.actor.userId}
@@ -2681,7 +2651,6 @@ export function App({ onSignOut, sessionActor }: {
               onSendReply={sendDetailReply}
               onResolve={resolveInteraction}
               onEscalate={escalateInteraction}
-              onReopen={allowed("inbox.triage") ? reopenInteraction : undefined}
               onChangeAssignment={changeInteractionAssignment}
               onDraftDirtyChange={setManualDraftDirty}
             />
@@ -2799,7 +2768,6 @@ export function App({ onSignOut, sessionActor }: {
           onReconcileDelivery={reconcileDetailDelivery}
           onResolve={async (detail, reasonCode, reasonNote) => { await resolveInteraction(detail, reasonCode, reasonNote); }}
           onEscalate={async (detail, reasonCode, reasonNote) => { await escalateInteraction(detail, reasonCode, reasonNote); }}
-          onReopen={reopenInteraction}
           onChangeAssignment={changeInteractionAssignment}
           onAddInternalNote={addInternalNote}
           onSetTriage={setReportTriage}

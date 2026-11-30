@@ -55,7 +55,7 @@ function PlatformIcon({ platform }: Pick<Interaction, "platform">) {
 function responseLabel(status: Interaction["status"]) {
   if (status === "automated") return "Respuesta automática";
   if (status === "answered_by_team") return "Respondido por el equipo";
-  if (status === "needs_review") return "Revisión humana";
+  if (status === "needs_review") return "Escalado";
   if (status === "resolved") return "Resuelto";
   return "Sin responder";
 }
@@ -81,7 +81,6 @@ export function DashboardView({
     <section className="app-view dashboard-view" aria-labelledby="dashboard-title">
       <header className="view-header">
         <div className="view-header__copy">
-          <p className="view-header__eyebrow">Vista general</p>
           <h1 id="dashboard-title" className="view-header__title">
             Resumen SAC
           </h1>
@@ -191,7 +190,11 @@ export function DashboardView({
                         {formatInteger.format(brand.totalInteractions)}
                       </strong>
                       <small className="cell-detail">
-                        {formatInteger.format(brand.directMessages)} DMs, {formatInteger.format(brand.comments)} comentarios, {formatInteger.format(brand.reviews)} reseñas
+                        {[
+                          brand.directMessages ? `${formatInteger.format(brand.directMessages)} DMs` : null,
+                          brand.comments ? `${formatInteger.format(brand.comments)} comentarios` : null,
+                          brand.reviews ? `${formatInteger.format(brand.reviews)} reseñas` : null,
+                        ].filter(Boolean).join(", ") || "Sin mensajes"}
                       </small>
                     </td>
                     <td>
@@ -229,7 +232,7 @@ export function DashboardView({
           <header className="panel__header">
             <div>
               <h2 id="recent-activity-title" className="panel__title">Actividad reciente</h2>
-              <p className="panel__description">Últimas entradas procesadas por Metricool.</p>
+              <p className="panel__description">Últimos mensajes recibidos.</p>
             </div>
           </header>
 

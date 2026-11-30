@@ -33,6 +33,7 @@ import {
 import { ContentContext } from "./ContentContext";
 import { BusyOrb } from "./ThinkingOrb";
 import type { WorkScope } from "../lib/work-scope";
+import { lowValueRank } from "../lib/low-value";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 type FilterValue<T extends string> = T | "all";
@@ -119,7 +120,6 @@ export interface InteractionsViewProps {
   onOpenInteraction?: (interaction: Interaction) => void;
   onSendAutomaticResponse?: (interaction: Interaction) => void | Promise<void>;
   onSendAutomaticResponses?: (interactions: Interaction[]) => void | Promise<void>;
-  onResolveInteraction?: (interaction: Interaction) => void | Promise<void>;
   /** Archivar como histórico los casos fuera de plazo (permiso inbox.archive_expired). */
   canArchiveExpired?: boolean;
   onArchiveExpired?: (scope: { accountId?: string; type?: "dm" | "comment" }) => void | Promise<void>;
@@ -158,19 +158,15 @@ function normalize(value: string) {
 function responseLabel(status: InteractionStatus) {
   if (status === "automated") return "Respuesta automática";
   if (status === "answered_by_team") return "Respondido por el equipo";
-  if (status === "needs_review") return "Revisión humana";
+  if (status === "needs_review") return "Escalado";
   if (status === "resolved") return "Resuelto";
   return "Sin responder";
 }
 
 function automationRouteLabel(interaction: Interaction): string | undefined {
-  const route = interaction.automation?.effectiveRoute;
-  if (!route) return undefined;
-  if (route === "auto_reply") return "Elegible para auto-respuesta";
-  if (route === "draft") return "Borrador seguro";
-  if (route === "human_review") return "Revisión obligatoria";
-  if (route === "quarantine") return "Cuarentena";
-  return "Sin acción";
+  // Con el envío automático apagado, la ruta del protocolo («Revisión obligatoria», «Borrador
+  // seguro»…) no distingue nada; solo se avisa la cuarentena (pedido del usuario, noviembre 2026).
+  return interaction.automation?.effectiveRoute === "quarantine" ? "Cuarentena" : undefined;
 }
 
 function contactIdentity(interaction: Interaction): string {
@@ -223,7 +219,6 @@ export function InteractionsView({
   onOpenInteraction,
   onSendAutomaticResponse,
   onSendAutomaticResponses,
-  onResolveInteraction,
   canArchiveExpired = false,
   onArchiveExpired,
   canDiscardNoise = false,
@@ -377,6 +372,8 @@ export function InteractionsView({
       }))
       .sort((left, right) =>
         Number(right.actionable) - Number(left.actionable)
+        // Menciones en historias, reacciones y eventos sin contenido: al final (casi nunca se responden).
+        || lowValueRank(left.interaction) - lowValueRank(right.interaction)
         || left.deadline - right.deadline
         || left.index - right.index)
       .map(({ interaction }) => interaction);
@@ -531,10 +528,6 @@ export function InteractionsView({
     void onSendAutomaticResponses?.(eligible);
   };
 
-  const resolveInteraction = (interaction: Interaction) => {
-    void onResolveInteraction?.(interaction);
-  };
-
   const clearFilters = () => {
     setQuery("");
     setSearchQuery("");
@@ -551,7 +544,6 @@ export function InteractionsView({
     <section className="app-view interactions-view" aria-labelledby="interactions-title">
       <header className="view-header">
         <div className="view-header__copy">
-          <p className="view-header__eyebrow">Bandeja multicuenta</p>
           <h1 id="interactions-title" className="view-header__title">Conversaciones</h1>
           <p className="view-header__description">
             Una fila por persona reúne sus mensajes, comentarios y reseñas para responder con todo el contexto.
@@ -559,16 +551,6 @@ export function InteractionsView({
         </div>
 
         <div className="view-header__actions" aria-label="Acciones de conversaciones">
-          <button
-            className="button button--secondary"
-            type="button"
-            onClick={() => void onProcessProtocol?.()}
-            disabled={isRefreshing || !canWrite}
-            title={!canWrite ? "Requiere rol agente o superior" : "Evalúa pendientes sin escribir en Metricool"}
-          >
-            <Robot size={17} weight="bold" aria-hidden="true" />
-            Protocolo SAC
-          </button>
           <button
             className="button button--secondary"
             type="button"
@@ -731,7 +713,7 @@ export function InteractionsView({
             <option value="pending">Sin responder</option>
             <option value="answered_by_team">Respondido por el equipo</option>
             <option value="automated">Respuesta automática</option>
-            <option value="needs_review">Revisión humana</option>
+            <option value="needs_review">Escalado</option>
             <option value="resolved">Resuelto</option>
           </select>
         </label>
@@ -1016,15 +998,6 @@ export function InteractionsView({
                           >
                             <UserFocus size={15} weight="bold" aria-hidden="true" />
                             Revisar
-                          </button>
-                        ) : interaction.status === "automated" && canWrite && hasReplyTarget ? (
-                          <button
-                            className="row-action"
-                            type="button"
-                            onClick={() => resolveInteraction(interaction)}
-                          >
-                            <CheckCircle size={15} weight="bold" aria-hidden="true" />
-                            Resolver
                           </button>
                         ) : (
                           <button

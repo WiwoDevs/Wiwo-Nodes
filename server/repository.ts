@@ -29,7 +29,7 @@ import type {
   WorkflowJob,
   WorkflowVersion,
 } from "./types.js";
-import { CHANNELS } from "./types.js";
+import { CHANNELS, isImportedHistory } from "./types.js";
 import type { UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type { AccessRoleRecord } from "./permissions.js";
@@ -1117,7 +1117,9 @@ export class JsonRepository implements SacFlowRepository {
   async stats(filters: InteractionFilters = {}): Promise<InteractionStats> {
     const store = await this.snapshot();
     const items = fromActiveBrands(store.interactions, store)
-      .filter((interaction) => matchesInteraction(interaction, filters));
+      .filter((interaction) => matchesInteraction(interaction, filters))
+      // El historial importado de WhatsApp es contexto, no trabajo: no infla el Resumen SAC.
+      .filter((interaction) => !isImportedHistory(interaction));
     const inboundItems = items.filter((item) => item.direction === "inbound");
     const pendingStatuses = new Set(["new", "pending", "drafted"]);
     const replied = inboundItems.filter((item) => item.status === "replied").length;

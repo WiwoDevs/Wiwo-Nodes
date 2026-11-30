@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowSquareOut, X } from "@phosphor-icons/react";
 import type { InteractionContentContext, InteractionContentKind } from "../types";
 
 interface ContentContextProps {
@@ -91,7 +93,46 @@ function isSemanticPlaceholder(text: string, kind: InteractionContentKind): bool
  * fallar la imagen y mostrar «Vista previa no disponible» aunque el enlace funcionara. La web no
  * lee los píxeles, solo los muestra, así que no necesita CORS.
  */
+/**
+ * Imagen a pantalla completa (pedido del usuario, noviembre 2026): se abre al tocar una imagen del
+ * chat y se cierra con Esc, con la X o tocando fuera. El foco vuelve a la miniatura al cerrar.
+ */
+function ImageLightbox({ url, label, onClose }: { url: string; label: string; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      previous?.focus?.();
+    };
+  }, [onClose]);
+  return createPortal(
+    <div className="media-lightbox" role="dialog" aria-modal="true" aria-label={label} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="media-lightbox__bar">
+        <a className="media-lightbox__button" href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+          <ArrowSquareOut size={16} weight="bold" aria-hidden="true" /> Abrir en otra pestaña
+        </a>
+        <button ref={closeRef} type="button" className="media-lightbox__button media-lightbox__close" onClick={onClose} aria-label="Cerrar imagen">
+          <X size={18} weight="bold" aria-hidden="true" />
+        </button>
+      </div>
+      <img src={url} alt={label} referrerPolicy="no-referrer" onMouseDown={(event) => event.stopPropagation()} />
+    </div>,
+    document.body,
+  );
+}
+
 function MediaPreview({ url, index }: { url: string; index: number }) {
+  const [expanded, setExpanded] = useState(false);
   const inferred = mediaType(url);
   const [mode, setMode] = useState<"image" | "video" | "audio" | "link">(
     inferred === "unknown" ? "image" : inferred,
@@ -101,13 +142,15 @@ function MediaPreview({ url, index }: { url: string; index: number }) {
   return (
     <span className="content-context__media-item">
       {mode === "image" ? (
-        <img
-          src={url}
-          alt={label}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setMode(inferred === "unknown" ? "video" : "link")}
-        />
+        <button type="button" className="content-context__zoom" onClick={() => setExpanded(true)} title="Ver en grande" aria-label={`Ver ${label.toLowerCase()} en grande`}>
+          <img
+            src={url}
+            alt={label}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setMode(inferred === "unknown" ? "video" : "link")}
+          />
+        </button>
       ) : mode === "video" ? (
         <video
           src={url}
@@ -132,6 +175,7 @@ function MediaPreview({ url, index }: { url: string; index: number }) {
       <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
         Abrir archivo {index + 1}
       </a>
+      {expanded && mode === "image" ? <ImageLightbox url={url} label={label} onClose={() => setExpanded(false)} /> : null}
     </span>
   );
 }

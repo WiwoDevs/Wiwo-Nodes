@@ -495,16 +495,7 @@ export function AccountsView({
               Importar desde Metricool
             </button>
           ) : null}
-          {canAdmin ? (
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={() => openCredentialDialog()}
-            >
-              <LinkSimple size={17} weight="bold" aria-hidden="true" />
-              Conectar Metricool
-            </button>
-          ) : null}
+          {/* «Conectar Metricool» se hace en la fila de cada cliente (pedido del usuario, noviembre 2026). */}
           {canAdmin ? (
             <button
               className="button button--primary"

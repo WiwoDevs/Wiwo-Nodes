@@ -1248,7 +1248,7 @@ Reglas de body:
 - `approvedByHuman`: default `false`.
 - `confidence`: opcional 0–1; si falta, se usa la interacción.
 - `expectedVersion`: entero ≥ 1 obligatorio; un valor antiguo devuelve `409 INTERACTION_VERSION_CONFLICT` sin guardar cambios.
-- `followUp`: default `false`. Con `mode: "send"` y `approvedByHuman: true`, permite mandar otro mensaje en un **DM ya respondido** (`status: "replied"`), como en un chat: va a la misma conversación, crea una entrega nueva y deja ese texto como `responseText`. No aplica a comentarios (una respuesta por comentario) ni a casos `resolved` (hay que reabrirlos); sin `followUp` un caso respondido sigue respondiendo `409 CASE_ALREADY_CLOSED`. Una entrega en curso o incierta del caso o de la cuenta sigue bloqueando el envío.
+- `followUp`: default `false`. Con `mode: "send"` y `approvedByHuman: true`, permite mandar otro mensaje en un **DM ya respondido o resuelto** (`status: "replied"` o `"resolved"`), como en un chat siempre abierto: va a la misma conversación, crea una entrega nueva, deja ese texto como `responseText` y el caso queda `replied`. No aplica a comentarios (una respuesta por comentario); sin `followUp` un caso respondido sigue respondiendo `409 CASE_ALREADY_CLOSED`. Una entrega en curso o incierta del caso o de la cuenta sigue bloqueando el envío.
 
 Comportamiento:
 

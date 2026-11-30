@@ -43,6 +43,7 @@ import { PostThumbnail, safeThumbnailUrl } from "./PostThumbnail";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { AccountFilter } from "./AccountFilter";
 import { confirmAction } from "../lib/confirm";
+import { lowValueRank } from "../lib/low-value";
 import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
@@ -139,8 +140,6 @@ export interface ManualManagementViewProps {
   onTyping?: (detail: InteractionDetail, state: "composing" | "paused") => void;
   onResolve: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
-  /** Vuelve a pendiente un caso cerrado (p. ej. por un saludo automático) para poder responderlo. */
-  onReopen?: (interactionId: string) => boolean | Promise<boolean>;
   onChangeAssignment: (detail: InteractionDetail) => void | Promise<void>;
   onOpenFullDetail?: (interaction: Interaction) => void | Promise<void>;
   onDraftDirtyChange?: (dirty: boolean) => void;
@@ -302,7 +301,10 @@ function buildEntries(interactions: Interaction[], tab: ManualSurfaceTab): Manua
       unreadCount: Math.max(0, ...ordered.map((interaction) => interaction.conversationSummary?.unreadCount ?? 0)),
     };
   }).sort((left, right) =>
-    timestamp(right.postId ? right.postSortAt ?? right.latest.receivedAt : right.latest.receivedAt)
+    // En los chats, una persona cuyo último mensaje es una mención en historia, una reacción o un
+    // evento sin contenido va al final: casi nunca se responde (pedido del usuario, noviembre 2026).
+    (left.postId ? 0 : lowValueRank(left.latest)) - (right.postId ? 0 : lowValueRank(right.latest))
+    || timestamp(right.postId ? right.postSortAt ?? right.latest.receivedAt : right.latest.receivedAt)
     - timestamp(left.postId ? left.postSortAt ?? left.latest.receivedAt : left.latest.receivedAt)
     || right.latest.id.localeCompare(left.latest.id));
 }
@@ -349,7 +351,7 @@ function entriesFromPostSummaries(
 function statusLabel(interaction: Interaction): string {
   if (interaction.status === "automated") return "Respondido";
   if (interaction.status === "answered_by_team") return "Respondido por el equipo";
-  if (interaction.status === "needs_review") return "Revisión humana";
+  if (interaction.status === "needs_review") return "Escalado";
   if (interaction.status === "resolved") return "Resuelto";
   return "Pendiente";
 }
@@ -463,7 +465,6 @@ export function ManualManagementView({
   onSendReply,
   onResolve,
   onEscalate,
-  onReopen,
   onChangeAssignment,
   onOpenFullDetail,
   onDraftDirtyChange,
@@ -765,21 +766,14 @@ export function ManualManagementView({
   }, [visibleDetail?.id, timeline.length]);
   const aiRecommendation = visibleDetail?.automation?.proposal?.text?.trim() || "";
   const caseClosed = visibleDetail ? detailIsClosed(visibleDetail) : true;
-  // Un DM ya respondido sigue abierto como un chat: se puede mandar otro mensaje a la misma
-  // conversación sin esperar a que el cliente escriba. Resolver, escalar y borradores siguen
-  // siendo para casos abiertos; un caso resuelto se reabre antes.
+  // Un DM (también WhatsApp) es un chat siempre abierto (pedido del usuario, noviembre 2026):
+  // respondido, automático o resuelto, se puede seguir escribiendo a la misma conversación. Ya no
+  // hay «Resolver» ni «Reabrir caso»; escalar y borradores siguen siendo para casos abiertos.
   const followUpOpen = Boolean(visibleDetail
     && visibleDetail.kind === "dm"
     && visibleDetail.direction === "inbound"
-    && visibleDetail.status === "answered_by_team");
+    && ["answered_by_team", "automated", "resolved"].includes(visibleDetail.status));
   const composerLocked = caseClosed && !followUpOpen;
-  // Si lo seleccionado es el mensaje de la cuenta, "Reabrir" vuelve a pendiente el último
-  // mensaje del cliente de esa conversación.
-  const reopenTargetId = visibleDetail && caseClosed
-    ? visibleDetail.direction === "inbound"
-      ? visibleDetail.id
-      : timeline.filter((message) => message.direction === "inbound").at(-1)?.id
-    : undefined;
   const latestDelivery = visibleDetail?.deliveries[0];
   const deliveryBlocksSend = latestDelivery
     ? ["pending", "sending", "uncertain"].includes(latestDelivery.status)
@@ -1009,8 +1003,9 @@ export function ManualManagementView({
   return (
     <section className="manual-inbox-view" aria-labelledby="manual-inbox-title">
       <header className="manual-inbox-header">
-        <div className="manual-inbox-header__copy">
-          <p>Operación humana por cuenta</p>
+        {/* El título ya está en la barra superior: aquí queda solo para lectores de pantalla
+            (pedido del usuario, noviembre 2026: el encabezado repetido le quitaba espacio al chat). */}
+        <div className="manual-inbox-header__copy sr-only">
           <h1 id="manual-inbox-title">
             {heading?.title ?? (surfaceKind === "dm" ? "Mensajes directos"
               : surfaceKind === "comment" ? "Comentarios"
@@ -1411,7 +1406,7 @@ export function ManualManagementView({
                               : undefined;
                             const flagged = interaction.status === "needs_review" || interaction.priority === "urgent";
                             const flagLabel = [
-                              interaction.status === "needs_review" ? "Revisión humana" : null,
+                              interaction.status === "needs_review" ? "Escalado" : null,
                               `prioridad ${priorityLabel(interaction.priority).toLocaleLowerCase("es-CL")}`,
                             ].filter(Boolean).join(" · ");
                             return (
@@ -1662,30 +1657,9 @@ export function ManualManagementView({
                       {isDraftDirty ? "Cambios locales sin guardar; se pedirá confirmación antes de cambiar de caso." : ""}
                     </small>
 
-                    {caseClosed ? (
-                      <p className="manual-inbox-closed-note">
-                        {followUpOpen
-                          ? "Ya está respondido. Puedes seguir escribiendo: va a la misma conversación."
-                          : "Este caso ya no requiere respuesta."}
-                        {onReopen && reopenTargetId ? (
-                          <button
-                            type="button"
-                            className="text-button"
-                            disabled={isSaving}
-                            onClick={async () => {
-                              const confirmed = await confirmAction({
-                                title: "¿Reabrir este caso?",
-                                message: "El último mensaje del cliente vuelve a pendiente para que puedas responderlo. Queda registrado quién lo reabrió.",
-                                confirmLabel: "Reabrir",
-                              });
-                              if (confirmed) await onReopen(reopenTargetId);
-                            }}
-                          >
-                            <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
-                            Reabrir caso
-                          </button>
-                        ) : null}
-                      </p>
+                    {/* Un chat no se muestra «cerrado»: solo un comentario ya respondido lo dice. */}
+                    {caseClosed && !followUpOpen ? (
+                      <p className="manual-inbox-closed-note">Este comentario ya fue respondido.</p>
                     ) : null}
 
                     <div className="manual-inbox-composer__actions">
@@ -1697,14 +1671,8 @@ export function ManualManagementView({
                         <UserFocus size={16} weight="bold" aria-hidden="true" />
                         Escalar
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => openStatusAction("resolved")}
-                        disabled={!canWrite || isSaving || caseClosed}
-                      >
-                        <CheckCircle size={16} weight="bold" aria-hidden="true" />
-                        Resolver
-                      </button>
+                      {/* Sin «Resolver» (pedido del usuario, noviembre 2026): el cliente sigue escribiendo
+                          después; el caso se cierra al responderlo. */}
                       <button
                         className="manual-inbox-composer__save"
                         type="button"
@@ -1729,7 +1697,7 @@ export function ManualManagementView({
                         disabled={sendDisabled}
                       >
                         <PaperPlaneTilt size={16} weight="bold" aria-hidden="true" />
-                        Enviar manualmente
+                        Enviar
                       </button>
                     </div>
 
