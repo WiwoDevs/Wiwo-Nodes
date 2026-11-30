@@ -1109,6 +1109,10 @@ Miniatura de una publicación comentada, desde la copia que guarda wiwo.sac. Met
 
 La primera solicitud descarga la imagen del último enlace que trajo Metricool (solo HTTPS, sin credenciales, redirecciones solo hacia otra CDN permitida, `image/*`, máximo 2 MB y 8 s) y la guarda (PostgreSQL `post_thumbnails`, migración `0023_post_thumbnails.sql`; JSON en `data/post-thumbnails/`). Después se sirve la copia aunque el enlace haya vencido. Requiere sesión y acceso a la marca de la publicación; si no hay copia ni enlace vigente, o la persona no ve esa marca, responde `404 THUMBNAIL_NOT_FOUND` y la web muestra el ícono de publicación. Respuesta: la imagen con su `Content-Type`, `Cache-Control: private, max-age=604800` y `X-Content-Type-Options: nosniff`.
 
+### `GET /api/stats/smart-display`
+
+Smart Display de Resumen SAC (permiso `metrics.read`, alcance de marcas). Query: `scope` (`sac` por defecto: solo cuentas marcadas En SAC si hay alguna; `all`) y `period` (`today` desde la medianoche de Chile, `24h` o `7d`). Respuesta: `{ data: { from, to, accounts: { active, inSac, total }, totals: { messages, dms, comments }, themes: { comments: Record<Tema, number>, dms: Record<Tema, number> }, critical: { total, dms, comments, accounts: [{ brandId, accountId, name, dms, comments, latestAt }] }, generatedAt } }` con `Tema` = `social | reclamo | sensible | general | positivo | menciones | otros`. Cuenta solo mensajes entrantes, nunca registros de planilla ni historial importado de WhatsApp. Crítico = mensaje del cliente abierto de los últimos 7 días (uno por conversación) con texto social (funa, polémica, boicot…), riesgo crítico, tema legal o de salud, o marcado sensible por la IA en sombra. Sin IA: reglas de `server/smart-display.ts`.
+
 ### `GET /api/stats/messages`
 
 Mensajes recibidos del tablero de Clientes. Query obligatoria `from` y `to` (`AAAA-MM-DD`, días UTC inclusive, `from <= to`, máximo un año; si no, `400`). Requiere `metrics.read` o `brands.manage` (el mismo acceso que la sección Clientes) y aplica el alcance de marcas del actor.

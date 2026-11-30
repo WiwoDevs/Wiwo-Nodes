@@ -166,7 +166,7 @@ function durationLabel(execution: AutomationExecution): string {
 function interactionStatusLabel(status: Interaction["status"]): string {
   return ({
     pending: "Pendiente",
-    needs_review: "Escalado",
+    needs_review: "Revisión",
     automated: "Automatizada",
     answered_by_team: "Respondida por el equipo",
     resolved: "Resuelta",

@@ -9,7 +9,7 @@ import Fastify, {
   type FastifyRequest,
   type FastifyServerOptions,
 } from "fastify";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { loadConfig, resolveMetricoolAccount, type AppConfig } from "./config.js";
 import { buildInteractionsWorkbook } from "./excel-export.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
@@ -139,6 +139,7 @@ import {
 } from "./ai-reply-draft.js";
 import { AGENT_CHANNELS, AgentReplyError, AiAgentRunner, defaultAgent, generateAgentReply, improveAgentText, sensitiveForAgent, wantsHuman } from "./ai-agent.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
+import { buildSmartDisplay } from "./smart-display.js";
 import { InboxChangeLog, MAX_LIVE_CLIENTS, trackInteractionChanges } from "./inbox-live.js";
 import type {
   ActorContext,
@@ -4401,6 +4402,43 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * (días UTC, inclusive), por día, cuenta y red. Sin los registros cargados a mano (`planilla`).
    * Mismo acceso que la sección Clientes: `brands.manage` o `metrics.read`.
    */
+  /**
+   * Smart Display de SAC (Resumen SAC): cuentas activas, mensajes del período por tema y casos
+   * críticos abiertos por cuenta. `scope=sac` cuenta solo las cuentas marcadas En SAC (si hay).
+   * `period`: `today` (desde la medianoche de Chile), `24h` o `7d`. Ver server/smart-display.ts.
+   */
+  app.get("/api/stats/smart-display", async (request) => {
+    const actor = requirePermission(config, request, "metrics.read");
+    const query = z.object({
+      scope: z.enum(["sac", "all"]).default("sac"),
+      period: z.enum(["today", "24h", "7d"]).default("today"),
+    }).parse(request.query);
+    const snapshot = await repository.snapshotCatalog();
+    const visible = filterBrandsForActor(actor, snapshot.brands).filter((brand) => brand.active && brand.account.active);
+    const marked = visible.filter((brand) => brand.account.sacChannels?.length);
+    const brands = query.scope === "sac" && marked.length ? marked : visible;
+    const now = new Date();
+    const santiagoMidnight = (() => {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+        .formatToParts(now).map((part) => [part.type, part.value]));
+      const localAsUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour) % 24, Number(parts.minute), Number(parts.second));
+      const offset = localAsUtc - now.getTime();
+      return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) - offset);
+    })();
+    const from = query.period === "today" ? santiagoMidnight
+      : new Date(now.getTime() - (query.period === "24h" ? 24 : 7 * 24) * 60 * 60_000);
+    const since = new Date(Math.min(from.getTime(), now.getTime() - 7 * 24 * 60 * 60_000));
+    const interactions = await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {
+      from: since.toISOString(),
+      to: now.toISOString(),
+      excludeSources: ["planilla"],
+    }));
+    return {
+      data: buildSmartDisplay({ brands, allBrands: visible, interactions, from, to: now, now }),
+      meta: { ...apiMeta(config), scope: query.scope, period: query.period },
+    };
+  });
+
   app.get("/api/stats/messages", async (request) => {
     const actor = requestActor(config, request);
     if (!actorCan(actor, "metrics.read") && !actorCan(actor, "brands.manage")) {

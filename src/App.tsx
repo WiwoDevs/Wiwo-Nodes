@@ -2516,6 +2516,12 @@ export function App({ onSignOut, sessionActor }: {
               onViewAllInteractions={() => setView("interactions")}
               onSelectBrand={() => { if (canSeeView("accounts")) setView("accounts"); }}
               onOpenInteraction={openInteractionDetail}
+              onOpenCriticalAccount={(accountId) => {
+                // Abre los mensajes directos de esa cuenta y la deja elegida (no se cambia sola).
+                manualAccountSettled.current = true;
+                setManualAccountId(accountId);
+                setView("manual-dms");
+              }}
             />
           </div>
         ) : null}
@@ -2550,6 +2556,7 @@ export function App({ onSignOut, sessionActor }: {
               onOpenInteraction={openInteractionDetail}
               onSendAutomaticResponse={createDraft}
               onSendAutomaticResponses={createDrafts}
+              onResolveInteraction={(interaction) => { void resolveInteraction(interaction, "answered"); }}
               canArchiveExpired={allowed("inbox.archive_expired")}
               onArchiveExpired={archiveExpired}
               currentUserId={visibleData.actor.userId}

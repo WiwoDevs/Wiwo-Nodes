@@ -76,7 +76,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 function statusLabel(status: InteractionStatus) {
   if (status === "automated") return "Respondido";
   if (status === "answered_by_team") return "Respondido por el equipo";
-  if (status === "needs_review") return "Escalado";
+  if (status === "needs_review") return "Revisión humana";
   if (status === "resolved") return "Resuelto";
   return "Pendiente";
 }
@@ -717,6 +717,10 @@ export function InteractionDetailPanel({
               <button className="button button--secondary" type="button" onClick={() => openStatusForm("escalated")} disabled={isSaving || !canTriage || caseClosed}>
                 <UserFocus size={16} weight="bold" aria-hidden="true" />
                 Escalar
+              </button>
+              <button className="button button--secondary" type="button" onClick={() => openStatusForm("resolved")} disabled={isSaving || !canTriage || caseClosed}>
+                <CheckCircle size={16} weight="bold" aria-hidden="true" />
+                Resolver
               </button>
               <button className="button button--primary" type="submit" disabled={isSaving || !canWrite || caseClosed || draftText.trim().length === 0}>
                 <NotePencil size={16} weight="bold" aria-hidden="true" />

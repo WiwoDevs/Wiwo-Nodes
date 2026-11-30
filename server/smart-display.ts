@@ -1,0 +1,187 @@
+/**
+ * Smart Display de SAC (pedido del usuario, noviembre 2026): una vista para pantalla en Resumen SAC
+ * con las cuentas activas, los mensajes del período agrupados por tema y los casos críticos que
+ * siguen abiertos, por cuenta.
+ *
+ * Grupos de tema (sin IA, sobre el texto y la clasificación que ya hace el protocolo SAC):
+ * - social: funas, polémicas, boicots, denuncias públicas, discriminación;
+ * - reclamo: reclamos y mensajes negativos;
+ * - sensible: legal, fraude, pagos, salud, seguridad, amenazas, datos personales;
+ * - general: preguntas sobre producto, precio, stock, despacho, pedidos, horarios, tiendas, contacto;
+ * - positivo: saludos, agradecimientos y felicitaciones;
+ * - menciones: menciones en historias, reacciones y archivos sin texto;
+ * - otros: lo demás.
+ *
+ * Crítico = mensaje del cliente abierto (sin responder ni resolver) que es social, de riesgo crítico
+ * (amenaza, fraude, seguridad), legal o de salud, o que la IA en sombra marcó como sensible.
+ * Cuenta solo mensajes entrantes; nunca registros cargados a mano ni historial importado.
+ */
+import { conversationKey } from "./sac-automation.js";
+import { isImportedHistory, type Brand, type Interaction } from "./types.js";
+
+export type SmartTheme = "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
+export const SMART_THEMES: SmartTheme[] = ["social", "reclamo", "sensible", "general", "positivo", "menciones", "otros"];
+
+const SOCIAL_PATTERNS = [
+  /\bfuna/, /\bfunar/, /\bpolemic/, /\bboicot/, /\bescandal/, /\bverguenza/, /\bvergonzos/, /\bdenunci/,
+  /\bviral/, /\bracis/, /\bmachis/, /\bdiscrimin/, /\bacoso/, /\bmaltrat/, /\babus/, /\bno compren/,
+  /\bnunca mas compro/, /\bcancelad/, /\bindignant/, /\bpesimos?\b.*\bempresa/, /\bexpuest/, /\bxenofob/, /\bhomofob/,
+];
+const CRITICAL_CATEGORIES = new Set(["amenaza", "fraude", "seguridad", "legal", "salud"]);
+const SENSITIVE_CATEGORIES = new Set(["amenaza", "fraude", "seguridad", "legal", "salud", "datos_personales", "pago"]);
+const GENERAL_CATEGORIES = new Set(["precio", "stock", "despacho", "seguimiento_pedido", "horarios", "ubicacion", "contacto", "consulta", "producto", "informacion"]);
+const POSITIVE_CATEGORIES = new Set(["saludo", "agradecimiento", "felicitacion"]);
+const OPEN_STATUSES = new Set(["new", "pending", "drafted", "escalated"]);
+
+function plain(text: string): string {
+  return text.toLocaleLowerCase("es-CL").normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+export function isSocialText(text: string): boolean {
+  const value = plain(text);
+  return SOCIAL_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/** Reclamos que el protocolo no clasificó (servicio, demoras, sin respuesta, sin solución). */
+const RECLAMO_PATTERNS = [
+  /\bpesim/, /\bel peor\b|\bde lo peor\b|\blos peores\b/, /\bmal servicio\b|\bmala atencion\b|\bpesima atencion\b/,
+  /\bno (me )?(han|ha) (dado|respondido|contestado|llegado|devuelto|solucionado|resuelto)/, /\bno (me )?(contesta|contestan|responde|responden)\b/,
+  /\bnadie (me )?(responde|contesta|ayuda|soluciona)/, /\bsin (respuesta|solucion)\b/, /\bdias habiles\b/, /\breclam/, /\bqueja/,
+  /\bdecepcion/, /\bno se han puesto en contacto\b/, /\btodavia no (me )?(llega|llego|responden)/, /\breembols/, /\bdevolucion/,
+];
+
+/** Consultas sobre producto, compra, precio, envío, tiendas… aunque el protocolo no las haya clasificado. */
+const GENERAL_PATTERNS = [
+  /\?/, /\b(cuanto|cuánto|donde|cuando|como|cual|que precio|precio|valor|cuesta|sale|stock|disponib|tienen|venden|hay )/,
+  /\b(talla|tallas|numero|color|modelo|medida|producto|catalogo|coleccion|compra|comprar|pedido|orden|envio|despacho|retiro|delivery|tienda|sucursal|local|horario|abren|cierran)/,
+  /\b(info|informacion|consulta|cotiz|necesito|quiero|quisiera|me interesa|reserv|matricula|admision|postul|arriendo|bodega|pasaje|viaje|ruta|boleto)/,
+];
+const POSITIVE_PATTERNS = [
+  /^(hola|holi|buenas|buenos dias|buenas tardes|buenas noches)\b/, /\b(gracias|agradec|felicit|excelente|me encanta|me encantan|hermos|lind[oa]s?|precios[oa]|genial|bacan|maravill|amo |te amo|los amo|top)\b/,
+  /[❤😍🔥👏🙌💜💙💚🥰😊🤩✨💯]/u,
+];
+
+export function themeOf(interaction: Pick<Interaction, "text" | "category" | "sentiment" | "automation" | "metricoolRef">): SmartTheme {
+  if (isSocialText(interaction.text)) return "social";
+  const kind = interaction.metricoolRef?.contentContext?.kind;
+  if (kind === "story_mention" || kind === "reaction" || kind === "unsupported" || kind === "unavailable") return "menciones";
+  const category = interaction.automation?.intent || interaction.category || "";
+  if (SENSITIVE_CATEGORIES.has(category)) return "sensible";
+  if (category === "reclamo" || interaction.sentiment === "negative") return "reclamo";
+  if (GENERAL_CATEGORIES.has(category)) return "general";
+  if (POSITIVE_CATEGORIES.has(category)) return "positivo";
+  const text = plain(interaction.text).trim();
+  if (RECLAMO_PATTERNS.some((pattern) => pattern.test(text))) return "reclamo";
+  if (GENERAL_PATTERNS.some((pattern) => pattern.test(text))) return "general";
+  if (POSITIVE_PATTERNS.some((pattern) => pattern.test(text) || pattern.test(interaction.text))) return "positivo";
+  // Un archivo sin texto (foto, audio, video) es una mención de contenido, no una consulta.
+  if (kind === "attachment" && !/[\p{L}]{3}/u.test(text.replace(/\[(imagen|video|audio|sticker|documento|archivo adjunto)\]/g, ""))) return "menciones";
+  return "otros";
+}
+
+export function isCritical(interaction: Interaction): boolean {
+  if (interaction.direction !== "inbound" || !OPEN_STATUSES.has(interaction.status)) return false;
+  const category = interaction.automation?.intent || interaction.category || "";
+  return isSocialText(interaction.text)
+    || interaction.automation?.risk === "critical"
+    || CRITICAL_CATEGORIES.has(category)
+    || interaction.aiTriage?.sensible === true;
+}
+
+export interface SmartDisplayData {
+  from: string;
+  to: string;
+  accounts: { active: number; inSac: number; total: number };
+  totals: { messages: number; dms: number; comments: number };
+  themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
+  critical: {
+    total: number;
+    dms: number;
+    comments: number;
+    accounts: Array<{ brandId: string; accountId: string; name: string; dms: number; comments: number; latestAt: string }>;
+  };
+  generatedAt: string;
+}
+
+const emptyThemes = (): Record<SmartTheme, number> => ({ social: 0, reclamo: 0, sensible: 0, general: 0, positivo: 0, menciones: 0, otros: 0 });
+
+/**
+ * Cifras del Smart Display. `brands` son las cuentas visibles del alcance (ya filtradas por En SAC
+ * si corresponde); `interactions` las de esas cuentas. Los temas cuentan lo recibido en el período;
+ * los críticos, lo que sigue abierto (de los últimos 7 días, aunque sea de antes del período).
+ */
+export function buildSmartDisplay(input: {
+  brands: Brand[];
+  allBrands: Brand[];
+  interactions: Interaction[];
+  from: Date;
+  to: Date;
+  now?: Date;
+}): SmartDisplayData {
+  const now = input.now ?? new Date();
+  const brandIds = new Set(input.brands.map((brand) => brand.id));
+  const inbound = input.interactions.filter((item) => brandIds.has(item.brandId)
+    && item.direction === "inbound"
+    && item.source !== "planilla"
+    && !isImportedHistory(item));
+  const inPeriod = inbound.filter((item) => {
+    const at = Date.parse(item.createdAt);
+    return at >= input.from.getTime() && at <= input.to.getTime();
+  });
+  const themes = { comments: emptyThemes(), dms: emptyThemes() };
+  for (const item of inPeriod) {
+    themes[item.type === "dm" ? "dms" : "comments"][themeOf(item)] += 1;
+  }
+
+  // Críticos abiertos de los últimos 7 días: uno por conversación (el más reciente).
+  const since = now.getTime() - 7 * 24 * 60 * 60_000;
+  const latestByConversation = new Map<string, Interaction>();
+  for (const item of inbound) {
+    if (Date.parse(item.createdAt) < since || !isCritical(item)) continue;
+    const key = `${item.accountId}:${conversationKey(item)}`;
+    const current = latestByConversation.get(key);
+    if (!current || Date.parse(item.createdAt) > Date.parse(current.createdAt)) latestByConversation.set(key, item);
+  }
+  const byAccount = new Map<string, SmartDisplayData["critical"]["accounts"][number]>();
+  for (const item of latestByConversation.values()) {
+    const brand = input.brands.find((candidate) => candidate.id === item.brandId);
+    const row = byAccount.get(item.accountId) ?? {
+      brandId: item.brandId,
+      accountId: item.accountId,
+      name: brand?.name ?? item.brandId,
+      dms: 0,
+      comments: 0,
+      latestAt: item.createdAt,
+    };
+    if (item.type === "dm") row.dms += 1;
+    else row.comments += 1;
+    if (Date.parse(item.createdAt) > Date.parse(row.latestAt)) row.latestAt = item.createdAt;
+    byAccount.set(item.accountId, row);
+  }
+  const criticalAccounts = [...byAccount.values()].sort((left, right) =>
+    (right.dms + right.comments) - (left.dms + left.comments) || Date.parse(right.latestAt) - Date.parse(left.latestAt));
+
+  const visible = input.allBrands.filter((brand) => brand.active && brand.account.active);
+  return {
+    from: input.from.toISOString(),
+    to: input.to.toISOString(),
+    accounts: {
+      active: input.brands.length,
+      inSac: visible.filter((brand) => brand.account.sacChannels?.length).length,
+      total: visible.length,
+    },
+    totals: {
+      messages: inPeriod.length,
+      dms: inPeriod.filter((item) => item.type === "dm").length,
+      comments: inPeriod.filter((item) => item.type !== "dm").length,
+    },
+    themes,
+    critical: {
+      total: latestByConversation.size,
+      dms: criticalAccounts.reduce((sum, row) => sum + row.dms, 0),
+      comments: criticalAccounts.reduce((sum, row) => sum + row.comments, 0),
+      accounts: criticalAccounts,
+    },
+    generatedAt: now.toISOString(),
+  };
+}

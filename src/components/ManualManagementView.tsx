@@ -351,7 +351,7 @@ function entriesFromPostSummaries(
 function statusLabel(interaction: Interaction): string {
   if (interaction.status === "automated") return "Respondido";
   if (interaction.status === "answered_by_team") return "Respondido por el equipo";
-  if (interaction.status === "needs_review") return "Escalado";
+  if (interaction.status === "needs_review") return "Revisión humana";
   if (interaction.status === "resolved") return "Resuelto";
   return "Pendiente";
 }
@@ -1406,7 +1406,7 @@ export function ManualManagementView({
                               : undefined;
                             const flagged = interaction.status === "needs_review" || interaction.priority === "urgent";
                             const flagLabel = [
-                              interaction.status === "needs_review" ? "Escalado" : null,
+                              interaction.status === "needs_review" ? "Revisión humana" : null,
                               `prioridad ${priorityLabel(interaction.priority).toLocaleLowerCase("es-CL")}`,
                             ].filter(Boolean).join(" · ");
                             return (
@@ -1683,8 +1683,16 @@ export function ManualManagementView({
                         <UserFocus size={16} weight="bold" aria-hidden="true" />
                         Escalar
                       </button>
-                      {/* Sin «Resolver» (pedido del usuario, noviembre 2026): el cliente sigue escribiendo
-                          después; el caso se cierra al responderlo. */}
+                      {/* «Resolver» volvió (pedido del usuario, noviembre 2026): cierra un caso que no
+                          necesita respuesta con su motivo, que es lo que cuentan los Reportes. */}
+                      <button
+                        type="button"
+                        onClick={() => openStatusAction("resolved")}
+                        disabled={!canWrite || isSaving || caseClosed}
+                      >
+                        <CheckCircle size={16} weight="bold" aria-hidden="true" />
+                        Resolver
+                      </button>
                       <button
                         className="manual-inbox-composer__save"
                         type="button"
