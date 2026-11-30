@@ -60,12 +60,6 @@ function webhookUrl(connection: WiwoTalkConnectionView): string {
 }
 
 export interface WiwoTalkPanelProps {
-  /** Clientes que se pueden conectar (los marcados «En SAC» en Clientes). */
-  brands: Array<{ id: string; name: string }>;
-  /** Todos los clientes, para nombrar conexiones de clientes que ya no están En SAC. */
-  brandLabels?: Array<{ id: string; name: string }>;
-  /** La lista se limitó a los clientes En SAC. */
-  onlySac?: boolean;
   onClose: () => void;
   /** Avisa a la vista que cambió una conexión (para releer el estado y la bandeja). */
   onChanged?: () => void;
@@ -77,14 +71,13 @@ export interface WiwoTalkPanelProps {
  * Solo admins: el token da acceso a todos los chats y contactos de la subcuenta. Se
  * guarda cifrado en la base y nunca vuelve al navegador.
  */
-export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, onChanged, onNotify }: WiwoTalkPanelProps) {
+export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelProps) {
   const [connections, setConnections] = useState<WiwoTalkConnectionView[] | null>(null);
   const [demo, setDemo] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [brandId, setBrandId] = useState("");
   const [label, setLabel] = useState("");
   const [locationId, setLocationId] = useState("");
   const [token, setToken] = useState("");
@@ -118,11 +111,6 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const brandOptions = useMemo(
-    () => [...brands].sort((left, right) => left.name.localeCompare(right.name, "es")),
-    [brands],
-  );
-  const brandName = (id: string) => (brandLabels ?? brands).find((brand) => brand.id === id)?.name ?? brands.find((brand) => brand.id === id)?.name ?? id;
 
   async function run(id: string, action: () => Promise<WiwoTalkConnectionView[]>, success?: [string, string?]) {
     setBusyId(id);
@@ -139,10 +127,10 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
-    if (!brandId || !label.trim() || !locationId.trim() || !token.trim()) return;
+    if (label.trim().length < 2 || !locationId.trim() || !token.trim()) return;
     setCreating(true);
     try {
-      const next = await createWiwoTalkConnection({ brandId, label: label.trim(), locationId: locationId.trim(), token: token.trim() });
+      const next = await createWiwoTalkConnection({ label: label.trim(), locationId: locationId.trim(), token: token.trim() });
       setConnections(next);
       const created = next.find((connection) => connection.locationId === locationId.trim());
       setShowForm(false);
@@ -196,7 +184,7 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
     try {
       await simulateWiwoTalkMessage(connection.id);
       onChanged?.();
-      onNotify("success", "Mensaje de prueba recibido", `${brandName(connection.brandId)} · revisa Gestión WhatsApp.`);
+      onNotify("success", "Mensaje de prueba recibido", `${connection.label} · revisa Gestión WhatsApp.`);
     } catch (error) {
       onNotify("warning", "No se pudo simular el mensaje", error instanceof Error ? error.message : undefined);
     } finally {
@@ -225,7 +213,7 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
           <div>
             <p className="view-header__eyebrow">Solo admins</p>
             <h2 id="wiwo-talk-title">Conexiones WiWO Talk</h2>
-            <p>Conecta el WhatsApp de cada cliente En SAC con su subcuenta de WiWO Talk (Boost) para atenderlo desde wiwo.sac.</p>
+            <p>Conecta el WhatsApp de un cliente con su subcuenta de WiWO Talk (Boost) para atenderlo desde wiwo.sac. Cada cliente puede tener la suya.</p>
           </div>
           <button className="icon-button" type="button" aria-label="Cerrar conexiones WiWO Talk" onClick={onClose}>
             <X size={16} weight="bold" aria-hidden="true" />
@@ -244,7 +232,7 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
           <ul className="whatsapp-lines__list">
             {connections.length === 0 ? (
               <li className="whatsapp-lines__empty">
-                Aún no hay clientes conectados. Para cada cliente En SAC necesitas el token de integración privada (pit-…) y el Location ID de su subcuenta en WiWO Talk.
+                Aún no hay clientes conectados. Para cada uno necesitas el token de integración privada (pit-…) y el Location ID de su subcuenta en WiWO Talk.
               </li>
             ) : connections.map((connection) => {
               const busy = busyId === connection.id;
@@ -255,8 +243,7 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
                     <div className="whatsapp-line__name">
                       <strong>{connection.label}</strong>
                       <small>
-                        {brandName(connection.brandId)}
-                        {connection.locationName ? ` · ${connection.locationName}` : ""}
+                        {connection.locationName ?? "WiWO Talk"}
                         {` · token …${connection.tokenHint}`}
                       </small>
                     </div>
@@ -373,16 +360,9 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
         {showForm ? (
           <form className="whatsapp-lines__form" onSubmit={(event) => void handleCreate(event)} autoComplete="off">
             <label className="form-field">
-              <span>{onlySac ? "Cliente En SAC" : "Cliente"}</span>
-              <select value={brandId} onChange={(event) => setBrandId(event.target.value)} required disabled={creating}>
-                <option value="">{brandOptions.length ? "Elige el cliente" : "No hay clientes En SAC"}</option>
-                {brandOptions.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
-              </select>
-              {onlySac ? <small>Solo aparecen los clientes marcados «En SAC» en Clientes.</small> : null}
-            </label>
-            <label className="form-field">
               <span>Nombre de la conexión</span>
               <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={80} placeholder="Ej.: WhatsApp del cliente" required disabled={creating} />
+              <small>Con este nombre aparece la cuenta en Gestión WhatsApp.</small>
             </label>
             <label className="form-field">
               <span>Location ID de la subcuenta</span>
@@ -412,7 +392,7 @@ export function WiwoTalkPanel({ brands, brandLabels, onlySac = false, onClose, o
             </label>
             <div className="metricool-import__actions">
               <button className="button button--secondary" type="button" onClick={() => setShowForm(false)} disabled={creating}>Cancelar</button>
-              <button className="button button--primary" type="submit" disabled={creating || !brandId || !label.trim() || !locationId.trim() || !token.trim()}>
+              <button className="button button--primary" type="submit" disabled={creating || label.trim().length < 2 || !locationId.trim() || !token.trim()}>
                 {creating ? <BusyOrb /> : <Plus size={16} weight="bold" aria-hidden="true" />}
                 {creating ? "Comprobando…" : "Conectar subcuenta"}
               </button>

@@ -1,0 +1,325 @@
+/*
+ * Escena de Navidad de WiWO Ops en wiwo.sac (componentes/modos/navidad: CSS_ESCENA, CSS_GUIRNALDA y
+ * CSS_VIDA de Ops, que allá iban en <style> en línea; aquí viven en este archivo porque la CSP de
+ * producción no permite <style> en línea). Se importa desde el chunk perezoso de la escena
+ * (components/navidad/ops/NavidadOpsRaiz.tsx), así que solo viaja cuando el estilo Navidad se
+ * enciende. La paleta de la INTERFAZ sigue en navidad.css (tokens Neo); aquí solo está la escena.
+ *
+ * Capas (de abajo arriba, en el contexto de apilamiento raíz; todo es hijo directo de <body>):
+ *   - el fondo del documento (body, opaco: el lienzo del tema);
+ *   - .escena-navidad (z -2) y, encima, la nieve y los animales (z -1): bajo TODO el contenido;
+ *   - la interfaz: barra lateral opaca, barra superior de vidrio y el velo translúcido de la página
+ *     (navidad.css), con tarjetas, chats y compositor sólidos;
+ *   - .guirnalda-navidad (z 30): cuelga del borde de arriba sobre la barra superior y bajo el panel
+ *     del caso (34), el orbe de ayuda (48), los menús (60) y los diálogos (95). Nunca recibe clics;
+ *   - .entrada-navidad (z 98), con la escena subida a z 97 solo durante la entrada diaria (~3 s).
+ * Nada de esto recibe el puntero salvo las piezas `[data-huevo]` de la escena, que HuevosNavidad
+ * busca con elementsFromPoint cuando el clic no cae sobre un control ni sobre algo opaco.
+ */
+
+/* Cada color de la escena se registra como <color>: el navegador resuelve la mezcla con la hora una
+   sola vez en la raíz de la escena y lo demás hereda el color ya resuelto. */
+@property --ne-cordillera-lejos { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-cordillera-cerca { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-cumbre { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-colina-bosque { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-colina-pueblo { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-nieve { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-nieve-sombra { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-nieve-brillo { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-bosque { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-bosque-oscuro { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-tronco { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-pino-nieve { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-casa-pared { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-casa-pared-oscura { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-techo { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-techo-nieve { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-puerta { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-chimenea { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-ventana-marco { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-ventana-fria { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-abeto { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-abeto-claro { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-abeto-sombra { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-muneco { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-muneco-sombra { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-nariz { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-bufanda { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-bufanda-b { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-sombrero { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-ramas { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-carbon { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-regalo-rojo { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-regalo-azul { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-regalo-verde { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-cinta { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-humo { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ne-sol-color { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
+/* Raíz de la escena. Los colores (--ne-*) se oscurecen de noche (--oscuridad, velo marino) y se
+   entibian en el crepúsculo (--calidez); las variables del cielo las escribe el reloj (hooks.ts). */
+.escena-navidad {
+  --velo-noche: #0a1530;
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  --ne-cordillera-lejos: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), color-mix(in srgb, var(--cielo-abajo) 38%, #c4d4e8)));
+  --ne-cordillera-cerca: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), color-mix(in srgb, var(--cielo-abajo) 18%, #a3b6d2)));
+  --ne-cumbre: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #ffffff));
+  --ne-colina-bosque: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #e3ecf6));
+  --ne-colina-pueblo: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #eef4fb));
+  --ne-nieve: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #f7fbff));
+  --ne-nieve-sombra: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #c5d6ea));
+  --ne-nieve-brillo: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #ffffff));
+  --ne-bosque: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #3a7466));
+  --ne-bosque-oscuro: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #255648));
+  --ne-tronco: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #6b4a38));
+  --ne-pino-nieve: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #f4f8fc));
+  --ne-casa-pared: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #c08a62));
+  --ne-casa-pared-oscura: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #a5714d));
+  --ne-techo: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #8b4a45));
+  --ne-techo-nieve: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #f7fbff));
+  --ne-puerta: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #6e3a3a));
+  --ne-chimenea: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #8f5f50));
+  --ne-ventana-marco: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #5a3b2e));
+  --ne-ventana-fria: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #a9c4de));
+  --ne-abeto: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #1f6a4b));
+  --ne-abeto-claro: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #2f8c62));
+  --ne-abeto-sombra: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #14503a));
+  --ne-muneco: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #ffffff));
+  --ne-muneco-sombra: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #d5e2f1));
+  --ne-nariz: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #f08a3c));
+  --ne-bufanda: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #c8323f));
+  --ne-bufanda-b: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #f4f8fc));
+  --ne-sombrero: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #2b2f3a));
+  --ne-ramas: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #6b4a38));
+  --ne-carbon: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #2b2f3a));
+  --ne-regalo-rojo: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #c8323f));
+  --ne-regalo-azul: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #3b7fc4));
+  --ne-regalo-verde: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #2f8c62));
+  --ne-cinta: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #f2c14e));
+  --ne-humo: color-mix(in srgb, var(--velo-noche) calc(var(--oscuridad, 0) * 58%), color-mix(in srgb, #ff9a6b calc(var(--calidez, 0) * 16%), #ffffff));
+  --ne-sol-color: color-mix(in srgb, #ffa05a calc(var(--calidez, 0) * 100%), #fff6d8);
+}
+.escena-navidad .pr-capa { position: absolute; inset: -16px; pointer-events: none; }
+.escena-navidad svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.escena-navidad svg.pr-viva { will-change: transform; }
+.escena-navidad .pr-caja {
+  position: absolute; bottom: 0; left: 50%; aspect-ratio: 16 / 9; container-type: inline-size; pointer-events: none;
+  width: max(100%, 177.78vh); margin-left: calc(max(100%, 177.78vh) / -2);
+}
+.escena-navidad [data-huevo] { pointer-events: auto; cursor: pointer; }
+.escena-navidad [data-astro="sol"] { transform: translate(calc(var(--sol-x, 0.5) * 1360px + 120px), calc(var(--sol-y, 0.2) * 370px + 230px)); }
+.escena-navidad [data-astro="luna"] { transform: translate(calc(var(--luna-x, 0.5) * 1360px + 120px), calc(var(--luna-y, 1) * 370px + 230px)); }
+.escena-navidad .ne-aurora-caja { position: absolute; inset: 0; pointer-events: none; opacity: calc(var(--estrellas, 0) * 0.7); }
+.escena-navidad svg.ne-aurora { will-change: opacity; }
+.escena-navidad .ne-humo { position: absolute; width: 0; height: 0; }
+.escena-navidad .ne-bocanada, .escena-navidad .ne-bocanada-extra {
+  position: absolute; left: 0; top: 0; width: 1.5cqw; translate: -50% -50%; aspect-ratio: 1; border-radius: 50%;
+  background: var(--ne-humo); opacity: 0;
+}
+.escena-navidad .ne-fugaz {
+  position: absolute; left: 0; top: 0; width: 140px; height: 2px; opacity: 0; visibility: hidden;
+  background: linear-gradient(90deg, transparent, #ffffff); border-radius: 2px;
+}
+.escena-navidad .ne-trineo {
+  position: absolute; left: 0; top: 9%; width: clamp(150px, 15vw, 250px); opacity: 0; visibility: hidden;
+}
+.escena-navidad .ne-trineo-svg { position: static; width: 100%; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .escena-navidad .ne-bocanada { animation: ne-sube 8s linear infinite; will-change: transform, opacity; }
+  .escena-navidad svg.ne-aurora { animation: ne-respira 11s ease-in-out infinite alternate; }
+  .escena-navidad [data-titileo="0"] { animation: ne-titila 2.3s ease-in-out infinite alternate; }
+  .escena-navidad [data-titileo="1"] { animation: ne-titila 3.1s ease-in-out -1.2s infinite alternate; }
+  .escena-navidad [data-titileo="2"] { animation: ne-titila 2.7s ease-in-out -0.5s infinite alternate; }
+  .escena-navidad [data-brillo="0"] { animation: ne-titila 4.2s ease-in-out infinite alternate; }
+  .escena-navidad [data-brillo="1"] { animation: ne-titila 5.4s ease-in-out -2s infinite alternate; }
+  .escena-navidad #ne-estrella-forma { transform-box: fill-box; transform-origin: center; animation: ne-late 3.6s ease-in-out infinite alternate; }
+}
+@keyframes ne-sube {
+  0% { transform: translate3d(0, 0, 0) scale(0.55); opacity: 0; }
+  12% { opacity: 0.62; }
+  33% { transform: translate3d(calc(40% * var(--lado, 1)), -210%, 0) scale(1); }
+  66% { transform: translate3d(calc(-25% * var(--lado, 1)), -520%, 0) scale(1.5); opacity: 0.34; }
+  100% { transform: translate3d(calc(90% * var(--lado, 1)), -860%, 0) scale(2.1); opacity: 0; }
+}
+@keyframes ne-respira { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes ne-titila { from { opacity: 0.45; } to { opacity: 1; } }
+@keyframes ne-late { from { transform: scale(0.94); } to { transform: scale(1.1); } }
+/* La transición de la hora va en las variables de la raíz, no en el `fill` de cada elemento. Solo
+   corre con data-listo (después de la primera escritura) y nunca con prefers-reduced-motion. */
+.escena-navidad[data-listo] {
+  transition:
+    --ne-cordillera-lejos 1.6s ease,
+    --ne-cordillera-cerca 1.6s ease,
+    --ne-cumbre 1.6s ease,
+    --ne-colina-bosque 1.6s ease,
+    --ne-colina-pueblo 1.6s ease,
+    --ne-nieve 1.6s ease,
+    --ne-nieve-sombra 1.6s ease,
+    --ne-nieve-brillo 1.6s ease,
+    --ne-bosque 1.6s ease,
+    --ne-bosque-oscuro 1.6s ease,
+    --ne-tronco 1.6s ease,
+    --ne-pino-nieve 1.6s ease,
+    --ne-casa-pared 1.6s ease,
+    --ne-casa-pared-oscura 1.6s ease,
+    --ne-techo 1.6s ease,
+    --ne-techo-nieve 1.6s ease,
+    --ne-puerta 1.6s ease,
+    --ne-chimenea 1.6s ease,
+    --ne-ventana-marco 1.6s ease,
+    --ne-ventana-fria 1.6s ease,
+    --ne-abeto 1.6s ease,
+    --ne-abeto-claro 1.6s ease,
+    --ne-abeto-sombra 1.6s ease,
+    --ne-muneco 1.6s ease,
+    --ne-muneco-sombra 1.6s ease,
+    --ne-nariz 1.6s ease,
+    --ne-bufanda 1.6s ease,
+    --ne-bufanda-b 1.6s ease,
+    --ne-sombrero 1.6s ease,
+    --ne-ramas 1.6s ease,
+    --ne-carbon 1.6s ease,
+    --ne-regalo-rojo 1.6s ease,
+    --ne-regalo-azul 1.6s ease,
+    --ne-regalo-verde 1.6s ease,
+    --ne-cinta 1.6s ease,
+    --ne-humo 1.6s ease,
+    --ne-sol-color 1.6s ease;
+}
+.escena-navidad[data-listo] stop { transition: stop-color 1.6s ease; }
+.escena-navidad[data-listo] :is(#ne-estrellas, #ne-horizonte, .ne-aurora-caja) { transition: opacity 1.6s ease; }
+.escena-navidad[data-listo] svg [data-astro] { transition: transform 4s linear, opacity 1.6s ease; }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (min-width: 768px) {
+  .escena-navidad[data-nivel="full"] .pr-capa { transition: translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: translate; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .escena-navidad, .escena-navidad stop, .escena-navidad svg [data-astro] { transition: none !important; }
+}
+
+/* ── Nevada (LienzoNieve): canvas fijo justo encima de la escena y bajo todo el contenido ── */
+.nieve-navidad {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* ── Vida en la nieve (VidaNavidad): pingüino y zorrito, como la nieve, bajo el contenido ── */
+.vida-navidad {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.vida-navidad .vn-animal { position: absolute; left: 0; bottom: 1.2vh; visibility: hidden; opacity: 0; }
+.vida-navidad .vn-zorrito { width: clamp(70px, 7vw, 118px); }
+.vida-navidad .vn-pinguino { width: clamp(34px, 3.4vw, 58px); }
+.vida-navidad svg { display: block; width: 100%; height: auto; }
+
+/* ── Guirnalda (GuirnaldaNavidad): festones de luces que cuelgan del borde de arriba, solo ≥768 px.
+   Los colores (--ng-*) siguen el TEMA de la persona (navidad.css), no la hora. ── */
+.guirnalda-navidad {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 30;
+  display: none;
+  height: 30px;
+  pointer-events: none;
+}
+@media (min-width: 768px) {
+  .guirnalda-navidad { display: block; }
+}
+.guirnalda-navidad svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.guirnalda-navidad .ng-bombilla {
+  position: absolute; width: 6px; height: 9px; translate: -50% 0;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--c); box-shadow: 0 0 7px 1px color-mix(in srgb, var(--c) 65%, transparent);
+}
+.guirnalda-navidad .ng-bombilla::before {
+  content: ""; position: absolute; left: 50%; top: -3px; width: 4px; height: 3px; translate: -50% 0;
+  border-radius: 1px; background: var(--ng-casquillo);
+}
+.guirnalda-navidad .ng-grupo { position: absolute; inset: 0; }
+@keyframes ng-titila { from { opacity: 0.55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .guirnalda-navidad .ng-grupo[data-grupo="0"] { animation: ng-titila 2.4s ease-in-out infinite alternate; }
+  .guirnalda-navidad .ng-grupo[data-grupo="1"] { animation: ng-titila 3.2s ease-in-out -1.1s infinite alternate; }
+  .guirnalda-navidad .ng-grupo[data-grupo="2"] { animation: ng-titila 2.8s ease-in-out -0.6s infinite alternate; }
+}
+
+/* ── Entrada diaria (EntradaNavidad): telón azul noche sobre la escena, ~3,2 s, se salta con un
+   clic o una tecla. Los colores son fijos: va sobre el cielo, no sobre la interfaz. ── */
+.entrada-navidad {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+.entrada-navidad__velo {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 60%, rgb(16 34 66 / 0.4), rgb(5 12 26 / 0.92));
+}
+.entrada-navidad__centro {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 64px 24px;
+}
+.entrada-navidad__halo {
+  position: absolute;
+  inset: -40px -96px;
+  opacity: 0;
+  background: radial-gradient(closest-side, rgb(5 12 26 / 0.72), rgb(5 12 26 / 0));
+}
+.entrada-navidad__titular {
+  position: relative;
+  margin: 0;
+  color: #f6fbff;
+  font-size: clamp(2rem, 1.3rem + 3.4vw, 3.8rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 2px 22px rgb(5 12 26 / 0.6);
+}
+.entrada-navidad__palabra { display: inline-block; opacity: 0; }
+.entrada-navidad__frase {
+  position: relative;
+  margin: 12px 0 0;
+  color: #ffd9a0;
+  font-size: 1.125rem;
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 1px 14px rgb(5 12 26 / 0.7);
+  opacity: 0;
+}
+.entrada-navidad__destello {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 55%, #fffdf4, #cfe3f5);
+  pointer-events: none;
+}
+
+/* La guirnalda cuelga ~26 px desde el borde de arriba: con la escena puesta, la barra superior baja
+   su contenido para que las bombillas nunca tapen el título ni los botones (solo donde se ve la
+   guirnalda). */
+@media (min-width: 768px) {
+  html:has(.guirnalda-navidad) .app-main > .topbar { padding-top: 26px; }
+}

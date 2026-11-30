@@ -1,8 +1,8 @@
 /**
  * Estilo Navidad de WiwoLab en wiwo.sac: cuándo es temporada y qué decidió cada persona.
  *
- * - La temporada es la misma de WiwoLab (29/11 → 15/12/2026, hora de Santiago, extremos inclusivos),
- *   para que todo el ecosistema WiWO cambie a la vez.
+ * - La temporada empieza con la de WiwoLab (29/11) y dura hasta el 25/12/2026 por pedido del usuario
+ *   (después viene otro diseño; hora de Santiago, extremos inclusivos).
  * - Al entrar en temporada aparece el aviso «Feliz Navidad»: la persona activa el estilo o se queda
  *   con el predeterminado. Se recuerda en este navegador por temporada (otra temporada vuelve a
  *   preguntar) y se puede cambiar cuando quiera con el botón del árbol en la barra superior.
@@ -17,9 +17,9 @@ export interface NavidadSeason {
   to: string;
 }
 
-/** Temporadas de Navidad (como DEFAULT_APP_STYLE de WiwoLab). Agregar aquí las de años siguientes. */
+/** Temporadas de Navidad (desde el inicio de WiwoLab hasta el 25/12). Agregar aquí las de años siguientes. */
 export const NAVIDAD_SEASONS: NavidadSeason[] = [
-  { from: "2026-11-29", to: "2026-12-15" },
+  { from: "2026-11-29", to: "2026-12-25" },
 ];
 
 export type NavidadDecision = "activate" | "keep-default";

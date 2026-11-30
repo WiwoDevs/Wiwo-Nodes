@@ -4,7 +4,7 @@
  *   árbol decorado con peso sobre una franja de nieve. Copo de nieve y luna completan la escena. Los
  *   colores salen de variables de navidad.css, así la misma escena es de día (claro) o de noche
  *   (oscuro).
- * Usado por: NavidadDecorations.tsx y NavidadGreeting.tsx (copiado de WiwoLab, components/navidad/navidad-art.tsx).
+ * Usado por: NavidadGreeting.tsx, el aviso «Feliz Navidad» (copiado de WiwoLab, components/navidad/navidad-art.tsx).
  * NO hace: posicionar ni animar (navidad.css).
  */
 import type { SVGProps } from 'react';
@@ -217,59 +217,6 @@ export function FarMountains({ className }: { className?: string }) {
         <path d="M40 44 L49 55 L31 55 Z" />
         <path d="M262 44 L271 55 L253 55 Z" />
       </g>
-    </svg>
-  );
-}
-
-/** Un reno en silueta de perfil (mira a la derecha): cuerpo alargado, cuello, astas y patas al trote. */
-function Reindeer({ x }: { x: number }) {
-  return (
-    <g transform={`translate(${x} 0)`} fill="var(--nv-silhouette)">
-      {/* Cuerpo. */}
-      <ellipse cx="16" cy="18" rx="14" ry="6.5" />
-      {/* Pecho/ancas más marcados. */}
-      <path d="M4 18 C2 12 8 12 10 16 Z M28 16 C32 13 32 20 28 20 Z" />
-      {/* Cuello + cabeza. */}
-      <path d="M26 14 C30 9 32 5 34 3 C36 1 39 2 38 5 C37 9 35 12 32 16 C30 19 26 18 26 14 Z" />
-      <path d="M35 3 C39 1 42 3 40 6 C39 8 36 7 34 5 Z" />
-      {/* Orejas + astas. */}
-      <path d="M36 2 L38 -6 M38 -6 L35 -8 M38 -6 L42 -7 M32 3 L30 -4 M30 -4 L27 -5 M30 -4 L33 -6"
-        stroke="var(--nv-silhouette)" strokeWidth="1.4" fill="none" strokeLinecap="round" />
-      {/* Patas al trote. */}
-      <path d="M8 23 L4 33 M13 23 L13 33 M21 23 L25 33 M25 23 L21 32"
-        stroke="var(--nv-silhouette)" strokeWidth="2.6" fill="none" strokeLinecap="round" />
-      {/* Cola. */}
-      <path d="M3 14 C-1 13 -2 17 2 18 Z" />
-    </g>
-  );
-}
-
-/**
- * Trineo de Santa tirado por dos renos, en silueta, visto de perfil (mira a la derecha). Cruza el
- * cielo por CSS. El trineo va atrás (izquierda) y los renos tiran hacia adelante (derecha).
- */
-export function SleighReindeer({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 210 56" className={className} aria-hidden>
-      {/* Trineo con Santa y saco (izquierda). */}
-      <g fill="var(--nv-silhouette)" transform="translate(4 18)">
-        {/* Patín curvo. */}
-        <path d="M2 30 C-3 30 -3 24 4 24 L46 24 C50 24 50 30 46 30 Z" />
-        {/* Cuerpo del trineo, respaldo alto atrás. */}
-        <path d="M6 24 L6 12 C6 7 9 5 15 5 L42 5 C46 5 46 9 42 11 L14 11 L14 24 Z" />
-        {/* Saco de regalos. */}
-        <path d="M8 11 C8 1 24 1 26 11 Z" />
-        {/* Santa (cuerpo + cabeza + gorro). */}
-        <path d="M28 11 C28 3 38 3 38 11 Z" />
-        <circle cx="33" cy="3" r="3.6" />
-        <path d="M30 -0.5 L37 -0.5 L34 -4 Z" />
-      </g>
-      {/* Riendas del trineo a los renos. */}
-      <path d="M52 30 C74 24 96 23 114 23 C140 23 166 23 184 23"
-        stroke="var(--nv-silhouette)" strokeWidth="1.3" fill="none" />
-      {/* Dos renos tirando (el delantero más a la derecha). */}
-      <Reindeer x={118} />
-      <Reindeer x={158} />
     </svg>
   );
 }

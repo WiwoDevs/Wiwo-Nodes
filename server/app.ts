@@ -5776,13 +5776,27 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     demoMode: config.demoMode,
     requireActor: (request) => requestActor(config, request),
     isMasterAdmin: (actor) => actor.role === "admin",
-    brandEligibility: async (brandId) => {
-      const brands = (await repository.snapshotCatalog()).brands;
-      const brand = brands.find((item) => item.id === brandId);
-      if (!brand) return "missing";
-      const anyInSac = brands.some((item) => item.account.sacChannels?.length);
-      return anyInSac && !brand.account.sacChannels?.length ? "not_in_sac" : "ok";
-    },
+    // Cada conexión de WiWO Talk trae su propia cuenta en wiwo.sac, con el nombre que se escribió.
+    createBrand: async (name) => repository.mutateCatalog((store) => {
+      const usedBrandIds = new Set(store.brands.map((brand) => brand.id));
+      const usedAccountIds = new Set(store.brands.map((brand) => brand.account.id));
+      const usedHandles = new Set(store.brands.map((brand) => brand.account.handle.toLowerCase()));
+      const slug = slugify(name) || "whatsapp";
+      const brandId = uniqueSlug(`wt-${slug}`, usedBrandIds);
+      const accountId = uniqueSlug(`${brandId}-account`, usedAccountIds);
+      let handle = `wiwo-talk-${slug}`;
+      for (let suffix = 2; usedHandles.has(handle.toLowerCase()); suffix += 1) handle = `wiwo-talk-${slug}-${suffix}`;
+      store.brands.push({
+        id: brandId,
+        name,
+        color: "#3bff00",
+        active: true,
+        resources: [],
+        account: { id: accountId, brandId, name, handle, channels: ["whatsapp"], active: true },
+      });
+      store.workflow.updatedAt = new Date().toISOString();
+      return brandId;
+    }),
   });
   wiwoTalk.startScheduler(config.whatsapp.wiwoTalkSyncMinutes);
   app.addHook("onClose", async () => wiwoTalk.stop());
