@@ -2716,6 +2716,75 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   /**
+   * Clientes por persona para supervisores y admins (pedido del usuario, noviembre 2026): ocultar
+   * a alguien del equipo los chats de ciertos clientes. Solo saca esos clientes de su alcance; la
+   * sincronización, los casos y los reportes del resto siguen igual. Un admin puede con cualquiera
+   * que no sea admin; un supervisor, solo con agentes y lectores, y solo con los clientes que él
+   * ve (lo que esté fuera de su alcance queda como estaba). Nunca con uno mismo.
+   */
+  const teamClientVisibility = async (actor: ActorContext) => {
+    const listing = await listAccessControl(identityConfig, repository, actor.email);
+    const baseOf = new Map(listing.roles.map((role) => [role.id, role.id === "admin" ? "admin" : role.baseRole]));
+    const people = listing.users.filter((user) => !user.isSelf
+      && !user.masterAdmin
+      && user.effectiveRole !== "none"
+      && baseOf.get(user.effectiveRole) !== "admin"
+      && (isFullAdmin(actor) || ["agent", "viewer"].includes(baseOf.get(user.effectiveRole) ?? "")));
+    const catalog = (await repository.snapshotCatalog()).brands
+      .filter((brand) => brand.active !== false && (actor.brandIds === "all" || actor.brandIds.includes(brand.id)));
+    const scope = new Set(catalog.map((brand) => brand.id));
+    return {
+      people,
+      scope,
+      data: {
+        people: people.map((user) => ({
+          email: user.email,
+          name: user.name,
+          roleName: listing.roles.find((role) => role.id === user.effectiveRole)?.name ?? user.effectiveRole,
+          ...(user.lastSignInAt ? { lastSignInAt: user.lastSignInAt } : {}),
+          hiddenBrandIds: user.hiddenBrandIds.filter((brandId) => scope.has(brandId)),
+          ...(user.hiddenBrandsUpdatedBy ? { hiddenBrandsUpdatedBy: user.hiddenBrandsUpdatedBy } : {}),
+          ...(user.hiddenBrandsUpdatedAt ? { hiddenBrandsUpdatedAt: user.hiddenBrandsUpdatedAt } : {}),
+        })),
+        brands: catalog
+          .map((brand) => ({ id: brand.id, name: brand.name, handle: brand.account.handle }))
+          .sort((left, right) => left.name.localeCompare(right.name, "es")),
+        canManageAll: isFullAdmin(actor),
+      },
+    };
+  };
+
+  app.get("/api/team/client-visibility", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    return { data: (await teamClientVisibility(actor)).data, meta: apiMeta(config) };
+  });
+
+  app.put("/api/team/hidden-brands", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const body = userHiddenBrandsSchema.parse(request.body);
+    const before = await teamClientVisibility(actor);
+    const target = before.people.find((user) => user.email === body.email);
+    if (!target) {
+      throw new ApiError(403, "TEAM_MEMBER_REQUIRED", isFullAdmin(actor)
+        ? "A esa persona no se le pueden ocultar clientes (no tiene acceso, es admin o eres tú)."
+        : "Solo puedes ocultar clientes a agentes y lectores, y no a ti.");
+    }
+    const outside = body.brandIds.filter((brandId) => !before.scope.has(brandId));
+    if (outside.length) throw new ApiError(422, "BRAND_NOT_FOUND", "Algún cliente de la lista no existe o no lo ves.", { brandIds: outside });
+    // Lo que está fuera del alcance de quien edita (p. ej. ocultado por un admin) se conserva.
+    const kept = target.hiddenBrandIds.filter((brandId) => !before.scope.has(brandId));
+    await repository.setUserHiddenBrands({
+      email: body.email,
+      brandIds: [...new Set([...kept, ...body.brandIds])],
+      updatedBy: actor.displayName,
+      at: new Date().toISOString(),
+    });
+    accessDirectory.invalidate();
+    request.log.info({ event: "user_hidden_brands_changed", hidden: new Set(body.brandIds).size, by: actor.userId, via: "team" }, "Clientes ocultos de una persona actualizados.");
+    return { data: (await teamClientVisibility(actor)).data, meta: apiMeta(config) };
+  });
+
+  /**
    * Campana de notificaciones: guarda hasta cuándo leyó la persona sus avisos. Solo avanza y
    * nunca más allá de ahora. Sin correo de sesión (modo local sin inicio de sesión) no hay dónde
    * guardarlo por persona y responde `stored: false`: la web lo recuerda en el navegador.

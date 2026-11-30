@@ -649,7 +649,7 @@ function PersonDrawer({ user, data, busy, roleName, roleOptions, onClose, onAppl
             <section className="users-roles-drawer__section users-roles-brands" aria-labelledby="users-roles-brands-title">
               <h3 id="users-roles-brands-title">Clientes que ve</h3>
               <p className="users-roles-drawer__hint">
-                Desmarca los clientes que esta persona no debe ver: desaparecen de su bandeja, Inicio, Clientes y Reportes. No se borra nada y solo un admin lo cambia.
+                Desmarca los clientes que esta persona no debe ver: desaparecen de su bandeja, Inicio, Clientes y Reportes. La sincronización sigue y sus datos cuentan igual en los reportes; no se borra nada. A agentes y lectores también se lo puede cambiar un supervisor.
                 {user.hiddenBrandsUpdatedBy ? ` Último cambio por ${user.hiddenBrandsUpdatedBy}${when(user.hiddenBrandsUpdatedAt) ? ` (${when(user.hiddenBrandsUpdatedAt)})` : ""}.` : ""}
               </p>
               <div className="users-roles-brands__tools">

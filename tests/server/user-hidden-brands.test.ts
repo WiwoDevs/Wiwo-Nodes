@@ -119,4 +119,49 @@ describe("clientes ocultos por persona", () => {
     expect(todos.statusCode).toBe(200);
     expect(await brandsOf(supervisor)).toContain("brand-01");
   });
+
+  it("un supervisor oculta clientes a agentes y lectores, solo dentro de lo que él ve, y los datos siguen para el resto", async () => {
+    const { app, signIn } = await makeApp();
+    const jefa = await signIn("jefa@demo.test", "Jefa Principal");
+    const supervisor = await signIn("super@demo.test", "Super Visora");
+    await app.inject({ method: "PUT", url: "/api/admin/users/role", headers: { cookie: jefa }, payload: { email: "agente@demo.test", role: "agent" } });
+    await app.inject({ method: "PUT", url: "/api/admin/users/role", headers: { cookie: jefa }, payload: { email: "otro-super@demo.test", role: "supervisor" } });
+    const agente = await signIn("agente@demo.test", "Agente Uno");
+    const brandsOf = async (cookie: string) => (await app.inject({ method: "GET", url: "/api/brands", headers: { cookie } })).json().data
+      .map((brand: { id: string }) => brand.id) as string[];
+
+    // Un agente no puede abrir ni usar Clientes por persona.
+    expect((await app.inject({ method: "GET", url: "/api/team/client-visibility", headers: { cookie: agente } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "PUT", url: "/api/team/hidden-brands", headers: { cookie: agente }, payload: { email: "agente@demo.test", brandIds: [] } })).statusCode).toBe(403);
+
+    // El supervisor ve solo agentes y lectores (ni admins, ni otros supervisores, ni a sí mismo).
+    const team = (await app.inject({ method: "GET", url: "/api/team/client-visibility", headers: { cookie: supervisor } })).json().data;
+    const emails = team.people.map((person: { email: string }) => person.email);
+    expect(emails).toContain("agente@demo.test");
+    expect(emails).not.toContain("super@demo.test");
+    expect(emails).not.toContain("otro-super@demo.test");
+    expect(emails).not.toContain("jefa@demo.test");
+    expect(team.canManageAll).toBe(false);
+    expect((await app.inject({ method: "PUT", url: "/api/team/hidden-brands", headers: { cookie: supervisor }, payload: { email: "otro-super@demo.test", brandIds: ["brand-01"] } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "PUT", url: "/api/team/hidden-brands", headers: { cookie: supervisor }, payload: { email: "jefa@demo.test", brandIds: ["brand-01"] } })).statusCode).toBe(403);
+
+    // Oculta brand-01 al agente: deja de verlo; el supervisor y la admin lo siguen viendo.
+    const saved = await app.inject({ method: "PUT", url: "/api/team/hidden-brands", headers: { cookie: supervisor }, payload: { email: "agente@demo.test", brandIds: ["brand-01"] } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.people.find((person: { email: string }) => person.email === "agente@demo.test")).toMatchObject({ hiddenBrandIds: ["brand-01"], hiddenBrandsUpdatedBy: "Super Visora" });
+    expect(await brandsOf(agente)).not.toContain("brand-01");
+    expect(await brandsOf(supervisor)).toContain("brand-01");
+    expect(await brandsOf(jefa)).toContain("brand-01");
+
+    // Lo que una admin ocultó fuera del alcance del supervisor no lo puede tocar ni ver: se conserva.
+    await app.inject({ method: "PUT", url: "/api/admin/users/hidden-brands", headers: { cookie: jefa }, payload: { email: "super@demo.test", brandIds: ["brand-02"] } });
+    await app.inject({ method: "PUT", url: "/api/admin/users/hidden-brands", headers: { cookie: jefa }, payload: { email: "agente@demo.test", brandIds: ["brand-01", "brand-02"] } });
+    expect((await app.inject({ method: "PUT", url: "/api/team/hidden-brands", headers: { cookie: supervisor }, payload: { email: "agente@demo.test", brandIds: ["brand-02"] } })).statusCode).toBe(422);
+    const cleared = await app.inject({ method: "PUT", url: "/api/team/hidden-brands", headers: { cookie: supervisor }, payload: { email: "agente@demo.test", brandIds: [] } });
+    expect(cleared.statusCode).toBe(200);
+    const listing = (await app.inject({ method: "GET", url: "/api/admin/users", headers: { cookie: jefa } })).json().data;
+    expect(listing.users.find((user: { email: string }) => user.email === "agente@demo.test").hiddenBrandIds).toEqual(["brand-02"]);
+    expect(await brandsOf(agente)).toContain("brand-01");
+    expect(await brandsOf(agente)).not.toContain("brand-02");
+  });
 });

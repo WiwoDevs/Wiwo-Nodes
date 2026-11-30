@@ -664,6 +664,12 @@ En cada solicitud de esa persona, la API quita esos clientes de su alcance de ma
 
 Respuesta: el listado de `GET /api/admin/users` más `user` con la persona actualizada.
 
+### `GET /api/team/client-visibility` y `PUT /api/team/hidden-brands`
+
+**Clientes por persona** (Supervisor o Admin): lo mismo que la ruta anterior, acotado. `GET` devuelve `{ people: [{ email, name, roleName, lastSignInAt?, hiddenBrandIds, hiddenBrandsUpdatedBy?, hiddenBrandsUpdatedAt? }], brands: [{ id, name, handle }], canManageAll }`: un admin ve a todas las personas con acceso que no son admin; un supervisor, solo a agentes y lectores (nunca a sí mismo, a otros supervisores ni a admins). `brands` son los clientes visibles que ve quien pregunta, y `hiddenBrandIds` se limita a ellos.
+
+`PUT` recibe `{ "email": string, "brandIds": string[] }` (lista vacía = ve todos los que ve quien edita). Persona fuera de su alcance: `403 TEAM_MEMBER_REQUIRED`; cliente que quien edita no ve o no existe: `422 BRAND_NOT_FOUND`. Lo que estaba oculto fuera del alcance de quien edita (p. ej. ocultado por un admin) se conserva. El efecto es el de arriba: solo cambia lo que ve esa persona; la sincronización, los casos y los reportes del resto siguen igual. Respuesta: el mismo objeto del `GET`, actualizado.
+
 ### `PUT /api/brands/:brandId/sac-usage`
 
 Marca qué redes de la cuenta usa hoy el equipo en SAC (marca «En SAC» de Clientes): `{ "channels": Channel[] }`; una lista vacía deja la cuenta como «no se usa en SAC». Cualquier admin (principal o asignado); quien no es admin recibe `403`. Se aceptan también redes aún no conectadas en la cuenta: quedan «pendientes» (la web las muestra atenuadas) y valen solas cuando se conecten en Metricool.

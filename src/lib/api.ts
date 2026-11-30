@@ -2137,3 +2137,36 @@ export async function downloadExport(filters: { from?: string; to?: string; bran
   anchor.click();
   URL.revokeObjectURL(href);
 }
+
+/** Persona del equipo a la que quien edita puede ocultar clientes (Clientes por persona). */
+export interface TeamClientPerson {
+  email: string;
+  name: string | null;
+  roleName: string;
+  lastSignInAt?: string;
+  /** Clientes ocultos dentro del alcance de quien edita. */
+  hiddenBrandIds: string[];
+  hiddenBrandsUpdatedBy?: string;
+  hiddenBrandsUpdatedAt?: string;
+}
+
+export interface TeamClientVisibility {
+  people: TeamClientPerson[];
+  brands: Array<{ id: string; name: string; handle?: string }>;
+  /** Admin: puede con cualquiera que no sea admin; supervisor: solo agentes y lectores. */
+  canManageAll: boolean;
+}
+
+/** Clientes por persona (supervisores y admins). */
+export async function getTeamClientVisibility(): Promise<TeamClientVisibility> {
+  const response = await fetch(`${API_BASE}/team/client-visibility`);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: TeamClientVisibility }).data;
+}
+
+/** Oculta a una persona del equipo estos clientes (lista vacía: ve todos los que tú ves). */
+export async function setTeamHiddenBrands(email: string, brandIds: string[]): Promise<TeamClientVisibility> {
+  const response = await fetch(`${API_BASE}/team/hidden-brands`, jsonInit("PUT", { email, brandIds }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: TeamClientVisibility }).data;
+}
