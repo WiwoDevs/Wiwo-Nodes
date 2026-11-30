@@ -2193,6 +2193,7 @@ export interface BrandAiAgentConfig {
     signOff: string;
     knowledge: string;
     neverSay: string[];
+    website?: string;
   };
   handoff: { keywords: string[]; message: string; maxAiReplies: number };
   defaultMessages: Array<{ id: string; label: string; text: string }>;
@@ -2239,4 +2240,16 @@ export async function improveAiAgentText(agent: BrandAiAgentConfig, text: string
   const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(agent.brandId)}/ai-agent/improve`, jsonInit("POST", { text, ...(instruction ? { instruction } : {}), agent: agentPayload(agent) }));
   if (!response.ok) await throwApiError(response);
   return (await response.json() as { data: { text: string } }).data.text;
+}
+
+export interface AiAgentLearnResult {
+  knowledge: string;
+  pages: Array<{ url: string; ok: boolean; reason?: string }>;
+}
+
+/** Lee con IA el sitio web de la marca y devuelve el conocimiento resumido (no lo guarda). */
+export async function learnAiAgentWebsite(brandId: string, urls: string[]): Promise<AiAgentLearnResult> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/ai-agent/learn`, jsonInit("POST", { urls }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: AiAgentLearnResult }).data;
 }

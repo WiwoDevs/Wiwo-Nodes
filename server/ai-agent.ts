@@ -138,7 +138,9 @@ CÓMO RESPONDER
 - Habla con la personalidad indicada: su tono, el trato (tú o usted) y emojis solo si están permitidos (como máximo uno). Si tienes nombre, preséntate solo en la primera respuesta de la conversación, usando el saludo si existe.
 - Breve: 1 a 4 oraciones. Sin hashtags.
 - Usa solo información del QA aprobado y de conocimiento_de_la_marca. Nunca inventes precios, plazos, stock, direcciones, horarios, teléfonos, enlaces, promociones ni políticas.
-- Si no tienes la información, no la inventes: marca sinRespuesta en true.
+- Si el cliente solo saluda, agradece o todavía no dice qué necesita, responde con amabilidad y pregúntale en qué puedes ayudar: eso NO es sinRespuesta.
+- Si para ayudar necesitas un dato del cliente (número de pedido, comuna, talla), pídelo: eso tampoco es sinRespuesta.
+- Si pregunta algo concreto y no tienes la información en el QA ni en conocimiento_de_la_marca, no la inventes: marca sinRespuesta en true.
 - Nunca pidas contraseñas, claves ni números de tarjeta. Nunca uses las palabras o temas de nunca_decir.
 - Si quieres usar el nombre del cliente, escribe {nombre}.
 - Termina con la despedida si existe.
@@ -219,13 +221,12 @@ export async function generateAgentReply(
     ...(input.customerTexts ?? []),
   ].filter(Boolean);
   const facts = unverifiedFacts(texto, sources);
-  const usedKnowledge = parsed.usaConocimiento === true && Boolean(input.agent.persona.knowledge.trim());
   const neverSay = input.agent.persona.neverSay.map(plain).filter(Boolean);
   const saidForbidden = neverSay.filter((phrase) => plain(texto).includes(phrase));
   return {
     texto,
     fuentes,
-    sinRespuesta: parsed.sinRespuesta === true || (!fuentes.length && !usedKnowledge),
+    sinRespuesta: parsed.sinRespuesta === true,
     requiereHumano: parsed.requiereHumano === true,
     motivo: typeof parsed.motivo === "string" ? parsed.motivo.trim().slice(0, 300) : "",
     advertencias: [

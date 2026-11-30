@@ -476,8 +476,9 @@ export const brandAiAgentSchema = z.object({
     emojis: z.boolean().default(false),
     greeting: z.string().trim().max(300).default(""),
     signOff: z.string().trim().max(200).default(""),
-    knowledge: z.string().trim().max(4_000).default(""),
+    knowledge: z.string().trim().max(8_000).default(""),
     neverSay: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+    website: z.string().trim().max(500).optional(),
   }).strict(),
   handoff: z.object({
     keywords: z.array(z.string().trim().min(2).max(60)).max(30).default([]),
@@ -495,6 +496,11 @@ export const brandAiAgentSchema = z.object({
 export const brandAiAgentPreviewSchema = z.object({
   message: z.string().trim().min(1).max(1_000),
   agent: brandAiAgentSchema,
+}).strict();
+
+/** Leer el sitio web de la marca con IA (direcciones públicas https, como mucho 5). */
+export const brandAiAgentLearnSchema = z.object({
+  urls: z.array(z.string().trim().min(8).max(500)).min(1).max(5),
 }).strict();
 
 /** Mejorar con IA un texto del asistente (mensaje por defecto, saludo, traspaso). */

@@ -5,9 +5,10 @@
  * una persona y entonces se lo pasa al equipo. Ver server/ai-agent.ts.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowClockwise, ChatCircleDots, MagicWand, Plus, Robot, Trash, WarningCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ChatCircleDots, Globe, MagicWand, MagnifyingGlass, Plus, Robot, Trash, WarningCircle } from "@phosphor-icons/react";
 import {
   improveAiAgentText,
+  learnAiAgentWebsite,
   listAiAgents,
   previewAiAgent,
   saveAiAgent,
@@ -17,9 +18,11 @@ import {
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
 import { BusyOrb } from "./ThinkingOrb";
+import { ProfileAvatar } from "./ProfileAvatar";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
 
+const initialsOf = (name: string) => name.split(/[\s_.-]+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("") || "?";
 const list = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
 
 function stateLabel(agent: BrandAiAgentConfig, sendsAllowed: boolean): { text: string; tone: "on" | "practice" | "off" } {
@@ -38,6 +41,8 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
   const [sample, setSample] = useState("");
   const [preview, setPreview] = useState<AiAgentPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [learning, setLearning] = useState(false);
+  const [learnPages, setLearnPages] = useState<Array<{ url: string; ok: boolean; reason?: string }> | null>(null);
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
@@ -117,6 +122,33 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
     }
   }
 
+  async function learnWebsite() {
+    if (!draft) return;
+    const urls = (draft.persona.website ?? "").split(/[\s,]+/).map((item) => item.trim()).filter(Boolean)
+      .map((item) => (/^https?:\/\//i.test(item) ? item.replace(/^http:/i, "https:") : `https://${item}`))
+      .slice(0, 5);
+    if (!urls.length) return;
+    setLearning(true);
+    setLearnPages(null);
+    try {
+      const result = await learnAiAgentWebsite(draft.brandId, urls);
+      setLearnPages(result.pages);
+      const replace = !draft.persona.knowledge.trim() || await confirmAction({
+        title: "¿Reemplazar «Lo que puede contar»?",
+        message: "La IA leyó el sitio y armó un texto nuevo. Reemplazar cambia lo que había escrito; Cancelar lo agrega al final.",
+        confirmLabel: "Reemplazar",
+      });
+      update((agent) => {
+        agent.persona.knowledge = (replace ? result.knowledge : `${agent.persona.knowledge.trim()}\n\n${result.knowledge}`).slice(0, 8000);
+      });
+      onToast({ tone: "success", title: "Sitio leído", detail: "Revisa el texto en «Lo que puede contar» y guarda para que la IA lo use." });
+    } catch (error) {
+      onToast({ tone: "warning", title: "No se pudo leer el sitio", detail: error instanceof Error ? error.message : "Error desconocido." });
+    } finally {
+      setLearning(false);
+    }
+  }
+
   async function runPreview() {
     if (!draft || !sample.trim()) return;
     setPreviewing(true);
@@ -165,22 +197,30 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
 
       <div className="ai-agent-layout">
         <aside className="panel ai-agent-brands" aria-label="Marcas">
-          <label className="users-roles-search">
+          <header className="ai-agent-brands__header">
+            <h2 className="panel__title">Marcas</h2>
+            <small>{overview ? `${overview.agents.filter((item) => item.agent.enabled).length} encendidas de ${overview.agents.length}` : ""}</small>
+          </header>
+          <label className="ai-agent-brands__search">
+            <MagnifyingGlass size={15} aria-hidden="true" />
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar marca" aria-label="Buscar marca" />
           </label>
-          <ul>
+          <ul className="ai-agent-brands__list">
             {visibleAgents.map((item) => {
               const state = stateLabel(item.agent, overview?.sendsAllowed ?? false);
               return (
                 <li key={item.agent.brandId}>
-                  <button type="button" className={item.agent.brandId === selectedId ? "is-active" : ""} aria-pressed={item.agent.brandId === selectedId} onClick={() => void choose(item.agent.brandId)}>
+                  <button type="button" className={item.agent.brandId === selectedId ? "is-active" : ""} aria-pressed={item.agent.brandId === selectedId} onClick={() => void choose(item.agent.brandId)} title={item.brandName}>
+                    <span className="ai-agent-brands__avatar" aria-hidden="true">
+                      <ProfileAvatar url={`/api/media/brand-picture/${item.agent.brandId}`} initials={initialsOf(item.brandName)} />
+                    </span>
                     <strong>{item.brandName}</strong>
                     <span className={`ai-agent-state ai-agent-state--${state.tone}`}>{state.text}</span>
                   </button>
                 </li>
               );
             })}
-            {!loading && !visibleAgents.length ? <li className="users-roles-empty">No hay marcas con Instagram o Facebook.</li> : null}
+            {!loading && !visibleAgents.length ? <li className="users-roles-empty">{query ? "Ninguna marca coincide." : "No hay marcas con Instagram o Facebook."}</li> : null}
           </ul>
         </aside>
 
@@ -231,7 +271,23 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
                 <label className="form-field"><span>Saludo de la primera respuesta</span><input value={draft.persona.greeting} maxLength={300} placeholder="Ej.: ¡Hola! Te saluda Sofi de Converse 👋" onChange={(event) => update((agent) => { agent.persona.greeting = event.target.value; })} />{improveButton("greeting", draft.persona.greeting, (value) => update((agent) => { agent.persona.greeting = value; }))}</label>
                 <label className="form-field"><span>Despedida o firma</span><input value={draft.persona.signOff} maxLength={200} placeholder="Ej.: Equipo Colbún" onChange={(event) => update((agent) => { agent.persona.signOff = event.target.value; })} /></label>
               </div>
-              <label className="form-field"><span>Lo que puede contar (además de las respuestas aprobadas de la marca)</span><textarea rows={5} maxLength={4000} value={draft.persona.knowledge} placeholder="Horarios, despachos, tallas, canales de contacto… Solo datos que estén vigentes: la IA no inventa nada fuera de esto." onChange={(event) => update((agent) => { agent.persona.knowledge = event.target.value; })} /></label>
+              <div className="ai-agent-learn">
+                <label className="form-field">
+                  <span>Sitio web de la marca</span>
+                  <input type="url" inputMode="url" value={draft.persona.website ?? ""} maxLength={500} placeholder="https://www.marca.cl (puedes separar varias páginas con comas)" onChange={(event) => update((agent) => { agent.persona.website = event.target.value; })} />
+                </label>
+                <button type="button" className="button button--secondary" onClick={() => void learnWebsite()} disabled={learning || !(draft.persona.website ?? "").trim() || !overview?.aiReady || !selected.aiAllowed} title="La IA lee las páginas públicas (tiendas, despacho, cambios, preguntas frecuentes…) y resume lo útil abajo para que lo revises">
+                  {learning ? <BusyOrb /> : <Globe size={16} aria-hidden="true" />} {learning ? "Leyendo el sitio…" : "Leer el sitio con IA"}
+                </button>
+              </div>
+              {learnPages ? (
+                <p className="ai-agent-learn__pages">
+                  Leyó {learnPages.filter((page) => page.ok).length} de {learnPages.length} páginas.
+                  {learnPages.some((page) => !page.ok) ? ` Sin leer: ${learnPages.filter((page) => !page.ok).map((page) => `${page.url.replace(/^https:\/\//, "")} (${page.reason ?? "error"})`).join(", ")}.` : ""}
+                  {" "}Revisa el texto antes de guardar: la IA solo usará lo que quede aquí.
+                </p>
+              ) : null}
+              <label className="form-field"><span>Lo que puede contar (además de las respuestas aprobadas de la marca)</span><textarea rows={8} maxLength={8000} value={draft.persona.knowledge} placeholder="Horarios, despachos, tallas, canales de contacto… Solo datos que estén vigentes: la IA no inventa nada fuera de esto." onChange={(event) => update((agent) => { agent.persona.knowledge = event.target.value; })} /></label>
               <label className="form-field"><span>Nunca dice (separado por comas)</span><input value={draft.persona.neverSay.join(", ")} placeholder="Ej.: gratis, garantizado, competencia" onChange={(event) => update((agent) => { agent.persona.neverSay = list(event.target.value); })} /></label>
             </section>
 
