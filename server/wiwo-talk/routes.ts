@@ -23,11 +23,8 @@ export interface WiwoTalkRouteDeps {
   demoMode: boolean;
   requireActor: (request: FastifyRequest) => ActorContext;
   isMasterAdmin: (actor: ActorContext) => boolean;
-  /**
-   * Si el cliente se puede conectar: tiene que existir y, cuando hay clientes marcados «En SAC»
-   * en Clientes, ser uno de ellos (WiWO Talk es para los clientes que el equipo atiende en SAC).
-   */
-  brandEligibility: (brandId: string) => Promise<"ok" | "missing" | "not_in_sac">;
+  /** Crea la cuenta de wiwo.sac de una conexión (con su nombre) y devuelve su id. */
+  createBrand: (name: string) => Promise<string>;
 }
 
 const idParams = z.object({ id: z.string().uuid() }).strict();
@@ -35,8 +32,7 @@ const locationId = z.string().trim().regex(/^[A-Za-z0-9_-]{6,64}$/, "Location ID
 // El token de integración privada se ve como "pit-…". Se acepta cualquier token sin espacios.
 const token = z.string().trim().min(16).max(256).regex(/^\S+$/, "El token no puede tener espacios.");
 const createBody = z.object({
-  brandId: z.string().trim().min(1).max(120),
-  label: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(2).max(80),
   locationId,
   token,
 }).strict();
@@ -75,12 +71,9 @@ export function registerWiwoTalkRoutes(app: FastifyInstance, deps: WiwoTalkRoute
   app.post("/api/wiwo-talk/connections", async (request, reply) => {
     const actor = requireMaster(request);
     const body = createBody.parse(request.body);
-    const eligibility = await deps.brandEligibility(body.brandId);
-    if (eligibility === "missing") throw new ApiError(404, "BRAND_NOT_FOUND", "El cliente no existe.");
-    if (eligibility === "not_in_sac") {
-      throw new ApiError(422, "WIWO_TALK_BRAND_NOT_IN_SAC", "Solo se conectan clientes marcados «En SAC» en Clientes.");
-    }
-    const connection = await service.create({ ...body, createdBy: actor.email ?? actor.userId }).catch(asApiError);
+    const connection = await service
+      .create({ ...body, createdBy: actor.email ?? actor.userId, createBrand: deps.createBrand })
+      .catch(asApiError);
     request.log.info({ event: "wiwo_talk_connection_created", connectionId: connection.id }, "Conexión de WiWO Talk creada.");
     return reply.code(201).send({ data: { connections: await listView() }, meta: { ...meta(), connectionId: connection.id } });
   });

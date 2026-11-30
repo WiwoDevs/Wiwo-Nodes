@@ -222,12 +222,21 @@ export class WiwoTalkService {
     }
   }
 
-  async create(input: { brandId: string; label: string; locationId: string; token: string; createdBy: string }): Promise<WiwoTalkConnection> {
+  /**
+   * Conecta una subcuenta. `createBrand` crea la cuenta de wiwo.sac que guardará sus chats, con el
+   * nombre de la conexión; se llama solo después de comprobar el token y que la subcuenta no esté ya
+   * conectada, así un error no deja cuentas sin conexión.
+   */
+  async create(input: { label: string; locationId: string; token: string; createdBy: string; createBrand: (name: string) => Promise<string> }): Promise<WiwoTalkConnection> {
+    if ((await this.list()).some((connection) => connection.locationId === input.locationId)) {
+      throw new WiwoTalkServiceError(409, "WIWO_TALK_LOCATION_TAKEN", "Esa subcuenta ya está conectada.");
+    }
     const location = await this.verify(input.token, input.locationId);
+    const brandId = await input.createBrand(input.label);
     const at = new Date(this.now()).toISOString();
     const connection = await this.save({
       id: randomUUID(),
-      brandId: input.brandId,
+      brandId,
       label: input.label,
       locationId: input.locationId,
       ...(location.name ? { locationName: location.name } : {}),

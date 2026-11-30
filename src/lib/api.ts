@@ -1744,7 +1744,7 @@ async function sendWiwoTalk(path: string, method: "POST" | "PUT" | "DELETE", bod
   return (await response.json() as { data: { connections: WiwoTalkConnectionView[] } }).data.connections;
 }
 
-export function createWiwoTalkConnection(input: { brandId: string; label: string; locationId: string; token: string }): Promise<WiwoTalkConnectionView[]> {
+export function createWiwoTalkConnection(input: { label: string; locationId: string; token: string }): Promise<WiwoTalkConnectionView[]> {
   return sendWiwoTalk("", "POST", input);
 }
 

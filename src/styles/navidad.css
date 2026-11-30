@@ -1,9 +1,13 @@
 /*
- * Estilo Navidad, copiado de WiwoLab (apps/web/src/components/navidad/navidad.css) y adaptado a
- * wiwo.sac: tema oscuro por defecto (claro = data-theme="light"), escena detrás de .app-main y la
- * paleta aplicada a los tokens Neo (al final del archivo).
+ * Estilo Navidad de wiwo.sac. Este archivo tiene:
+ * - la paleta del aviso «Feliz Navidad» (copiado de WiwoLab, apps/web/src/components/navidad/navidad.css)
+ *   y sus dibujos (NavidadGreeting.tsx, NavidadArt.tsx: clases nv-*);
+ * - al final, la paleta de Navidad aplicada a los tokens Neo de la interfaz (tema oscuro por defecto,
+ *   claro = data-theme="light"), los colores de la guirnalda de la escena y el velo de la página.
+ * La escena de fondo es la de WiWO Ops (components/navidad/ops) y su CSS vive en navidad-ops.css,
+ * que solo se descarga con el estilo encendido.
  *
- * Estilo Navidad (components/navidad/*): guirnalda de luces, árbol y nieve.
+ * Aviso «Feliz Navidad»: guirnalda de luces, árbol y nieve.
  * Punto de vista: verde pino protagonista, rojo de acento, dorado en las luces.
  * - Tema claro = día nevado: fondo frío muy claro, nieve, verde pino.
  * - Tema oscuro = nochebuena: verde-noche profundo con estrellas, luces más brillantes.
@@ -29,7 +33,6 @@ html.nv-season[data-theme="light"] {
   --nv-red: #C1121F;
   --nv-gold: #E0A72E;
   --nv-cord: #3A4A44;              /* cable de la guirnalda */
-  --nv-star: rgba(255, 255, 255, .95);
   --nv-flake: #8FB8D6;            /* copo que cae: azul hielo, se ve sobre blanco */
   /* Pueblito (día): casas cálidas con techo marrón y ventanas doradas. */
   --nv-house: #C9623A;
@@ -39,8 +42,6 @@ html.nv-season[data-theme="light"] {
   /* Fondo (día): montañas frías lejanas y silueta del trineo. */
   --nv-mtn: #B9CEDC;
   --nv-mtn-back: #D2E0EA;
-  --nv-silhouette: #51708A;       /* trineo lejano, azul frío (no negro de día) */
-  --nv-smoke: rgba(120, 140, 150, .35);
   /* Aurora (día): muy sutil, apenas un velo frío. */
   --nv-aurora-1: rgba(90, 200, 170, .16);
   --nv-aurora-2: rgba(120, 160, 230, .14);
@@ -61,7 +62,6 @@ html.nv-season:not([data-theme="light"]) {
   --nv-red: #E2455A;                /* más luminoso de noche */
   --nv-gold: #F0C45A;
   --nv-cord: rgba(240, 233, 220, .42);
-  --nv-star: rgba(240, 240, 255, .95);
   --nv-flake: rgba(230, 238, 246, .9);
   /* Pueblito (noche): casas en sombra con ventanas cálidas encendidas (el corazón de la escena). */
   --nv-house: #2A3340;
@@ -71,27 +71,11 @@ html.nv-season:not([data-theme="light"]) {
   /* Fondo (noche): montañas azul-noche y trineo en silueta oscura. */
   --nv-mtn: #16304A;
   --nv-mtn-back: #1E3A58;
-  --nv-silhouette: #0A1420;
-  --nv-smoke: rgba(200, 215, 225, .18);
   /* Aurora (noche): protagonista del cielo, verde→cian→violeta. */
   --nv-aurora-1: rgba(60, 240, 165, .5);
   --nv-aurora-2: rgba(80, 180, 245, .44);
   --nv-aurora-3: rgba(175, 120, 245, .4);
 }
-
-/* ── Escena de fondo (DETRÁS del contenido) ─────────────────────────────────────────────────────
-   A diferencia de Halloween/Primavera (adornos chicos de borde, z-index 30), Navidad es una escena
-   completa que cubre todo el ancho (cielo, cordillera, pueblito). Por eso va DETRÁS del contenido
-   (z-index 0, bajo el header) y el <main> se eleva (relative z-10 en app-shell): así los adornos se
-   ven de fondo sin tapar nunca las tarjetas ni el chat. No captura clics. */
-.nv-decor {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: -1;
-}
-
 
 /* ── CAPA 1 · Cielo: aurora boreal + estrellas (la atmósfera del fondo) ── */
 .nv-sky {
@@ -141,56 +125,6 @@ html.nv-season:not([data-theme="light"]) {
   opacity: .95;
   -webkit-mask-image: linear-gradient(to top, #000 68%, transparent 100%);
   mask-image: linear-gradient(to top, #000 68%, transparent 100%);
-}
-
-/* ── Trineo que cruza el cielo cada tanto (SOLO de noche) ── */
-.nv-sleigh { display: none; }
-html.nv-season:not([data-theme="light"]) .nv-sleigh {
-  display: block;
-  position: absolute;
-  top: 12%;
-  left: -16%;
-  width: clamp(90px, 13vw, 160px);
-  animation: nv-sleigh-cross 26s linear infinite;
-}
-.nv-sleigh-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,.2));
-  animation: nv-sleigh-bob 2.4s cubic-bezier(.37,0,.63,1) infinite;
-}
-
-/* ── Humo de chimeneas (sale de los techos del pueblito, franja baja) ── */
-.nv-smoke {
-  position: absolute;
-  bottom: clamp(44px, 7vh, 64px);
-  width: 12px;
-  height: 40px;
-  z-index: 2;
-}
-.nv-smoke span {
-  position: absolute;
-  left: 4px;
-  bottom: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--nv-smoke);
-  animation: nv-smoke-rise 6s cubic-bezier(.4,0,.6,1) infinite;
-}
-.nv-smoke span:nth-child(2) { animation-delay: 2s; }
-.nv-smoke span:nth-child(3) { animation-delay: 4s; }
-
-/* ── Destellos sobre la escena ── */
-.nv-sparkles { position: absolute; inset: 0; }
-.nv-sparkle {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0%, rgba(255,255,255,.5) 40%, transparent 70%);
-  box-shadow: 0 0 6px rgba(255, 255, 255, .8);
-  opacity: 0;
-  animation: nv-sparkle-pop 3s ease-in-out infinite;
 }
 
 /* Protagonista: guirnalda de luces en el borde de arriba, a todo el ancho.
@@ -247,16 +181,6 @@ html.nv-season:not([data-theme="light"]) .nv-garland-cord {
 .nv-bulb-2 .nv-bulb-svg { animation-delay: .7s; }
 .nv-bulb-3 .nv-bulb-svg { animation-delay: 1.4s; }
 
-/* Pie: una franja BAJA de nieve + pueblito pegado al borde inferior. La escena vive solo en los
-   ~80px del fondo, por DEBAJO del input del chat (que está más arriba): así nunca lo tapa. El árbol,
-   más alto, va pegado al borde izquierdo (donde no hay input). */
-.nv-ground {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: clamp(80px, 12vh, 120px);
-}
 .nv-snowground {
   position: absolute;
   left: 0;
@@ -335,14 +259,6 @@ html.nv-season:not([data-theme="light"]) .nv-night {
   filter: drop-shadow(0 0 22px rgba(240, 236, 214, .28)) drop-shadow(0 0 60px rgba(210, 220, 245, .18));
   animation: nv-moon-breathe 4.5s cubic-bezier(.37,0,.63,1) infinite;
 }
-.nv-star {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--nv-star);
-  box-shadow: 0 0 4px var(--nv-star);
-  animation: nv-star-twinkle 5s cubic-bezier(.37,0,.63,1) infinite;
-}
-
 /* ── Keyframes (transform/opacity solamente) ── */
 @keyframes nv-fall {
   from { transform: translateY(0) translateX(0) rotate(0); }
@@ -364,10 +280,6 @@ html.nv-season:not([data-theme="light"]) .nv-night {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.05); }
 }
-@keyframes nv-star-twinkle {
-  0%, 100% { opacity: .95; }
-  50% { opacity: .35; }
-}
 @keyframes nv-moon-breathe {
   0%, 100% { filter: drop-shadow(0 0 22px rgba(240,236,214,.28)) drop-shadow(0 0 60px rgba(210,220,245,.18)); transform: scale(1); }
   50% { filter: drop-shadow(0 0 30px rgba(240,236,214,.4)) drop-shadow(0 0 80px rgba(210,220,245,.26)); transform: scale(1.01); }
@@ -378,33 +290,10 @@ html.nv-season:not([data-theme="light"]) .nv-night {
   50% { transform: scaleY(1.12) skewX(2deg); opacity: .95; }
   100% { transform: scaleY(1.04) skewX(4deg); opacity: .7; }
 }
-/* Trineo: cruza de izquierda a derecha y sale; luego espera (pausa) antes de volver a entrar. */
-@keyframes nv-sleigh-cross {
-  0% { transform: translateX(0) translateY(0); }
-  46% { transform: translateX(132vw) translateY(-5vh); }  /* sube un poco al alejarse */
-  47%, 100% { transform: translateX(132vw) translateY(-5vh); opacity: 0; }
-}
-@keyframes nv-sleigh-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-/* Humo: sube, se agranda y se desvanece. */
-@keyframes nv-smoke-rise {
-  0% { transform: translateY(0) scale(.6); opacity: 0; }
-  20% { opacity: 1; }
-  100% { transform: translateY(-54px) translateX(6px) scale(1.8); opacity: 0; }
-}
-/* Destello: aparece, brilla y se va (con un giro para dar chispa). */
-@keyframes nv-sparkle-pop {
-  0%, 100% { opacity: 0; transform: scale(.3) rotate(0); }
-  50% { opacity: 1; transform: scale(1) rotate(45deg); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .nv-flake, .nv-bulb-1, .nv-bulb-2, .nv-bulb-3, .nv-orb, .nv-tree-star, .nv-moon, .nv-star,
-  .nv-aurora, .nv-sleigh, .nv-sleigh-svg, .nv-smoke span, .nv-sparkle { animation: none; }
+  .nv-flake, .nv-bulb-1, .nv-bulb-2, .nv-bulb-3, .nv-orb, .nv-tree-star, .nv-moon,
+  .nv-aurora { animation: none; }
   .nv-bulb-1, .nv-bulb-2, .nv-bulb-3 { opacity: 1; }
-  .nv-sleigh { opacity: 0; }      /* sin cruzar: fuera de escena */
-  .nv-sparkle { opacity: .6; }
 }
 
 /* ── Aviso de bienvenida de Navidad ───────────────────────────────────────────── */
@@ -645,18 +534,54 @@ html.nv-season[data-theme="light"] {
   --hover: #e9f3ef;
 }
 
-/* El cielo de la escena reemplaza el lavado de marca del fondo. */
+/* El cielo de la escena reemplaza el lavado de marca del fondo. El color del lienzo lo pinta <html>
+   (el fondo del lienzo, debajo de todo) y <body> no pinta nada: un fondo propio de <body> se pinta
+   ENCIMA de las capas con z-index negativo y taparía la escena de Ops. */
+html.nv-season,
+html.nv-season[data-theme="light"] {
+  background: var(--bg);
+}
 html.nv-season body,
 html.nv-season[data-theme="light"] body {
-  background-image: none;
-  background-color: var(--bg);
+  background: transparent;
 }
 
-/* La escena va detrás del contenido del área principal: .app-main aísla su contexto de apilamiento y
-   la escena (z-index -1) queda sobre su fondo transparente y bajo las tarjetas. */
+/* Guirnalda de la escena de Ops (GuirnaldaNavidad): sigue el TEMA de la persona, no la hora. */
+html.nv-season:not([data-theme="light"]) {
+  --ng-cable: #5c7f6e;
+  --ng-casquillo: #8a9c90;
+  --ng-bombilla-rojo: #ff7c86;
+  --ng-bombilla-dorado: #ffd27a;
+  --ng-bombilla-verde: #7fdca5;
+  --ng-bombilla-azul: #8dbbff;
+}
+html.nv-season[data-theme="light"] {
+  --ng-cable: #3c5a4c;
+  --ng-casquillo: #6b7a6f;
+  --ng-bombilla-rojo: #e04a58;
+  --ng-bombilla-dorado: #db9a0e;
+  --ng-bombilla-verde: #3fa672;
+  --ng-bombilla-azul: #3e86d1;
+}
+
+/*
+ * Velo de la página (como el --pagina-alfa de Ops): la escena de Ops es una capa fija bajo toda la
+ * interfaz (navidad-ops.css), y el texto nunca va directo sobre ella. El área de contenido lleva un
+ * velo translúcido del lienzo del tema; la barra lateral sigue opaca y las tarjetas sólidas. El velo
+ * empieza bajo la barra superior (--nv-alto-barra, medido por NavidadOpsRaiz), así la barra de
+ * vidrio (82 % + desenfoque) deja ver la escena suave. Con menos transparencia, todo opaco.
+ */
+html.nv-season {
+  --nv-velo-pagina: color-mix(in srgb, var(--bg) 84%, transparent);
+}
 html.nv-season .app-main {
-  position: relative;
-  isolation: isolate;
+  background: linear-gradient(to bottom, transparent var(--nv-alto-barra, 0px), var(--nv-velo-pagina) var(--nv-alto-barra, 0px));
+}
+@media (prefers-reduced-transparency: reduce) {
+  html.nv-season .app-main,
+  html.nv-season .topbar {
+    background: var(--bg);
+  }
 }
 
 /* Botón del árbol (barra superior): en temporada, el estilo encendido se marca en dorado. */

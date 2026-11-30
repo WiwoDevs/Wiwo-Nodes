@@ -111,6 +111,7 @@ import type { BrandAccount, BrandAdminInput, BrandResourceKind, Interaction, Int
 import { platformLabel } from "./components/SocialPlatformIcon";
 import { confirmAction } from "./lib/confirm";
 import { useMinuteTick } from "./lib/use-minute-tick";
+import { greetingNameOf } from "./lib/greeting";
 import { readWorkScope, writeWorkScope, type WorkScope } from "./lib/work-scope";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { OrbLoader, BusyOrb } from "./components/ThinkingOrb";
@@ -250,7 +251,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   },
   "manual-whatsapp": {
     title: "Gestión de WhatsApp",
-    description: "Chats de WhatsApp de los clientes En SAC (WiWO Talk), por contacto",
+    description: "Chats de WhatsApp de los clientes conectados por WiWO Talk, por contacto",
   },
   "manual-comments": {
     title: "Gestión de comentarios",
@@ -523,6 +524,8 @@ export function App({ onSignOut, sessionActor }: {
   const manualPostCommentsRequestSequence = useRef(0);
   const selectedInteractionIdRef = useRef<string | null>(null);
   const showPlatformToast = useCallback((payload: AppToast) => setToast(payload), []);
+  // Avisos de los huevos de pascua del estilo Navidad (campanillas): breves y sin sonido.
+  const showNavidadNotice = useCallback((title: string) => setToast({ tone: "success", sound: false, title, detail: "" }), []);
 
   const page = pageTitles[view];
   // Credenciales y variables solo para admin; el servidor tampoco las entrega a otros roles.
@@ -2337,7 +2340,7 @@ export function App({ onSignOut, sessionActor }: {
       </aside>
 
       <main className="app-main" id="main-content">
-        <NavidadTheme />
+        <NavidadTheme nombre={greetingNameOf(visibleData.actor.displayName)} onAviso={showNavidadNotice} />
         <header className="topbar">
           <div className="topbar-wordmark">
             <span className="wiwo-logo" role="img" aria-label="wiwo.sac" />
@@ -2577,11 +2580,11 @@ export function App({ onSignOut, sessionActor }: {
                 isLoadingOlderMessages: isLoadingOlderWhatsApp,
                 heading: {
                   title: "Gestión de WhatsApp",
-                  description: "Chats de WhatsApp de los clientes En SAC conectados por WiWO Talk, por contacto.",
+                  description: "Chats de WhatsApp de los clientes conectados por WiWO Talk, por contacto.",
                 },
                 emptyAccounts: canHideBrands
-                  ? { title: "Aún no hay clientes con WhatsApp", detail: "Conecta un cliente En SAC en «WiWO Talk» con el token de su subcuenta." }
-                  : { title: "Aún no hay clientes con WhatsApp", detail: "Un admin debe conectar cada cliente En SAC en WiWO Talk." },
+                  ? { title: "Aún no hay clientes con WhatsApp", detail: "Conecta un cliente en «WiWO Talk» con el token de su subcuenta." }
+                  : { title: "Aún no hay clientes con WhatsApp", detail: "Un admin debe conectar el WhatsApp de cada cliente en WiWO Talk." },
                 headerActions: (
                   <div className="manual-inbox-whatsapp-actions">
                     {selectedManualAccount && whatsappAccounts.find((account) => account.id === selectedManualAccount.id)?.channels[0]?.status === "disconnected" ? (
@@ -2741,13 +2744,6 @@ export function App({ onSignOut, sessionActor }: {
       ) : null}
       {showWiwoTalk && canHideBrands ? (
         <WiwoTalkPanel
-          // WiWO Talk es para los clientes que el equipo atiende en SAC: solo se eligen los marcados
-          // «En SAC» en Clientes (si ninguno está marcado, todos).
-          brands={(operationalAccounts.some((account) => account.sacChannels?.length)
-            ? operationalAccounts.filter((account) => account.sacChannels?.length)
-            : operationalAccounts).map((account) => ({ id: account.brandId ?? account.id, name: account.name }))}
-          onlySac={operationalAccounts.some((account) => account.sacChannels?.length)}
-          brandLabels={operationalAccounts.map((account) => ({ id: account.brandId ?? account.id, name: account.name }))}
           onClose={() => {
             setShowWiwoTalk(false);
             void refreshWhatsAppStatus();
@@ -2755,6 +2751,8 @@ export function App({ onSignOut, sessionActor }: {
           onChanged={() => {
             void refreshWhatsAppStatus();
             void syncInboxChanges();
+            // La conexión crea su cuenta: se relee la lista de cuentas para que aparezca.
+            void refreshOperationalData();
           }}
           onNotify={(tone, title, detail) => setToast({ tone, title, detail: detail ?? "" })}
         />

@@ -93,7 +93,7 @@ async function connect(app: SacFlowApp, person: Record<string, string>) {
     method: "POST",
     url: "/api/wiwo-talk/connections",
     headers: person,
-    payload: { brandId: "brand-01", label: "WhatsApp MG", locationId: LOCATION, token: TOKEN },
+    payload: { label: "WhatsApp MG", locationId: LOCATION, token: TOKEN },
   });
   expect(created.statusCode).toBe(201);
   return created.json().meta.connectionId as string;
@@ -105,7 +105,7 @@ describe("WiWO Talk (HighLevel simulado)", () => {
     const id = await connect(app, person);
     const listed = await app.inject({ method: "GET", url: "/api/wiwo-talk/connections", headers: person });
     expect(listed.json().data.connections[0]).toMatchObject({
-      id, brandId: "brand-01", locationId: LOCATION, locationName: "Subcuenta ficticia", tokenHint: TOKEN.slice(-4), status: "active",
+      id, label: "WhatsApp MG", brandId: expect.stringMatching(/^wt-/), locationId: LOCATION, locationName: "Subcuenta ficticia", tokenHint: TOKEN.slice(-4), status: "active",
       webhookPath: `/api/webhooks/wiwo-talk/${id}`,
     });
     expect(listed.body).not.toContain(TOKEN);
@@ -116,7 +116,7 @@ describe("WiWO Talk (HighLevel simulado)", () => {
       method: "POST",
       url: "/api/wiwo-talk/connections",
       headers: person,
-      payload: { brandId: "brand-01", label: "Otra", locationId: "LOCficticia0002", token: "pit-token-que-no-sirve-000000" },
+      payload: { label: "Otra", locationId: "LOCficticia0002", token: "pit-token-que-no-sirve-000000" },
     });
     expect(bad.statusCode).toBe(422);
     expect(bad.json().error.code).toBe("WIWO_TALK_TOKEN_INVALID");
@@ -125,7 +125,7 @@ describe("WiWO Talk (HighLevel simulado)", () => {
       method: "POST",
       url: "/api/wiwo-talk/connections",
       headers: person,
-      payload: { brandId: "brand-01", label: "Repetida", locationId: LOCATION, token: TOKEN },
+      payload: { label: "Repetida", locationId: LOCATION, token: TOKEN },
     });
     expect(twice.statusCode).toBe(409);
   });
@@ -220,25 +220,20 @@ describe("WiWO Talk (HighLevel simulado)", () => {
     expect(JSON.stringify(conversation)).toContain("wiwo_talk");
   });
 
-  it("con clientes marcados En SAC, solo se conectan esos", async () => {
+  it("crea una cuenta con el nombre de la conexión, sin dejar cuentas huérfanas", async () => {
     const { app, person } = await liveApp();
-    const marcada = await app.inject({ method: "PUT", url: "/api/brands/brand-02/sac-usage", headers: person, payload: { channels: ["instagram"] } });
-    expect(marcada.statusCode).toBe(200);
-    const fuera = await app.inject({
-      method: "POST",
-      url: "/api/wiwo-talk/connections",
-      headers: person,
-      payload: { brandId: "brand-01", label: "Fuera de SAC", locationId: LOCATION, token: TOKEN },
-    });
-    expect(fuera.statusCode).toBe(422);
-    expect(fuera.json().error.code).toBe("WIWO_TALK_BRAND_NOT_IN_SAC");
-    const enSac = await app.inject({
-      method: "POST",
-      url: "/api/wiwo-talk/connections",
-      headers: person,
-      payload: { brandId: "brand-02", label: "Cliente En SAC", locationId: LOCATION, token: TOKEN },
-    });
-    expect(enSac.statusCode).toBe(201);
+    const brandsNamed = async (name: string) => ((await app.inject({ method: "GET", url: "/api/brands", headers: person })).json().data as Array<{ id: string; name: string; account: { channels: string[] } }>)
+      .filter((brand) => brand.name === name);
+    await connect(app, person);
+    const created = await brandsNamed("WhatsApp MG");
+    expect(created).toHaveLength(1);
+    expect(created[0]!.id).toMatch(/^wt-/);
+    expect(created[0]!.account.channels).toEqual(["whatsapp"]);
+    // Un token malo o una subcuenta ya conectada no crean cuentas.
+    await app.inject({ method: "POST", url: "/api/wiwo-talk/connections", headers: person, payload: { label: "Token malo", locationId: "LOCficticia0004", token: "pit-token-que-no-sirve-000000" } });
+    await app.inject({ method: "POST", url: "/api/wiwo-talk/connections", headers: person, payload: { label: "Repetida", locationId: LOCATION, token: TOKEN } });
+    expect(await brandsNamed("Token malo")).toHaveLength(0);
+    expect(await brandsNamed("Repetida")).toHaveLength(0);
   });
 
   it("lee los ids del aviso con los nombres del workflow o de HighLevel", () => {
