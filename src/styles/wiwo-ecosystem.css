@@ -3451,8 +3451,27 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-dm-offer__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .comment-dm-offer__actions a { display: inline-flex; align-items: center; gap: 4px; color: var(--neo-link); font-size: 12px; }
 .comment-dm-offer__paused { color: #f5a524; font-size: 12px; }
-.comment-dm-offer__grid { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)); gap: 10px; }
+.comment-dm-offer__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.comment-dm-offer__grid > .form-field:first-child { grid-column: 1 / -1; }
 .comment-dm-offer__grid .form-field span { display: inline-flex; align-items: center; gap: 4px; }
+/* Nada se sale de la tarjeta: los hijos de grilla no imponen su ancho mínimo (los campos de fecha
+   del navegador son anchos) y el encabezado baja las acciones a otra línea cuando no caben. */
+.comment-dm-step, .comment-dm-editor { grid-template-columns: minmax(0, 1fr); }
+.comment-dm-step > *, .comment-dm-editor > *, .comment-dm-offer > *, .comment-dm-offer__body > * { min-width: 0; }
+.comment-dm-offer input, .comment-dm-offer textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.comment-dm-offer__body { container-type: inline-size; }
+.comment-dm-offer__title strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+@container (max-width: 520px) {
+  .comment-dm-offer__body > header { flex-direction: column; align-items: stretch; }
+  .comment-dm-offer__actions { justify-content: flex-start; }
+}
+@media (max-width: 1500px) {
+  .comment-dm-offer { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+  .comment-dm-offer__media { width: 72px; }
+}
+@container (max-width: 340px) {
+  .comment-dm-offer__grid { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Teléfono de ejemplo (pantalla clara en ambos temas, como el de Vistasocial). */
 .comment-dm-phone-wrap { position: sticky; top: 92px; display: grid; justify-items: center; gap: 12px; }
@@ -3514,9 +3533,19 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-dm-connections__status--warn { color: #f5a524; }
 .comment-dm-connections__body { display: grid; gap: 10px; padding: 0 14px 14px; }
 
-@media (max-width: 1280px) {
+/* En laptops (1366 px) el editor necesita el ancho: lista de marcas y teléfono más angostos. */
+.comment-dm-view .ai-agent-layout { grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); }
+@media (max-width: 1500px) {
+  .comment-dm-workspace { grid-template-columns: minmax(0, 1fr) 240px; }
+  .comment-dm-phone { max-width: 240px; }
+  .comment-dm-phone__screen { min-height: 360px; }
+}
+@media (max-width: 1180px) {
   .comment-dm-workspace { grid-template-columns: minmax(0, 1fr); }
   .comment-dm-phone-wrap { position: static; }
+}
+@media (max-width: 900px) {
+  .comment-dm-view .ai-agent-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .comment-dm-scope { grid-template-columns: minmax(0, 1fr); }
