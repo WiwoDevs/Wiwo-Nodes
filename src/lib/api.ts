@@ -143,7 +143,7 @@ type ApiInteraction = {
   critical?: boolean;
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
-  commentDm?: { at: string; text?: string; practice?: boolean };
+  commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
 };
 
 type ApiInboxContact = {
@@ -2268,16 +2268,20 @@ export interface CommentDmConnectionView {
   lastError?: string;
   lastErrorAt?: string;
   lastWebhookAt?: string;
+  /** Qué pasó con el último aviso (sin texto del cliente). */
+  lastResult?: { at: string; outcome: "sent" | "practice" | "skipped"; reason?: string };
   updatedAt: string;
   webhookPath: string;
   /** Solo para admins. */
   webhookSecret?: string;
 }
 
-export async function getCommentDmConnection(brandId: string): Promise<CommentDmConnectionView | null> {
+/** Conexión de la marca y si el servidor deja salir la respuesta privada (si no, modo práctica). */
+export async function getCommentDmConnection(brandId: string): Promise<{ connection: CommentDmConnectionView | null; sendsAllowed: boolean }> {
   const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/comment-dm/connection`);
   if (!response.ok) await throwApiError(response);
-  return (await response.json() as { data: { connection: CommentDmConnectionView | null } }).data.connection;
+  const data = (await response.json() as { data: { connection: CommentDmConnectionView | null; sendsAllowed?: boolean } }).data;
+  return { connection: data.connection, sendsAllowed: data.sendsAllowed === true };
 }
 
 export async function connectCommentDm(brandId: string, locationId: string, token: string): Promise<CommentDmConnectionView> {

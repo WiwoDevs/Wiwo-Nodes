@@ -13,6 +13,7 @@ import { defaultAgent } from "../../server/ai-agent.js";
 import { BYTEPLUS_DEFAULT_MODEL, type AiProvider } from "../../server/ai-provider.js";
 import { COMMENT_DM_SKIP, CommentDmService, commentWebhookPayload, decideCommentDm } from "../../server/comment-dm/service.js";
 import { CredentialVault } from "../../server/credential-vault.js";
+import { publicInboxInteraction } from "../../server/inbox-contacts.js";
 import type { BrandAiAgent, Interaction } from "../../server/types.js";
 
 const apps: SacFlowApp[] = [];
@@ -193,12 +194,26 @@ describe("respuesta privada a comentarios", () => {
     expect(answered?.metricoolRef?.aiAgent?.commentDm).toMatchObject({ practice: true, text: expect.stringContaining("https://tienda.example/speciali") });
     expect(calls.at(-1)).toContain("20% de descuento en Speciali");
     const skipped = await app.sacFlow.repository.findInteraction(otherPost.id);
-    expect(skipped?.metricoolRef?.aiAgent?.commentDm).toMatchObject({ skippedReason: expect.stringContaining("no está elegido") });
+    expect(skipped?.metricoolRef?.aiAgent?.commentDm).toMatchObject({ skippedReason: expect.stringContaining("no está elegido"), quiet: true });
+    // La conexión guarda el último resultado y dice que el servidor no deja enviar (demo: práctica).
+    const status = (await app.inject({ method: "GET", url: "/api/brands/brand-01/comment-dm/connection", headers: headers("supervisor") })).json().data;
+    expect(status.sendsAllowed).toBe(false);
+    expect(status.connection.lastResult).toMatchObject({ outcome: expect.stringMatching(/^(practice|skipped)$/) });
 
     // La Bandeja muestra lo que habría enviado por privado.
     const posts = await app.inject({ method: "GET", url: `/api/inbox/posts?accountId=${encodeURIComponent(accountId)}&pageSize=50`, headers: headers("supervisor") });
     const post = posts.json().data.find((item: { postContext: { postId: string } }) => item.postContext.postId === POST_ID);
     expect(post.latestComment.commentDm).toMatchObject({ practice: true });
+  });
+
+  it("en el comentario muestra lo enviado y, en los posts elegidos, por qué no respondió", () => {
+    const base = comment("¿precio?");
+    const withState = (state: NonNullable<NonNullable<Interaction["metricoolRef"]>["aiAgent"]>["commentDm"]) =>
+      publicInboxInteraction({ ...base, metricoolRef: { ...base.metricoolRef, aiAgent: { commentDm: state } } });
+    expect(withState({ at: "2026-12-01T12:00:00.000Z", text: "¡Hola!", practice: true }).commentDm).toEqual({ at: "2026-12-01T12:00:00.000Z", text: "¡Hola!", practice: true });
+    expect(withState({ at: "2026-12-01T12:00:00.000Z", skippedReason: "La oferta del post no está vigente." }).commentDm)
+      .toEqual({ at: "2026-12-01T12:00:00.000Z", skippedReason: "La oferta del post no está vigente." });
+    expect(withState({ at: "2026-12-01T12:00:00.000Z", skippedReason: "El post no está elegido para respuesta privada.", quiet: true }).commentDm).toBeUndefined();
   });
 
   it("escribe la respuesta en el campo del contacto y «-» cuando no responde", async () => {

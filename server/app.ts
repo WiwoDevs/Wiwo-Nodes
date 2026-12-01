@@ -4341,13 +4341,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // El workflow de la subcuenta avisa de cada comentario; wiwo.sac decide y deja la respuesta en el
   // campo «respuesta_ia» del contacto, y el workflow la envía como respuesta privada. Ver
   // server/comment-dm/service.ts.
+  const commentDmCanSend = () => !config.demoMode && !config.operations.outboundSendsDisabled;
   const commentDm = new CommentDmService({
     repository,
     vault: new CredentialVault(config.automation.credentialEncryptionKey),
     demoMode: config.demoMode,
     provider: () => (aiProviderState.ready ? aiProviderState.provider : undefined),
     aiAllowedForBrand,
-    canSend: aiAgentCanSend,
+    // El DM sale por WiWO Talk, no por Metricool: solo manda el interruptor general de envíos.
+    canSend: commentDmCanSend,
     // Lectura en vivo de los comentarios de la cuenta (la misma de Comentarios, como mucho cada 10 s).
     refreshComments: async (brand) => {
       if (config.demoMode || !config.security.apiKey) return;
@@ -4371,6 +4373,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       return actor;
     },
     isAdmin: (actor) => actor.role === "admin",
+    sendsAllowed: commentDmCanSend,
   });
   commentDm.start();
   app.addHook("onClose", async () => commentDm.stop());

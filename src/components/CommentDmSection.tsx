@@ -53,6 +53,7 @@ export function CommentDmSection({
 }) {
   const [connection, setConnection] = useState<CommentDmConnectionView | null | undefined>(undefined);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [sendsAllowed, setSendsAllowed] = useState(false);
   const [locationId, setLocationId] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,7 +69,7 @@ export function CommentDmSection({
     setPicking(false);
     setToken("");
     getCommentDmConnection(brandId)
-      .then((value) => { if (!cancelled) { setConnection(value); setLocationId(value?.locationId ?? ""); } })
+      .then((value) => { if (!cancelled) { setConnection(value.connection); setSendsAllowed(value.sendsAllowed); setLocationId(value.connection?.locationId ?? ""); } })
       .catch((error: unknown) => { if (!cancelled) { setConnection(null); setConnectionError(error instanceof Error ? error.message : "No se pudo leer la conexión."); } });
     return () => { cancelled = true; };
   }, [brandId]);
@@ -176,6 +177,16 @@ export function CommentDmSection({
               {connection.lastWebhookAt ? ` · último aviso ${new Date(connection.lastWebhookAt).toLocaleString("es-CL")}` : " · todavía no llega ningún aviso del workflow"}
               {connection.status === "error" && connection.lastError ? ` · error: ${connection.lastError}` : ""}
             </small>
+            {connection.lastResult ? (
+              <small className={`comment-dm__result comment-dm__result--${connection.lastResult.outcome}`}>
+                Último comentario ({new Date(connection.lastResult.at).toLocaleString("es-CL")}):{" "}
+                {connection.lastResult.outcome === "sent"
+                  ? "la IA le respondió por privado."
+                  : connection.lastResult.outcome === "practice"
+                    ? "en práctica, dejó escrito lo que habría enviado."
+                    : `no respondió. ${connection.lastResult.reason ?? ""}`}
+              </small>
+            ) : null}
           </div>
           {isAdmin ? (
             <div className="comment-dm__connection-actions">
@@ -224,7 +235,12 @@ export function CommentDmSection({
       <label className="switch-setting">
         <span className="switch-setting__copy">
           <strong>Responder por privado los comentarios de los posts elegidos</strong>
-          <small>Solo comentarios nuevos desde que se enciende. Sin envíos automáticos permitidos en el servidor queda en práctica: deja escrito lo que habría enviado.</small>
+          <small>
+            Solo comentarios nuevos desde que se enciende.{" "}
+            {sendsAllowed
+              ? "El servidor permite el envío: la IA responde de verdad."
+              : "Modo práctica: el servidor tiene apagados los envíos automáticos, así que no envía nada y deja escrito en Comentarios lo que habría enviado."}
+          </small>
         </span>
         <input type="checkbox" role="switch" checked={config.enabled} onChange={(event) => setConfig((value) => { value.enabled = event.target.checked; })} />
       </label>

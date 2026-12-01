@@ -339,7 +339,7 @@ export interface Interaction {
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
   /** Comentario respondido por privado por la IA (o lo que habría enviado en práctica). */
-  commentDm?: { at: string; text?: string; practice?: boolean };
+  commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
 }
 
 export interface ManualPostSummary {

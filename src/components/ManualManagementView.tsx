@@ -1450,6 +1450,8 @@ export function ManualManagementView({
                                       <small className={`manual-inbox-message__ai${interaction.commentDm.practice ? " is-practice" : ""}`} title={interaction.commentDm.text}>
                                         {interaction.commentDm.practice ? "IA en práctica · le escribiría por privado" : "La IA le respondió por privado"}
                                       </small>
+                                    ) : interaction.commentDm?.skippedReason ? (
+                                      <small className="manual-inbox-message__ai is-handoff">La IA no respondió por privado: {interaction.commentDm.skippedReason}</small>
                                     ) : null}
                                     {interaction.noise ? (
                                       <small className={`manual-inbox-comment__noise manual-inbox-comment__noise--${interaction.noise.origen}`}>

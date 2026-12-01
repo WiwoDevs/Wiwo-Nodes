@@ -46,7 +46,7 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   /** Nombre de la persona del equipo que envió la última respuesta manual desde wiwo.sac. */
   respondedBy?: string;
   /** Comentario respondido por privado (DM) por la IA vía WiWO Talk, o lo que habría enviado en práctica. */
-  commentDm?: { at: string; text?: string; practice?: boolean };
+  commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
 };
 
 /** Quién envió a mano la última respuesta de este caso (auditoría `reply_sent`). */
@@ -225,14 +225,20 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     ...(noise ? { noise } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(isCritical(interaction) ? { critical: true } : {}) } : {}),
-    // Solo lo que salió (o saldría en práctica); los motivos para no responder quedan internos.
-    ...(interaction.metricoolRef?.aiAgent?.commentDm?.text ? {
-      commentDm: {
-        at: interaction.metricoolRef.aiAgent.commentDm.at,
-        text: interaction.metricoolRef.aiAgent.commentDm.text,
-        ...(interaction.metricoolRef.aiAgent.commentDm.practice ? { practice: true } : {}),
-      },
-    } : {}),
+    // Lo que salió (o saldría en práctica) y, en los posts elegidos, por qué no respondió. Los
+    // motivos «silenciosos» (apagado, post no elegido, comentario anterior) no se muestran.
+    ...(() => {
+      const state = interaction.metricoolRef?.aiAgent?.commentDm;
+      if (!state || (!state.text && (!state.skippedReason || state.quiet))) return {};
+      return {
+        commentDm: {
+          at: state.at,
+          ...(state.text ? { text: state.text } : {}),
+          ...(state.practice ? { practice: true } : {}),
+          ...(!state.text && state.skippedReason ? { skippedReason: state.skippedReason } : {}),
+        },
+      };
+    })(),
   };
 }
 
