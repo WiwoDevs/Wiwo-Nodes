@@ -182,7 +182,11 @@ export function publicPostContext(interaction: Interaction): PublicPostContext |
   let thumbnailUrl = original;
   if (isCacheableThumbnailUrl(original)) {
     const key = postThumbnailKey(interaction.accountId, postId);
-    registerPostThumbnail(key, interaction.brandId, original);
+    registerPostThumbnail(key, interaction.brandId, original, {
+      network: interaction.channel,
+      postId,
+      ...(post?.publishedAt ? { publishedAt: post.publishedAt } : {}),
+    });
     thumbnailUrl = `/api/media/post-thumbnail/${key}`;
   }
   return {

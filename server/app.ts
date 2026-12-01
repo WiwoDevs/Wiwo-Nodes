@@ -11,6 +11,7 @@ import Fastify, {
 } from "fastify";
 import { z, ZodError } from "zod";
 import { loadConfig, resolveMetricoolAccount, type AppConfig } from "./config.js";
+import { PostImageRecovery } from "./post-image-recovery.js";
 import { buildInteractionsWorkbook } from "./excel-export.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
@@ -4593,6 +4594,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * hay copia ni enlace vigente responde 404 y la web muestra el ícono.
    */
   const thumbnailDownloads = new Map<string, Promise<StoredPostThumbnail | undefined>>();
+  /** Miniaturas vencidas: enlace fresco desde la analítica de Metricool (post-image-recovery.ts). */
+  const postImageRecovery = metricoolClient
+    ? new PostImageRecovery(
+      metricoolClient,
+      async (brandId) => {
+        const brand = (await repository.snapshotCatalog()).brands.find((item) => item.id === brandId);
+        return brand ? resolveMetricoolAccount(config, brand.account.id, brand.account.metricool) : undefined;
+      },
+      Date.now,
+      (event, detail) => app.log.info({ event, ...detail }, event),
+    )
+    : undefined;
   /** Descarga (una sola vez a la vez por clave) y guarda la copia; undefined si no se pudo. */
   const downloadAndStore = (
     key: string,
@@ -4634,6 +4647,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       const known = registeredPostThumbnail(key);
       if (!known || !canAccessBrand(actor, known.brandId)) throw notFound();
       stored = await downloadAndStore(key, known.brandId, known.url, request.log);
+      // El enlace de Meta venció antes de guardar la copia: se busca uno fresco en la analítica de
+      // Metricool (solo lectura) y se guarda con la misma clave, así sirve en todas las vistas.
+      if (!stored && known.post && postImageRecovery?.available) {
+        const fresh = await postImageRecovery.find(known.brandId, known.post.network, known.post.postId, known.post.publishedAt)
+          .catch(() => undefined);
+        if (fresh) {
+          stored = await downloadAndStore(key, known.brandId, fresh, request.log);
+          if (stored) request.log.info({ event: "post_thumbnail_recovered", network: known.post.network }, "Miniatura recuperada desde Metricool.");
+        }
+      }
       if (!stored) throw notFound();
     }
     if (!canAccessBrand(actor, stored.brandId)) throw notFound();

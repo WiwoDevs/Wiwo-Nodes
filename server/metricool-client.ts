@@ -23,6 +23,11 @@ export interface MetricoolReviewReplyPayload {
 
 export interface MetricoolGateway {
   getBrand?(account: MetricoolAccountReference): Promise<unknown>;
+  /**
+   * Publicaciones o reels de una red en un rango (analítica, solo lectura). Traen un enlace fresco
+   * a la imagen (`imageUrl`, `picture` o `thumbnailUrl`): se usa para recuperar miniaturas vencidas.
+   */
+  listAnalyticsPosts?(account: MetricoolAccountReference, kind: "posts" | "reels", network: "instagram" | "facebook", from: string, to: string): Promise<unknown>;
   /** Lista las marcas visibles para el token, para dar de alta cuentas reales sin tipear blogIds. */
   listBrands?(userId: string): Promise<unknown>;
   listConversations(account: MetricoolAccountReference, provider: MetricoolInboxProvider): Promise<unknown>;
@@ -101,6 +106,10 @@ export class MetricoolClient implements MetricoolGateway {
     this.baseUrl = (options.baseUrl || "https://app.metricool.com/api").replace(/\/$/, "");
     this.fetchImpl = options.fetchImpl || fetch;
     this.timeoutMs = options.timeoutMs || 15_000;
+  }
+
+  listAnalyticsPosts(account: MetricoolAccountReference, kind: "posts" | "reels", network: "instagram" | "facebook", from: string, to: string): Promise<unknown> {
+    return this.request("GET", `/v2/analytics/${kind}/${network}`, account, { query: { from, to } });
   }
 
   getBrand(account: MetricoolAccountReference): Promise<unknown> {

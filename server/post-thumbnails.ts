@@ -34,7 +34,8 @@ const ALLOWED_HOST_SUFFIXES = [
   ".fbsbx.com",
 ];
 const VIDEO_PATH = /\.(mp4|mov|m4v|webm|m3u8)$/i;
-export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
+// 4 MB: las fotos de carrusel de Instagram que entrega la analítica de Metricool pasan de 2 MB.
+export const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 8_000;
 const MAX_REGISTRY_ENTRIES = 20_000;
 
@@ -116,7 +117,14 @@ export function isCacheableThumbnailUrl(value: string | undefined): value is str
  * Último enlace conocido de cada miniatura (en memoria, acotado). Se registra al armar el contexto
  * de cada comentario, así que siempre apunta al enlace más reciente que trajo Metricool.
  */
-const registry = new Map<string, { brandId: string; url: string }>();
+/** Datos de la publicación para recuperar la imagen desde Metricool si el enlace venció. */
+export interface RegisteredPostRef {
+  network: string;
+  postId: string;
+  publishedAt?: string;
+}
+
+const registry = new Map<string, { brandId: string; url: string; post?: RegisteredPostRef }>();
 
 /** Vencimiento firmado del enlace (`oe=`, segundos en hexadecimal); 0 si no lo trae. */
 export function signedExpiry(url: string): number {
@@ -128,19 +136,20 @@ export function signedExpiry(url: string): number {
   }
 }
 
-export function registerPostThumbnail(key: string, brandId: string, url: string): void {
+export function registerPostThumbnail(key: string, brandId: string, url: string, post?: RegisteredPostRef): void {
   const current = registry.get(key);
   // Varios comentarios del mismo post traen enlaces de distintas fechas: gana el que vence después.
   if (current && signedExpiry(current.url) > signedExpiry(url)) return;
   if (current) registry.delete(key);
-  registry.set(key, { brandId, url });
+  const ref = post ?? current?.post;
+  registry.set(key, { brandId, url, ...(ref ? { post: ref } : {}) });
   if (registry.size > MAX_REGISTRY_ENTRIES) {
     const oldest = registry.keys().next().value;
     if (oldest !== undefined) registry.delete(oldest);
   }
 }
 
-export function registeredPostThumbnail(key: string): { brandId: string; url: string } | undefined {
+export function registeredPostThumbnail(key: string): { brandId: string; url: string; post?: RegisteredPostRef } | undefined {
   return registry.get(key);
 }
 
