@@ -1102,6 +1102,14 @@ export interface CommentDmConfig {
   enabled: boolean;
   /** Desde cuándo responde: nunca comentarios anteriores. */
   enabledAt?: string;
+  /**
+   * Todas las publicaciones (como Vistasocial): responde en cualquier post con lo que la marca
+   * puede contar y el texto del post. Los posts de `posts` siguen usando su oferta propia y los
+   * pausados no se responden. Por defecto solo los posts elegidos.
+   */
+  allPosts?: boolean;
+  /** En «todas las publicaciones»: solo comentarios que digan alguna; vacío = todos. */
+  allKeywords?: string[];
   posts: CommentDmPost[];
 }
 

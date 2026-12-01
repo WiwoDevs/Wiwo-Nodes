@@ -88,7 +88,10 @@ Reemplaza a Vistasocial: en los posts elegidos, la IA responde por mensaje priva
 - El Social Planner de Umbro no tiene cuentas conectadas, así que la lista de posts sale de Metricool.
 
 **Conexión (separada de la de WhatsApp: no trae chats).**
-- Se hace en **Asistente IA → marca → Respuesta privada a comentarios** (solo admins), con el **Location ID** y un token de integración privada.
+- Se hace en **Configuración → Integraciones → Instagram · Respuesta privada (WiWO Talk) → Administrar** o en **Operación SAC → Comentarios a DM → marca** (solo admins), con el **Location ID** y un token de integración privada.
+- La subcuenta debe tener **Instagram conectado en Boost** (Settings → Integrations → Instagram muestra el nombre de la cuenta y «Manage»). Si dice «Connect», el disparador no ofrece la página y el workflow no puede funcionar.
+- Copiar el workflow con *Copy to sub-account* deja el disparador sin página y con un filtro vacío que impide guardarlo: hay que borrar el disparador y crearlo de nuevo (página de la marca, *Post type: Published post*, *Track first level comments only*). El campo `respuesta_ia` se crea solo al copiar.
+- Qué publicaciones responde (todas o solo las elegidas en la galería), la oferta de cada una y el encendido se configuran en **Comentarios a DM**.
 - El token necesita estos permisos:
   - `contacts.readonly` y `contacts.write`
   - `locations/customFields.readonly` y `locations/customFields.write`

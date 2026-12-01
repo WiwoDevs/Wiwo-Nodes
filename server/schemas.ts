@@ -515,6 +515,8 @@ export const brandAiAgentSchema = z.object({
   /** Respuesta privada a comentarios de posts elegidos (por WiWO Talk). */
   commentDm: z.object({
     enabled: z.boolean(),
+    allPosts: z.boolean().default(false),
+    allKeywords: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
     posts: z.array(z.object({
       postId: z.string().trim().min(1).max(200),
       label: z.string().trim().max(160).default(""),

@@ -1,6 +1,8 @@
 /**
  * Rutas de la respuesta privada a comentarios (ver service.ts):
  *
+ * - `GET /api/comment-dm/connections` — todas las marcas (Instagram/Facebook) con su conexión,
+ *   para Configuración → Integraciones (solo admins).
  * - `GET /api/brands/:brandId/comment-dm/connection` — estado de la conexión, último resultado y
  *   si el servidor deja salir la respuesta (supervisores y admins; el secreto del aviso solo a admins).
  * - `PUT /api/brands/:brandId/comment-dm/connection` — conecta o cambia el token (solo admins: el
@@ -30,6 +32,8 @@ export interface CommentDmRouteDeps {
   isAdmin: (actor: ActorContext) => boolean;
   /** El servidor deja salir la respuesta privada (si no, modo práctica). */
   sendsAllowed: () => boolean;
+  /** Admin: las marcas que pueden usar la respuesta privada (Instagram/Facebook, visibles). */
+  listBrandsForAdmin: (request: FastifyRequest) => Promise<{ actor: ActorContext; brands: Array<{ id: string; name: string }> }>;
 }
 
 const brandParams = z.object({ brandId: z.string().trim().min(1).max(120) }).strict();
@@ -61,6 +65,22 @@ export function registerCommentDmRoutes(app: FastifyInstance, deps: CommentDmRou
     const connection = await service.find(brandId);
     return connection ? service.view(connection, deps.isAdmin(actor)) : null;
   };
+
+  /** Configuración → Integraciones: todas las marcas con su conexión (solo admins). */
+  app.get("/api/comment-dm/connections", async (request) => {
+    const { brands } = await deps.listBrandsForAdmin(request);
+    const connections = new Map((await service.list()).map((connection) => [connection.brandId, connection]));
+    return {
+      data: {
+        sendsAllowed: deps.sendsAllowed(),
+        brands: brands.map((brand) => {
+          const connection = connections.get(brand.id);
+          return { brandId: brand.id, brandName: brand.name, connection: connection ? service.view(connection, true) : null };
+        }),
+      },
+      meta: meta(),
+    };
+  });
 
   app.get("/api/brands/:brandId/comment-dm/connection", async (request) => {
     const { brandId } = brandParams.parse(request.params);
