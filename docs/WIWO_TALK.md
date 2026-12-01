@@ -115,6 +115,8 @@ Pendiente de confirmar al armarlo:
 - que la acción Webhook normal mande el dato personalizado;
 - que el paso 4 reaccione cuando wiwo.sac escribe el campo por API.
 
+**Sugerir con IA.** En cada post elegido, el botón «Sugerir con IA» hace que la IA lea el texto del post (no la imagen) y lo que la marca puede contar. Con eso propone «Oferta o cómo responder», enlaces que estén en esas fuentes y palabras clave, para que una persona los revise y guarde. Nunca inventa precios, fechas ni códigos.
+
 **Qué decide wiwo.sac:**
 - **Calza el comentario** con el que trae Metricool: mismo texto, dentro de ±15 minutos; el nombre del contacto desempata. Pide una lectura en vivo y reintenta hasta 10 minutos; si no lo encuentra, escribe `-`.
 - **Responde solo si:**

@@ -535,6 +535,11 @@ export const brandAiAgentPreviewSchema = z.object({
   agent: brandAiAgentSchema,
 }).strict();
 
+/** «Sugerir con IA» las instrucciones de un post elegido para la respuesta privada. */
+export const commentDmSuggestSchema = z.object({
+  postId: z.string().trim().min(1).max(200),
+}).strict();
+
 /** Leer el sitio web de la marca con IA (direcciones públicas https, como mucho 5). */
 export const brandAiAgentLearnSchema = z.object({
   urls: z.array(z.string().trim().min(8).max(500)).min(1).max(5),

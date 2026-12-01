@@ -2301,6 +2301,13 @@ export async function removeCommentDmConnection(brandId: string): Promise<void> 
   if (!response.ok) await throwApiError(response);
 }
 
+/** «Sugerir con IA»: la IA lee el texto del post y redacta oferta, enlaces y palabras clave (no guarda). */
+export async function suggestCommentDmPost(brandId: string, postId: string): Promise<{ instructions: string; links: string[]; keywords: string[] }> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/ai-agent/comment-dm/suggest`, jsonInit("POST", { postId }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { instructions: string; links: string[]; keywords: string[] } }).data;
+}
+
 /** Posts de Instagram y Facebook de la cuenta que trae Metricool (los que tienen comentarios). */
 export interface CommentDmPostOption {
   postId: string;

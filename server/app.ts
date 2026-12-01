@@ -62,6 +62,7 @@ import {
   brandAiAgentPreviewSchema,
   brandAiAgentImproveSchema,
   brandAiAgentLearnSchema,
+  commentDmSuggestSchema,
   userWhatsAppSchema,
   notificationsSeenSchema,
   messageVolumeQuerySchema,
@@ -235,6 +236,7 @@ import { CredentialVault } from "./credential-vault.js";
 import { WiwoTalkError, type FetchLike } from "./wiwo-talk/client.js";
 import { isWiwoTalkWebhookPath, registerWiwoTalkRoutes } from "./wiwo-talk/routes.js";
 import { CommentDmService } from "./comment-dm/service.js";
+import { PostSuggestionError, suggestPostInstructions } from "./comment-dm/suggest.js";
 import { isCommentDmWebhookPath, registerCommentDmRoutes } from "./comment-dm/routes.js";
 import { WiwoTalkService, WiwoTalkServiceError } from "./wiwo-talk/service.js";
 import { WhatsAppLineService } from "./whatsapp/line-service.js";
@@ -4272,6 +4274,36 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       return { data: { text }, meta: { ...apiMeta(config), externalWrites: false } };
     } catch (error) {
       if (error instanceof AgentReplyError) throw new ApiError(502, "AI_AGENT_FAILED", error.message);
+      throw error;
+    }
+  });
+
+  // «Sugerir con IA» para un post elegido en la respuesta privada a comentarios: la IA lee el texto
+  // del post (de Metricool) y lo que la marca puede contar y redacta oferta, enlaces y palabras
+  // clave. No guarda nada. Una sugerencia cada 5 s por persona.
+  const suggestCooldown = new Map<string, number>();
+  app.post("/api/brands/:brandId/ai-agent/comment-dm/suggest", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = commentDmSuggestSchema.parse(request.body);
+    if (!aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    if (!aiAllowedForBrand(brand.id)) throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    const last = suggestCooldown.get(actor.userId) ?? 0;
+    if (Date.now() - last < 5_000) throw new ApiError(429, "SUGGEST_TOO_SOON", "Espera unos segundos antes de pedir otra sugerencia.");
+    suggestCooldown.set(actor.userId, Date.now());
+    const comments = await repository.listInteractions({ brandId: brand.id, type: "comment" });
+    const postText = comments
+      .map((item) => item.metricoolRef?.post && (item.metricoolRef.post.id === body.postId || item.metricoolRef.postId === body.postId) ? item.metricoolRef.post.text ?? "" : "")
+      .find((text) => text.trim()) ?? "";
+    try {
+      const suggestion = await suggestPostInstructions({ brand, agent: await agentFor(brand), postText }, aiProviderState.provider);
+      request.log.info({ event: "comment_dm_post_suggested", brandId: brand.id, links: suggestion.links.length }, "Sugerencia de post con IA.");
+      return { data: suggestion, meta: { ...apiMeta(config), externalWrites: false } };
+    } catch (error) {
+      if (error instanceof PostSuggestionError) {
+        throw new ApiError(error.code === "POST_WITHOUT_TEXT" ? 422 : 502, error.code, error.message);
+      }
       throw error;
     }
   });
