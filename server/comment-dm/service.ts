@@ -352,24 +352,35 @@ export class CommentDmService {
     if (brand) await this.options.refreshComments(brand).catch(() => undefined);
   }
 
-  /** Busca en lo que trajo Metricool el comentario del aviso. */
+  /**
+   * Busca en lo que trajo Metricool el comentario del aviso. Nunca toma uno ya atendido ni uno que
+   * otro aviso pendiente ya tomó: si la persona repite el mismo texto, espera a que Metricool traiga
+   * el nuevo (antes calzaba con el anterior y respondía «-» al instante).
+   */
   private async match(job: Job): Promise<Interaction | "ambiguous" | undefined> {
     const comments = await this.options.repository.listInteractions({
       brandId: job.brandId,
       type: "comment",
       from: new Date(job.receivedAt - MATCH_WINDOW_MS).toISOString(),
     });
+    const claimed = new Set([...this.jobs.values()].filter((other) => other !== job && other.interactionId).map((other) => other.interactionId));
     const text = normalized(job.comment);
     const candidates = comments.filter((item) => item.direction === "inbound"
       && (item.channel === "instagram" || item.channel === "facebook")
       && !isImportedHistory(item)
+      && !item.metricoolRef?.aiAgent?.commentDm
+      && !claimed.has(item.id)
       && Date.parse(item.createdAt) <= job.receivedAt + 2 * 60_000
-      && normalized(item.text) === text);
+      && normalized(item.text) === text)
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
     if (!candidates.length) return undefined;
     if (candidates.length === 1) return candidates[0];
     const name = job.contactName ? normalized(job.contactName) : "";
     const byName = name ? candidates.filter((item) => [item.customerHandle, item.customerName].some((value) => value && normalized(value) === name)) : [];
-    return byName.length === 1 ? byName[0] : "ambiguous";
+    if (byName.length) return byName[0];
+    // Mismo texto en el mismo post: da igual cuál; se toma el más antiguo. En posts distintos no se adivina.
+    const postOf = (item: Interaction) => item.metricoolRef?.postId ?? item.metricoolRef?.post?.id ?? "";
+    return candidates.every((item) => postOf(item) === postOf(candidates[0]!)) ? candidates[0] : "ambiguous";
   }
 
   /** Procesa los avisos a los que les toca (lo llama el reloj cada 15 s; las pruebas lo llaman directo). */

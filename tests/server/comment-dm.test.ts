@@ -262,4 +262,54 @@ describe("respuesta privada a comentarios", () => {
     expect(COMMENT_DM_SKIP).toBe("-");
     service.stop();
   });
+
+  it("si la persona repite el mismo texto, espera el comentario nuevo en vez de calzar con el ya atendido", async () => {
+    const writes: Array<{ url: string; body: unknown }> = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") writes.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const { ai } = provider("¡Hola! Las encuentras en https://tienda.example/speciali");
+    const app = await makeApp(ai);
+    const repository = app.sacFlow.repository;
+    const agent = { ...defaultAgent({ id: "brand-01" }), ...agentBody(), brandId: "brand-01", timing: { generalMinMinutes: 0, generalMaxMinutes: 0, assignedFallbackMinutes: 0 } } as BrandAiAgent;
+    await repository.saveBrandAiAgent({ ...agent, commentDm: { ...agent.commentDm!, enabledAt: new Date(Date.now() - 60 * 60_000).toISOString() } });
+    const vault = new CredentialVault("test-automation-credentials-key-32-chars");
+    const service = new CommentDmService({ repository, vault, demoMode: false, provider: () => ai, aiAllowedForBrand: () => true, canSend: () => true, fetchImpl });
+    const at = new Date().toISOString();
+    await repository.saveCommentDmConnection({
+      brandId: "brand-01",
+      locationId: "loc_umbro_01",
+      encryptedSecrets: vault.encrypt({ token: "pit-test-token-000000", webhookSecret: "secreto-de-prueba" }),
+      tokenHint: "0000",
+      fieldId: "field-respuesta",
+      status: "active",
+      createdBy: "admin",
+      createdAt: at,
+      updatedAt: at,
+    });
+    const text = "PRUEBAWIWO precio de las speciali blancas?";
+    const earlier = comment(text);
+    earlier.metricoolRef = { ...earlier.metricoolRef, aiAgent: { commentDm: { at, skippedReason: "El comentario es anterior a encender la respuesta privada." } } };
+    await repository.insertInteractions([earlier]);
+
+    await service.acceptWebhook("brand-01", "secreto-de-prueba", { contact_id: "contact555555", customData: { comment: text } });
+    await service.runDue();
+    // El anterior ya está atendido: no escribe «-», espera a que Metricool traiga el nuevo.
+    expect(writes).toHaveLength(0);
+    expect(service.pendingCount()).toBe(1);
+
+    const repeated = comment(text, { createdAt: new Date().toISOString() });
+    await repository.insertInteractions([repeated]);
+    // Vuelve a intentar a los 30 s: se adelanta el reloj del aviso para la prueba.
+    const now = Date.now();
+    const later = new CommentDmService({ repository, vault, demoMode: false, provider: () => ai, aiAllowedForBrand: () => true, canSend: () => true, fetchImpl, now: () => now + 31_000 });
+    await later.acceptWebhook("brand-01", "secreto-de-prueba", { contact_id: "contact555555", customData: { comment: text } });
+    await later.runDue();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.body).toEqual({ customFields: [{ id: "field-respuesta", field_value: "¡Hola! Las encuentras en https://tienda.example/speciali" }] });
+    expect((await repository.findInteraction(repeated.id))?.metricoolRef?.aiAgent?.commentDm).toMatchObject({ text: expect.stringContaining("speciali") });
+    service.stop();
+    later.stop();
+  });
 });
