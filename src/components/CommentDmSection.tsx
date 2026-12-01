@@ -6,13 +6,14 @@
  * server/comment-dm/service.ts y docs/WIWO_TALK.md.
  */
 import { useEffect, useState } from "react";
-import { ArrowClockwise, ChatTeardropText, Copy, LinkSimple, Plus, Trash, WarningCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ChatTeardropText, Copy, LinkSimple, MagicWand, Plus, Trash, WarningCircle } from "@phosphor-icons/react";
 import {
   connectCommentDm,
   getCommentDmConnection,
   listCommentDmPostOptions,
   removeCommentDmConnection,
   rotateCommentDmSecret,
+  suggestCommentDmPost,
   type BrandAiAgentConfig,
   type CommentDmConnectionView,
   type CommentDmPostOption,
@@ -41,6 +42,7 @@ export function CommentDmSection({
   draft,
   update,
   isAdmin,
+  aiEnabled,
   onToast,
 }: {
   brandId: string;
@@ -49,6 +51,8 @@ export function CommentDmSection({
   draft: BrandAiAgentConfig;
   update: (change: (agent: BrandAiAgentConfig) => void) => void;
   isAdmin: boolean;
+  /** La IA está configurada y la marca autorizada (para «Sugerir con IA»). */
+  aiEnabled: boolean;
   onToast: (toast: Toast) => void;
 }) {
   const [connection, setConnection] = useState<CommentDmConnectionView | null | undefined>(undefined);
@@ -60,6 +64,7 @@ export function CommentDmSection({
   const [options, setOptions] = useState<CommentDmPostOption[] | null>(null);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [suggesting, setSuggesting] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +137,32 @@ export function CommentDmSection({
       onToast({ tone: "warning", title: "No se pudieron leer los posts", detail: error instanceof Error ? error.message : "Error desconocido." });
     } finally {
       setLoadingPosts(false);
+    }
+  }
+
+  async function suggest(index: number) {
+    const post = config.posts[index];
+    if (!post) return;
+    setSuggesting(post.postId);
+    try {
+      const result = await suggestCommentDmPost(brandId, post.postId);
+      const replace = !post.instructions.trim() || await confirmAction({
+        title: "¿Reemplazar «Oferta o cómo responder»?",
+        message: "La IA leyó el texto del post y armó una sugerencia. Reemplazar cambia lo que había escrito; Cancelar la agrega al final.",
+        confirmLabel: "Reemplazar",
+      });
+      setPost(index, (value) => {
+        value.instructions = (replace ? result.instructions : `${value.instructions.trim()}
+
+${result.instructions}`).slice(0, 2000);
+        value.links = [...new Set([...value.links, ...result.links])].slice(0, 10);
+        if (!value.keywords.length && result.keywords.length) value.keywords = result.keywords;
+      });
+      onToast({ tone: "success", title: "Sugerencia lista", detail: "Revisa el texto, los enlaces y las palabras clave del post y guarda para que la IA lo use." });
+    } catch (error) {
+      onToast({ tone: "warning", title: "No se pudo sugerir", detail: error instanceof Error ? error.message : "Error desconocido." });
+    } finally {
+      setSuggesting(null);
     }
   }
 
@@ -252,6 +283,9 @@ export function CommentDmSection({
             <strong title={post.label}>{post.label || "Post"}</strong>
             {post.postUrl ? <a href={post.postUrl} target="_blank" rel="noreferrer">Ver post</a> : null}
             <label className="ai-agent-check"><input type="checkbox" checked={post.active} onChange={(event) => setPost(index, (value) => { value.active = event.target.checked; })} /> Activo</label>
+            <button type="button" className="ai-agent-improve" onClick={() => void suggest(index)} disabled={!aiEnabled || suggesting !== null} title="La IA lee el texto del post (no la imagen) y lo que la marca puede contar, y sugiere la oferta, los enlaces y las palabras clave para que los revises">
+              {suggesting === post.postId ? <BusyOrb /> : <MagicWand size={14} weight="bold" aria-hidden="true" />} Sugerir con IA
+            </button>
             <button type="button" className="ai-agent-improve" onClick={() => setConfig((value) => { value.posts.splice(index, 1); })}><Trash size={14} aria-hidden="true" /> Quitar</button>
           </header>
           <label className="form-field"><span>Oferta o cómo responder en este post</span><textarea rows={2} maxLength={2000} value={post.instructions} placeholder="Ej.: 20% de descuento en Speciali hasta el domingo; envío gratis sobre $40.000." onChange={(event) => setPost(index, (value) => { value.instructions = event.target.value; })} /></label>

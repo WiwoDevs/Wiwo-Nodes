@@ -14,6 +14,7 @@ import { BYTEPLUS_DEFAULT_MODEL, type AiProvider } from "../../server/ai-provide
 import { COMMENT_DM_SKIP, CommentDmService, commentWebhookPayload, decideCommentDm } from "../../server/comment-dm/service.js";
 import { CredentialVault } from "../../server/credential-vault.js";
 import { publicInboxInteraction } from "../../server/inbox-contacts.js";
+import { verifiedLinks } from "../../server/comment-dm/suggest.js";
 import type { BrandAiAgent, Interaction } from "../../server/types.js";
 
 const apps: SacFlowApp[] = [];
@@ -311,5 +312,52 @@ describe("respuesta privada a comentarios", () => {
     expect((await repository.findInteraction(repeated.id))?.metricoolRef?.aiAgent?.commentDm).toMatchObject({ text: expect.stringContaining("speciali") });
     service.stop();
     later.stop();
+  });
+
+  it("«Sugerir con IA» solo deja enlaces que están en el post o en lo que la marca puede contar", () => {
+    const sources = ["Black Days hasta 40% OFF. Compra en umbro.cl o en https://umbro.cl/black-days", "Tiendas en https://tiendas.example.cl/santiago"];
+    expect(verifiedLinks(["https://umbro.cl", "https://umbro.cl/black-days", "https://tiendas.example.cl/santiago", "https://otro.cl/oferta", "http://umbro.cl", "https://umbro.cl/inventado"], sources))
+      .toEqual(["https://umbro.cl", "https://umbro.cl/black-days", "https://tiendas.example.cl/santiago"]);
+  });
+
+  it("«Sugerir con IA» lee el texto del post y devuelve la sugerencia sin guardar nada", async () => {
+    const calls: string[] = [];
+    const ai: AiProvider = {
+      name: "byteplus",
+      model: BYTEPLUS_DEFAULT_MODEL,
+      async completeJson(request) {
+        calls.push(request.user);
+        return {
+          model: BYTEPLUS_DEFAULT_MODEL,
+          usage: { inputTokens: 10, outputTokens: 5, cachedInputTokens: 0 },
+          json: {
+            instrucciones: "Post de las Speciali con 20% de descuento hasta el domingo. Si preguntan por precio, deriva a la tienda.",
+            enlaces: ["https://tienda.example/speciali", "https://inventado.example/x"],
+            palabrasClave: ["Precio", "link", "precio"],
+          },
+        };
+      },
+    };
+    const { app, accountId } = await setUp(ai);
+    const withPost = comment("¿precio?", { accountId, metricoolRef: { postId: POST_ID, post: { id: POST_ID, text: "Speciali con 20% OFF hasta el domingo en https://tienda.example/speciali" } } });
+    await app.sacFlow.repository.insertInteractions([withPost]);
+    const before = (await app.sacFlow.repository.listBrandAiAgents()).find((item) => item.brandId === "brand-01");
+
+    const forbidden = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/comment-dm/suggest", headers: headers("agent"), payload: { postId: POST_ID } });
+    expect(forbidden.statusCode).toBe(403);
+    const response = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/comment-dm/suggest", headers: headers("supervisor"), payload: { postId: POST_ID } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toEqual({
+      instructions: expect.stringContaining("Speciali"),
+      links: ["https://tienda.example/speciali"],
+      keywords: ["precio", "link"],
+    });
+    expect(calls.at(-1)).toContain("20% OFF hasta el domingo");
+    // No guarda nada.
+    expect((await app.sacFlow.repository.listBrandAiAgents()).find((item) => item.brandId === "brand-01")).toEqual(before);
+
+    const noText = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/comment-dm/suggest", headers: { ...headers("supervisor"), "x-sac-user-id": "otra-persona" }, payload: { postId: "post-sin-texto" } });
+    expect(noText.statusCode).toBe(422);
+    expect(noText.json().error.code).toBe("POST_WITHOUT_TEXT");
   });
 });

@@ -396,6 +396,7 @@ export function AiAgentView({ onToast, isAdmin = false }: { onToast: (toast: Toa
               draft={draft}
               update={update}
               isAdmin={isAdmin}
+              aiEnabled={Boolean(overview?.aiReady && selected.aiAllowed)}
               onToast={onToast}
             />
 
