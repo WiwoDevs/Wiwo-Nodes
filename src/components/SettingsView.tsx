@@ -9,6 +9,7 @@ import {
   FloppyDisk,
   GearSix,
   HardDrives,
+  InstagramLogo,
   Key,
   PlugsConnected,
   ShieldCheck,
@@ -49,6 +50,8 @@ export interface SettingsViewProps {
    * aparece. `connections`/`active` vienen del estado de WhatsApp; `null` mientras carga.
    */
   wiwoTalk?: { connections: number | null; active: number | null; onOpen: () => void };
+  /** Instagram · respuesta privada a comentarios por WiWO Talk (solo admins). */
+  commentDm?: { onOpen: () => void };
 }
 
 function serviceStatusLabel(status: ServiceStatus) {
@@ -96,6 +99,7 @@ export function SettingsView({
   onSaveAutomationSettings,
   onOpenRequirement,
   wiwoTalk,
+  commentDm,
 }: SettingsViewProps) {
   const talkReady = Boolean(wiwoTalk?.connections && wiwoTalk.active === wiwoTalk.connections);
   const [settings, setSettings] = useState<AutomationSettings>(() => ({ ...automationSettings }));
@@ -119,7 +123,7 @@ export function SettingsView({
           <p className="view-header__eyebrow">Sistema</p>
           <h1 id="settings-title" className="view-header__title">Configuración</h1>
           <p className="view-header__description">
-            Conexiones con Metricool y WhatsApp, estado del sistema y reglas de respuesta.
+            Conexiones con Metricool, WhatsApp e Instagram, estado del sistema y reglas de respuesta.
           </p>
         </div>
         <div className="view-header__actions">
@@ -191,6 +195,24 @@ export function SettingsView({
                   </div>
                   <div className="integration-row__actions">
                     <button className="button button--secondary" type="button" onClick={wiwoTalk.onOpen}>
+                      Administrar
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+              {commentDm ? (
+                <section className="integration-row">
+                  <span className="integration-row__icon integration-row__icon--instagram">
+                    <InstagramLogo size={22} weight="duotone" aria-hidden="true" />
+                  </span>
+                  <div className="integration-row__content">
+                    <div className="integration-row__titleline">
+                      <h3>Instagram · Respuesta privada (WiWO Talk)</h3>
+                    </div>
+                    <p>Conecta la subcuenta de WiWO Talk (Boost) de cada marca para que la IA responda por mensaje privado a quien comenta. Las publicaciones se eligen en Comentarios a DM.</p>
+                  </div>
+                  <div className="integration-row__actions">
+                    <button className="button button--secondary" type="button" onClick={commentDm.onOpen}>
                       Administrar
                     </button>
                   </div>

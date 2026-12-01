@@ -154,6 +154,48 @@ describe("respuesta privada a comentarios", () => {
       .toMatchObject({ action: "notice", text: expect.stringContaining("número de pedido") });
   });
 
+  it("en «todas las publicaciones» responde cualquier post, respeta las pausadas y las palabras generales", () => {
+    const agent: BrandAiAgent = {
+      ...defaultAgent({ id: "b" }),
+      commentDm: {
+        enabled: true,
+        enabledAt: "2026-12-01T00:00:00.000Z",
+        allPosts: true,
+        allKeywords: ["link"],
+        posts: [
+          { postId: "oferta", label: "", instructions: "20% off", links: [], keywords: [], active: true },
+          { postId: "pausado", label: "", instructions: "", links: [], keywords: [], active: false },
+        ],
+      },
+    };
+    const workflow = { minimumConfidence: 0.82, requireHumanFor: [] };
+    const now = Date.parse("2026-12-01T12:05:00.000Z");
+    const at = (postId: string, text: string) => comment(text, { createdAt: "2026-12-01T12:00:00.000Z", metricoolRef: { postId } });
+    // Un post cualquiera: responde con la regla general (palabra «link»).
+    expect(decideCommentDm(agent, at("cualquiera", "pásame el link"), workflow, now)).toMatchObject({ action: "ai", post: { postId: "cualquiera", instructions: "" } });
+    expect(decideCommentDm(agent, at("cualquiera", "lindo"), workflow, now)).toMatchObject({ action: "skip", reason: expect.stringContaining("palabra clave") });
+    // El post con oferta propia usa su oferta y sus palabras (ninguna = todos).
+    expect(decideCommentDm(agent, at("oferta", "lindo"), workflow, now)).toMatchObject({ action: "ai", post: { instructions: "20% off" } });
+    // El pausado no responde ni con la regla general.
+    expect(decideCommentDm(agent, at("pausado", "pásame el link"), workflow, now)).toMatchObject({ action: "skip", quiet: true });
+    // Sin «todas», un post no elegido no responde.
+    const selectedOnly = { ...agent, commentDm: { ...agent.commentDm!, allPosts: false } };
+    expect(decideCommentDm(selectedOnly, at("cualquiera", "pásame el link"), workflow, now)).toMatchObject({ action: "skip", quiet: true });
+  });
+
+  it("Configuración lista las marcas con su conexión, solo para admins", async () => {
+    const { ai } = provider();
+    const { app } = await setUp(ai);
+    expect((await app.inject({ method: "GET", url: "/api/comment-dm/connections", headers: headers("supervisor") })).statusCode).toBe(403);
+    await app.inject({ method: "PUT", url: "/api/brands/brand-01/comment-dm/connection", headers: headers("admin"), payload: { locationId: "loc_umbro_01", token: "pit-0000000000000000demo" } });
+    const listed = await app.inject({ method: "GET", url: "/api/comment-dm/connections", headers: headers("admin") });
+    expect(listed.statusCode).toBe(200);
+    const brands = listed.json().data.brands as Array<{ brandId: string; connection: { locationId: string } | null }>;
+    expect(brands.find((brand) => brand.brandId === "brand-01")?.connection?.locationId).toBe("loc_umbro_01");
+    expect(brands.some((brand) => brand.connection === null)).toBe(true);
+    expect(listed.body).not.toContain("pit-0000");
+  });
+
   it("solo un admin conecta la marca; el webhook exige la clave", async () => {
     const { ai } = provider();
     const { app } = await setUp(ai);

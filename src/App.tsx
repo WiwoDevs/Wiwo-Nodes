@@ -5,6 +5,7 @@ import {
   ChartLineUp,
   PresentationChart,
   Robot,
+  PaperPlaneTilt,
   ChatCircleDots,
   ChatCircleText,
   ChatsCircle,
@@ -33,6 +34,8 @@ import { InteractionsView, type InteractionsViewProps } from "./components/Inter
 import { ManualManagementView } from "./components/ManualManagementView";
 
 import { WiwoTalkPanel } from "./components/WiwoTalkPanel";
+import { CommentDmConnectionsPanel } from "./components/CommentDmConnectionsPanel";
+import { CommentDmView } from "./components/CommentDmView";
 import { TeamClientsView } from "./components/TeamClientsView";
 import { AiAgentView } from "./components/AiAgentView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
@@ -125,7 +128,7 @@ const AutomationPlatform = lazy(() =>
   import("./components/AutomationPlatform").then((module) => ({ default: module.AutomationPlatform })),
 );
 
-type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent";
+type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm";
 type EditorTab = "editor" | "executions" | "evaluations";
 
 /**
@@ -205,6 +208,7 @@ const navigation: Array<{
   { id: "dashboard", label: "Resumen SAC", icon: ChartLineUp, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
   { id: "ai-agent", label: "Asistente IA", railLabel: "Asis­tente IA", icon: Robot, group: "Operación SAC" },
+  { id: "comment-dm", label: "Comentarios a DM", railLabel: "Comen­tarios a DM", icon: PaperPlaneTilt, group: "Operación SAC" },
   { id: "accounts", label: "Clientes", icon: Buildings, badge: "0", group: "Sistema" },
   { id: "automation-executions", label: "Ejecuciones", railLabel: "Ejecu­ciones", icon: ClockCounterClockwise, group: "Sistema" },
   { id: "users", label: "Usuarios", icon: UsersThree, group: "Sistema", adminOnly: true },
@@ -271,6 +275,10 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   "ai-agent": {
     title: "Asistente IA",
     description: "Personalidad por marca y respuestas automáticas de los mensajes directos",
+  },
+  "comment-dm": {
+    title: "Comentarios a DM",
+    description: "La IA responde por mensaje privado a quien comenta las publicaciones elegidas",
   },
   accounts: {
     title: "Clientes",
@@ -560,7 +568,7 @@ export function App({ onSignOut, sessionActor }: {
     // Usuarios: los supervisores abren solo «Clientes por persona» (ocultar clientes a agentes y lectores).
     if (destination === "users" && navActor.role === "supervisor") return true;
     // Asistente IA: lo ajustan supervisores y admins (pedido del usuario, noviembre 2026).
-    if (destination === "ai-agent") return navActor.role === "supervisor";
+    if (destination === "ai-agent" || destination === "comment-dm") return navActor.role === "supervisor";
     if (navigation.some((item) => item.id === destination && item.adminOnly)) return false;
     const required = VIEW_PERMISSIONS[destination];
     return !required || required.some((permission) => can(navActor, permission));
@@ -706,6 +714,7 @@ export function App({ onSignOut, sessionActor }: {
   const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatusData | null>(null);
 
   const [showWiwoTalk, setShowWiwoTalk] = useState(false);
+  const [showCommentDm, setShowCommentDm] = useState(false);
   /**
    * Cuentas que atienden WhatsApp: las marcas con un número configurado o con chats de WhatsApp.
    * Su "red" visible es WhatsApp, conectada o no según el número.
@@ -2718,6 +2727,15 @@ export function App({ onSignOut, sessionActor }: {
             <AiAgentView onToast={showPlatformToast} isAdmin={visibleData.actor.role === "admin"} />
           </div>
         ) : null}
+        {view === "comment-dm" && (navIsAdmin || navActor?.role === "supervisor") ? (
+          <div className="content-page">
+            <CommentDmView
+              onToast={showPlatformToast}
+              isAdmin={visibleData.actor.role === "admin"}
+              onOpenConnections={visibleData.actor.role === "admin" ? () => setShowCommentDm(true) : undefined}
+            />
+          </div>
+        ) : null}
         {view === "users" && !navIsAdmin && navActor?.role === "supervisor" ? (
           <div className="content-page">
             <TeamClientsView onToast={showPlatformToast} />
@@ -2749,6 +2767,7 @@ export function App({ onSignOut, sessionActor }: {
                 active: whatsappStatus ? (whatsappStatus.talk ?? []).filter((connection) => connection.status === "active").length : null,
                 onOpen: () => setShowWiwoTalk(true),
               } : undefined}
+              commentDm={canHideBrands ? { onOpen: () => setShowCommentDm(true) } : undefined}
             />
           </div>
         ) : null}
@@ -2756,6 +2775,12 @@ export function App({ onSignOut, sessionActor }: {
       </main>
       {isExportOpen ? (
         <ExportDialog accounts={visibleData.accounts} onClose={() => setExportOpen(false)} onExport={runExport} />
+      ) : null}
+      {showCommentDm && canHideBrands ? (
+        <CommentDmConnectionsPanel
+          onClose={() => setShowCommentDm(false)}
+          onNotify={(tone, title, detail) => setToast({ tone, title, detail: detail ?? "" })}
+        />
       ) : null}
       {showWiwoTalk && canHideBrands ? (
         <WiwoTalkPanel

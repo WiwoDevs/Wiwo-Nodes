@@ -4406,6 +4406,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     },
     isAdmin: (actor) => actor.role === "admin",
     sendsAllowed: commentDmCanSend,
+    listBrandsForAdmin: async (request) => {
+      const actor = requireRole(config, request, "admin");
+      const brands = filterBrandsForActor(actor, (await repository.snapshotCatalog()).brands)
+        .filter((brand) => brand.active && brand.account.active)
+        .filter((brand) => brand.account.channels.some((channel) => AGENT_CHANNELS.includes(channel)))
+        .map((brand) => ({ id: brand.id, name: brand.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, "es"));
+      return { actor, brands };
+    },
   });
   commentDm.start();
   app.addHook("onClose", async () => commentDm.stop());

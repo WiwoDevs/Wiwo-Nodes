@@ -19,7 +19,6 @@ import {
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
 import { BusyOrb } from "./ThinkingOrb";
-import { CommentDmSection } from "./CommentDmSection";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
@@ -389,16 +388,9 @@ export function AiAgentView({ onToast, isAdmin = false }: { onToast: (toast: Toa
               </button>
             </section>
 
-            <CommentDmSection
-              brandId={selected.agent.brandId}
-              brandName={selected.brandName}
-              accountId={selected.accountId}
-              draft={draft}
-              update={update}
-              isAdmin={isAdmin}
-              aiEnabled={Boolean(overview?.aiReady && selected.aiAllowed)}
-              onToast={onToast}
-            />
+            <p className="ai-agent-hint ai-agent-hint--moved">
+              La respuesta privada a comentarios usa esta misma personalidad y se configura en <strong>Operación SAC → Comentarios a DM</strong>.
+            </p>
 
             <section className="panel ai-agent-section">
               <header><h2 className="panel__title">Probar</h2><p className="panel__description">Escribe un mensaje como si fueras un cliente. Usa los ajustes de esta pantalla, aunque no estén guardados. No envía nada.</p></header>

@@ -2216,7 +2216,7 @@ export interface BrandAiAgentConfig {
   /** Casos delicados: pedir datos al cliente antes de pasarlos al equipo. */
   dataRequest?: { enabled: boolean; fields: AgentDataField[]; message: string };
   /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
-  commentDm?: { enabled: boolean; enabledAt?: string; posts: CommentDmPostConfig[] };
+  commentDm?: { enabled: boolean; enabledAt?: string; allPosts?: boolean; allKeywords?: string[]; posts: CommentDmPostConfig[] };
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -2282,6 +2282,20 @@ export async function getCommentDmConnection(brandId: string): Promise<{ connect
   if (!response.ok) await throwApiError(response);
   const data = (await response.json() as { data: { connection: CommentDmConnectionView | null; sendsAllowed?: boolean } }).data;
   return { connection: data.connection, sendsAllowed: data.sendsAllowed === true };
+}
+
+export interface CommentDmBrandConnection {
+  brandId: string;
+  brandName: string;
+  connection: CommentDmConnectionView | null;
+}
+
+/** Configuración → Integraciones: cada marca de Instagram/Facebook con su conexión (solo admins). */
+export async function listCommentDmConnections(): Promise<{ brands: CommentDmBrandConnection[]; sendsAllowed: boolean }> {
+  const response = await fetch(`${API_BASE}/comment-dm/connections`);
+  if (!response.ok) await throwApiError(response);
+  const data = (await response.json() as { data: { brands: CommentDmBrandConnection[]; sendsAllowed?: boolean } }).data;
+  return { brands: data.brands, sendsAllowed: data.sendsAllowed === true };
 }
 
 export async function connectCommentDm(brandId: string, locationId: string, token: string): Promise<CommentDmConnectionView> {

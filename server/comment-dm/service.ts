@@ -152,7 +152,12 @@ export function decideCommentDm(
     return { action: "skip", reason: "El comentario es anterior a encender la respuesta privada.", quiet: true };
   }
   const postId = interaction.metricoolRef?.postId ?? interaction.metricoolRef?.post?.id;
-  const post = config.posts.find((item) => item.active && postId && item.postId === postId);
+  const chosen = postId ? config.posts.find((item) => item.postId === postId) : undefined;
+  if (chosen && !chosen.active) return { action: "skip", reason: "El post está en pausa para respuesta privada.", quiet: true };
+  // «Todas las publicaciones»: los posts sin oferta propia responden con lo que la marca puede contar.
+  const post: CommentDmPost | undefined = chosen ?? (config.allPosts && postId
+    ? { postId, label: "", instructions: "", links: [], keywords: config.allKeywords ?? [], active: true }
+    : undefined);
   if (!post) return { action: "skip", reason: "El post no está elegido para respuesta privada.", quiet: true };
   if (!inWindow(post, now)) return { action: "skip", reason: "La oferta del post no está vigente." };
   if (post.keywords.length) {
@@ -231,6 +236,10 @@ export class CommentDmService {
       webhookPath: `${COMMENT_DM_WEBHOOK_PREFIX}${encodeURIComponent(connection.brandId)}`,
       ...(withSecret ? { webhookSecret: this.secretsOf(connection).webhookSecret } : {}),
     };
+  }
+
+  async list(): Promise<CommentDmConnection[]> {
+    return this.options.repository.listCommentDmConnections();
   }
 
   async find(brandId: string): Promise<CommentDmConnection | undefined> {
