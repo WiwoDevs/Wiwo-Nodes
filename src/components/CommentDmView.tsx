@@ -43,6 +43,7 @@ import { confirmAction } from "../lib/confirm";
 import { CommentDmConnectionCard } from "./CommentDmConnectionCard";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { BusyOrb } from "./ThinkingOrb";
+import { isVideoUrl, safeThumbnailUrl } from "./PostThumbnail";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
 type CommentDmConfig = NonNullable<BrandAiAgentConfig["commentDm"]>;
@@ -74,10 +75,27 @@ function NetworkIcon({ channel, size = 14 }: { channel: string; size?: number })
     : <InstagramLogo size={size} weight="fill" aria-hidden="true" />;
 }
 
-function Thumb({ url, alt = "" }: { url?: string; alt?: string }) {
+/**
+ * Miniatura de la publicación. Los reels solo traen el .mp4: se muestra su primer cuadro (como
+ * PostThumbnail). Si la imagen ya no existe (el enlace firmado de Meta venció antes de que
+ * wiwo.sac guardara su copia), queda el inicio del texto para reconocerla.
+ */
+function Thumb({ url, text }: { url?: string; text?: string }) {
   const [failed, setFailed] = useState(false);
-  if (!url || failed) return <span className="comment-dm-thumb comment-dm-thumb--empty" aria-hidden="true"><ImageSquare size={22} /></span>;
-  return <img className="comment-dm-thumb" src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} />;
+  const src = safeThumbnailUrl(url);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) {
+    return (
+      <span className="comment-dm-thumb comment-dm-thumb--empty" title={src ? "La imagen venció en la red social y no hay copia guardada" : undefined}>
+        <ImageSquare size={20} aria-hidden="true" />
+        {text ? <span className="comment-dm-thumb__text">{text}</span> : null}
+      </span>
+    );
+  }
+  if (isVideoUrl(src)) {
+    return <video className="comment-dm-thumb" src={`${src}#t=0.1`} muted playsInline preload="metadata" disablePictureInPicture aria-hidden="true" tabIndex={-1} onError={() => setFailed(true)} />;
+  }
+  return <img className="comment-dm-thumb" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
 
 export function CommentDmView({
@@ -437,7 +455,7 @@ export function CommentDmView({
                             onClick={() => toggle(option)}
                             onMouseEnter={() => { if (isChosen) setFocusId(option.postId); }}
                           >
-                            <Thumb url={option.thumbnailUrl} />
+                            <Thumb url={option.thumbnailUrl} text={option.label} />
                             <span className="comment-dm-tile__check" aria-hidden="true">{isChosen ? <Check size={12} weight="bold" /> : null}</span>
                             <span className="comment-dm-tile__network" aria-hidden="true"><NetworkIcon channel={option.channel} size={12} /></span>
                             <span className="comment-dm-tile__meta">
@@ -475,7 +493,7 @@ export function CommentDmView({
                         onMouseEnter={() => setFocusId(post.postId)}
                       >
                         <div className="comment-dm-offer__media">
-                          <Thumb url={option?.thumbnailUrl} />
+                          <Thumb url={option?.thumbnailUrl} text={post.label} />
                         </div>
                         <div className="comment-dm-offer__body">
                           <header>
@@ -549,7 +567,7 @@ export function CommentDmView({
                           <span className="comment-dm-phone__avatar"><ProfileAvatar url={`/api/media/brand-picture/${selected.agent.brandId}`} initials={initialsOf(selected.brandName)} /></span>
                           <strong>{selected.brandName}</strong>
                         </div>
-                        <Thumb url={focusOption?.thumbnailUrl} />
+                        <Thumb url={focusOption?.thumbnailUrl} text={focusPost.label} />
                         <p>{focusPost.label || "Publicación sin texto"}</p>
                       </div>
                     ) : (

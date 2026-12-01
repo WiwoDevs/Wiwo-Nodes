@@ -3401,6 +3401,8 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-dm-tabs button.is-active { background: var(--neo-card); color: var(--neo-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
 .comment-dm-tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
 .comment-dm-gallery__search { flex: 0 1 240px; min-width: 160px; }
+/* El estilo general de campos del editor pisaba el espacio de la lupa. */
+.ai-agent-section input.search-field__input:not([type="checkbox"]), .comment-dm-connections input.search-field__input { padding-left: 37px; }
 .comment-dm-gallery__hint { margin: 0; color: var(--neo-muted-fg); font-size: 12px; }
 .comment-dm-gallery__hint strong { color: var(--neo-fg); }
 .comment-dm-gallery__grid {
@@ -3435,7 +3437,16 @@ input[type="search"]::-ms-clear { display: none; }
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .comment-dm-thumb { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--neo-hover); }
-.comment-dm-thumb--empty { display: grid; place-items: center; color: var(--neo-muted-fg); }
+.comment-dm-thumb--empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 8px 26px; color: var(--neo-muted-fg); box-sizing: border-box;
+}
+.comment-dm-thumb__text {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
+  color: var(--neo-fg); font-size: 11px; line-height: 1.35; text-align: center; overflow-wrap: anywhere;
+}
+.comment-dm-offer__media .comment-dm-thumb__text { -webkit-line-clamp: 3; font-size: 10px; }
+.comment-dm-tile video.comment-dm-thumb, .comment-dm-offer__media video.comment-dm-thumb { pointer-events: none; }
 
 .comment-dm-offer {
   display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 12px;
