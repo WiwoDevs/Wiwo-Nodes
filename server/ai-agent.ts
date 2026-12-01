@@ -17,19 +17,28 @@
  * Si el servidor no permite envíos automáticos (cortacorrientes), funciona en «modo práctica»: deja
  * escrito lo que habría respondido, sin enviar ni cambiar el caso.
  *
+ * Cuándo responde (pedido del usuario, diciembre 2026): lo urgente (reclamos, temas delicados,
+ * críticos o quien pide una persona) casi al instante; lo demás (producto, precio, stock, saludos…)
+ * espera entre `timing.generalMinMinutes` y `timing.generalMaxMinutes` (4 a 8 por defecto), al azar
+ * pero fijo por mensaje, para dar espacio al equipo. Si una persona tomó el caso y no respondió en
+ * `timing.assignedFallbackMinutes`, la IA responde las consultas generales (nunca lo delicado).
+ * En los casos delicados, con `dataRequest` encendido, antes de pasarlo al equipo le pide al cliente
+ * sus datos (nombre, correo, teléfono, RUT, número de pedido) con un texto fijo, no escrito por la IA.
+ *
  * Qué sale al proveedor de IA: lo mismo que en la recomendación de respuesta (QA aprobado y textos
  * enmascarados, nunca nombres ni usuarios: el modelo escribe `{nombre}`), más la personalidad.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { redactPersonalData } from "./ai-redaction.js";
 import { AiProviderError, type AiProvider } from "./ai-provider.js";
 import { applicableApprovedAnswers, fillName, threadHistory, unverifiedFacts } from "./ai-reply-draft.js";
 import { conversationKey, greetingName } from "./sac-automation.js";
 import { requiresHumanReview } from "./safety-policy.js";
+import { isComplaintText, themeOf } from "./smart-display.js";
 import { currentDateText } from "./brand-time.js";
 export { currentDateText } from "./brand-time.js";
 import type { SacFlowRepository } from "./repository-contract.js";
-import type { Brand, BrandAiAgent, Channel, Interaction, Workflow } from "./types.js";
+import type { AgentDataField, Brand, BrandAiAgent, BrandAiAgentTiming, Channel, Interaction, Workflow } from "./types.js";
 
 export const AGENT_PROMPT_VERSION = "sac-agent-v1";
 /** Redes donde responde por ahora: mensajes directos de Meta (WhatsApp y comentarios, no). */
@@ -83,7 +92,109 @@ export function defaultAgent(brand: Pick<Brand, "id" | "sacPolicy">): BrandAiAge
       maxAiReplies: 6,
     },
     defaultMessages: [],
+    timing: { ...AGENT_TIMING_DEFAULTS },
+    dataRequest: { enabled: true, fields: ["nombre", "correo", "telefono", "rut", "pedido"], message: "" },
   };
+}
+
+export const AGENT_TIMING_DEFAULTS: BrandAiAgentTiming = { generalMinMinutes: 4, generalMaxMinutes: 8, assignedFallbackMinutes: 0 };
+
+/** Tiempos de la marca, con los valores por defecto y el mínimo nunca mayor que el máximo. */
+export function agentTiming(agent: Pick<BrandAiAgent, "timing">): BrandAiAgentTiming {
+  const value = { ...AGENT_TIMING_DEFAULTS, ...(agent.timing ?? {}) };
+  const min = Math.max(0, Math.min(120, value.generalMinMinutes));
+  const max = Math.max(min, Math.min(120, value.generalMaxMinutes));
+  return { generalMinMinutes: min, generalMaxMinutes: max, assignedFallbackMinutes: Math.max(0, Math.min(24 * 60, value.assignedFallbackMinutes)) };
+}
+
+/**
+ * Urgente: se atiende casi al instante. Reclamos, temas delicados o sociales (funas), riesgo
+ * crítico, lo que la IA en sombra marcó sensible y quien pide hablar con una persona.
+ */
+export function isUrgentForAgent(
+  interaction: Interaction,
+  agent: Pick<BrandAiAgent, "handoff">,
+  workflow?: Pick<Workflow, "minimumConfidence" | "requireHumanFor">,
+): boolean {
+  if (wantsHuman(interaction.text, agent.handoff.keywords)) return true;
+  if (isDelicateTheme(interaction)) return true;
+  if (interaction.automation?.risk === "critical" || interaction.aiTriage?.sensible === true) return true;
+  return Boolean(workflow && sensitiveForAgent(interaction, workflow));
+}
+
+/** Tema delicado por reglas: social (funas), reclamo (también por el texto), sensible (legal, pagos, salud…). */
+export function isDelicateTheme(interaction: Interaction): boolean {
+  const theme = themeOf(interaction);
+  return theme === "social" || theme === "reclamo" || theme === "sensible" || isComplaintText(interaction.text);
+}
+
+/** Espera para un mensaje no urgente: al azar entre el mínimo y el máximo, pero siempre la misma para el mismo mensaje. */
+export function generalDelayMs(interactionId: string, timing: BrandAiAgentTiming): number {
+  const span = timing.generalMaxMinutes - timing.generalMinMinutes;
+  const fraction = parseInt(createHash("sha256").update(interactionId).digest("hex").slice(0, 8), 16) / 0xffffffff;
+  return Math.round((timing.generalMinMinutes + fraction * span) * 60_000);
+}
+
+/** Cuándo puede responder la IA este mensaje (milisegundos desde 1970). */
+export function agentDueAt(
+  interaction: Interaction,
+  agent: Pick<BrandAiAgent, "handoff" | "timing">,
+  workflow?: Pick<Workflow, "minimumConfidence" | "requireHumanFor">,
+): number {
+  const created = Date.parse(interaction.createdAt);
+  return isUrgentForAgent(interaction, agent, workflow) ? created : created + generalDelayMs(interaction.id, agentTiming(agent));
+}
+
+/** Un caso tomado por una persona que no respondió a tiempo: la IA puede responder si es una consulta general. */
+export function assignedFallbackReached(
+  interaction: Interaction,
+  agent: Pick<BrandAiAgent, "handoff" | "timing">,
+  now: number,
+  workflow?: Pick<Workflow, "minimumConfidence" | "requireHumanFor">,
+): boolean {
+  const minutes = agentTiming(agent).assignedFallbackMinutes;
+  if (!interaction.assignedTo || minutes <= 0 || isUrgentForAgent(interaction, agent, workflow)) return false;
+  return now - Date.parse(interaction.createdAt) >= minutes * 60_000;
+}
+
+const DATA_FIELD_LABELS: Record<AgentDataField, { tu: string; usted: string }> = {
+  nombre: { tu: "tu nombre completo", usted: "su nombre completo" },
+  correo: { tu: "tu correo", usted: "su correo" },
+  telefono: { tu: "tu teléfono", usted: "su teléfono" },
+  rut: { tu: "tu RUT", usted: "su RUT" },
+  pedido: { tu: "el número de pedido", usted: "el número de pedido" },
+};
+
+/** Pedido de datos de la marca; sin definir (asistentes guardados antes) pide todos los datos. */
+export function agentDataRequest(agent: Pick<BrandAiAgent, "dataRequest">): NonNullable<BrandAiAgent["dataRequest"]> {
+  return agent.dataRequest ?? { enabled: true, fields: ["nombre", "correo", "telefono", "rut", "pedido"], message: "" };
+}
+
+function joinSpanish(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`;
+}
+
+/**
+ * Mensaje fijo que pide los datos al cliente en un caso delicado (no lo escribe la IA: es el único
+ * texto que puede salir en un caso delicado, y el caso igual queda para una persona).
+ * Vacío si está apagado o no hay datos que pedir.
+ */
+export function dataRequestText(agent: Pick<BrandAiAgent, "dataRequest" | "persona">): string {
+  const request = agentDataRequest(agent);
+  if (!request.enabled) return "";
+  if (request.message.trim()) return request.message.trim();
+  const usted = agent.persona.formality === "usted";
+  const fields = request.fields.map((field) => DATA_FIELD_LABELS[field]?.[usted ? "usted" : "tu"]).filter(Boolean);
+  if (!fields.length) return "";
+  return usted
+    ? `Lamentamos lo ocurrido. Para revisar su caso, ¿nos puede enviar ${joinSpanish(fields)}? Una persona del equipo lo revisará y le responderá a la brevedad.`
+    : `Lamentamos lo ocurrido. Para revisar tu caso, ¿nos puedes enviar ${joinSpanish(fields)}? Una persona del equipo lo revisará y te responderá a la brevedad.`;
+}
+
+/** Textos fijos que la IA puede enviar aunque el caso sea delicado (al pasarlo al equipo). */
+export function agentNoticeTexts(agent: Pick<BrandAiAgent, "dataRequest" | "persona" | "handoff">): string[] {
+  return [agent.handoff.message.trim(), dataRequestText(agent)].filter(Boolean);
 }
 
 function plain(value: string): string {
@@ -286,7 +397,14 @@ export async function improveAgentText(
 /** Qué hacer con un mensaje del cliente. */
 export type AgentDecision =
   | { action: "reply"; text: string; reply: AgentReply }
-  | { action: "handoff"; reason: string; text?: string };
+  /** `notice`: texto fijo que se le envía al cliente al pasarlo (pedido de datos en lo delicado). */
+  | { action: "handoff"; reason: string; text?: string; notice?: string; askedData?: boolean };
+
+/** Traspaso de un caso delicado: pide los datos al cliente si la marca lo tiene encendido. */
+function delicateHandoff(agent: BrandAiAgent, reason: string, text?: string): AgentDecision {
+  const ask = dataRequestText(agent);
+  return { action: "handoff", reason, ...(text ? { text } : {}), ...(ask ? { notice: ask, askedData: true } : {}) };
+}
 
 function historyFor(interaction: Interaction, brandInteractions: Interaction[]): Array<{ de: "cliente" | "marca"; texto: string }> {
   return threadHistory(interaction, brandInteractions).flatMap((item) => {
@@ -307,7 +425,9 @@ export async function decideAgentAction(
 ): Promise<AgentDecision> {
   const { brand, agent, interaction, brandInteractions } = input;
   if (wantsHuman(interaction.text, agent.handoff.keywords)) return { action: "handoff", reason: "Pidió hablar con una persona." };
-  if (sensitiveForAgent(interaction, input.workflow)) return { action: "handoff", reason: "Es un caso delicado (reclamo, enojo o tema sensible)." };
+  if (sensitiveForAgent(interaction, input.workflow) || isDelicateTheme(interaction)) {
+    return delicateHandoff(agent, "Es un caso delicado (reclamo, enojo o tema sensible).");
+  }
   const key = conversationKey(interaction);
   const since = Date.parse(interaction.createdAt) - MAX_AGE_MS;
   const aiReplies = brandInteractions.filter((item) => conversationKey(item) === key
@@ -326,14 +446,23 @@ export async function decideAgentAction(
     customerName: greetingName(interaction),
     customerTexts: threadHistory(interaction, brandInteractions).filter((item) => item.direction === "inbound").map((item) => item.text),
   }, provider);
-  if (reply.requiereHumano) return { action: "handoff", reason: reply.motivo || "La IA consideró que necesita a una persona.", text: reply.texto };
+  if (reply.requiereHumano) return delicateHandoff(agent, reply.motivo || "La IA consideró que necesita a una persona.", reply.texto);
   if (reply.sinRespuesta) return { action: "handoff", reason: reply.motivo || "La IA no tenía una respuesta aprobada.", text: reply.texto };
   if (reply.advertencias.length) return { action: "handoff", reason: reply.advertencias[0]!, text: reply.texto };
   return { action: "reply", text: reply.texto, reply };
 }
 
-/** Mensajes del cliente que el asistente puede atender ahora (más antiguos primero). */
-export function agentCandidates(agent: BrandAiAgent, brandInteractions: Interaction[], now = Date.now()): Interaction[] {
+/**
+ * Mensajes del cliente que el asistente puede atender ahora (más antiguos primero). Lo no urgente
+ * espera su tiempo (`agentDueAt`); lo asignado a una persona solo entra pasado
+ * `timing.assignedFallbackMinutes` y si es una consulta general.
+ */
+export function agentCandidates(
+  agent: BrandAiAgent,
+  brandInteractions: Interaction[],
+  now = Date.now(),
+  workflow?: Pick<Workflow, "minimumConfidence" | "requireHumanFor">,
+): Interaction[] {
   if (!agent.enabled || !agent.enabledAt) return [];
   const enabledAt = Date.parse(agent.enabledAt);
   const channels = new Set(agent.channels.filter((channel) => AGENT_CHANNELS.includes(channel)));
@@ -347,10 +476,13 @@ export function agentCandidates(agent: BrandAiAgent, brandInteractions: Interact
     const ordered = [...items].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
     const latest = ordered.at(-1);
     if (!latest || latest.direction !== "inbound" || latest.type !== "dm" || !channels.has(latest.channel)) continue;
-    if (!["new", "pending", "drafted"].includes(latest.status) || latest.assignedTo) continue;
+    if (!["new", "pending", "drafted"].includes(latest.status)) continue;
+    if (latest.assignedTo && !assignedFallbackReached(latest, agent, now, workflow)) continue;
     if (latest.metricoolRef?.aiAgent) continue;
     const created = Date.parse(latest.createdAt);
     if (!Number.isFinite(created) || created < enabledAt || now - created > MAX_AGE_MS) continue;
+    // Aún no le toca: lo no urgente espera para dar espacio al equipo.
+    if (now < agentDueAt(latest, agent, workflow)) continue;
     // Conversación ya pasada a una persona, o atendida por una persona en las últimas 24 h.
     const recent = ordered.filter((item) => now - Date.parse(item.createdAt) <= 7 * MAX_AGE_MS);
     if (recent.some((item) => item.metricoolRef?.aiAgent?.handoffAt)) continue;
@@ -366,8 +498,11 @@ export interface AgentRunnerOptions {
   provider: () => AiProvider | undefined;
   /** El servidor permite envíos automáticos por Metricool (si no, modo práctica). */
   canSend: () => boolean;
-  /** Envía por la ruta de respuesta (actor de servicio). Devuelve si salió. */
-  send: (interaction: Interaction, text: string) => Promise<boolean>;
+  /**
+   * Envía por la ruta de respuesta (actor de servicio). Devuelve si salió. `notice`: es el aviso fijo
+   * al pasar el caso al equipo (traspaso o pedido de datos), que puede salir aunque el caso sea delicado.
+   */
+  send: (interaction: Interaction, text: string, options?: { notice?: boolean }) => Promise<boolean>;
   log?: (event: string, detail: Record<string, unknown>) => void;
   now?: () => number;
 }
@@ -413,7 +548,7 @@ export class AiAgentRunner {
         const brand = store.brands.find((item) => item.id === agent.brandId);
         if (!brand || !brand.active || !brand.account.active) continue;
         const brandInteractions = store.interactions.filter((item) => item.brandId === brand.id);
-        for (const interaction of agentCandidates(agent, brandInteractions, now).slice(0, PER_BRAND_PER_RUN)) {
+        for (const interaction of agentCandidates(agent, brandInteractions, now, store.workflow).slice(0, PER_BRAND_PER_RUN)) {
           if (this.inFlight.has(interaction.id)) continue;
           this.inFlight.add(interaction.id);
           try {
@@ -452,7 +587,12 @@ export class AiAgentRunner {
         if (!item.metricoolRef || item.metricoolRef.aiAgent) return false;
         item.metricoolRef.aiAgent = decision.action === "reply"
           ? { practiceText: decision.text, personaName }
-          : { practiceText: agent.handoff.message || "(pasaría la conversación a una persona sin avisar)", personaName, handoffReason: decision.reason };
+          : {
+            practiceText: decision.notice || agent.handoff.message || "(pasaría la conversación a una persona sin avisar)",
+            personaName,
+            handoffReason: decision.reason,
+            ...(decision.askedData ? { askedData: true } : {}),
+          };
         return true;
       });
       return "practiced";
@@ -469,14 +609,27 @@ export class AiAgentRunner {
       this.log("ai_agent_replied", { brandId: brand.id });
       return "replied";
     }
-    return this.handOff(interaction, agent, personaName, decision.reason, at, true);
+    return this.handOff(interaction, agent, personaName, decision.reason, at, true, decision.notice, decision.askedData);
   }
 
-  /** Pasa la conversación al equipo: avisa al cliente (si hay mensaje) y deja el caso «Escalado». */
-  private async handOff(interaction: Interaction, agent: BrandAiAgent, personaName: string, reason: string, at: string, notify: boolean): Promise<"handedOff"> {
+  /**
+   * Pasa la conversación al equipo: avisa al cliente (con el pedido de datos en lo delicado, o el
+   * mensaje de traspaso) y deja el caso «Escalado».
+   */
+  private async handOff(
+    interaction: Interaction,
+    agent: BrandAiAgent,
+    personaName: string,
+    reason: string,
+    at: string,
+    notify: boolean,
+    notice?: string,
+    askedData?: boolean,
+  ): Promise<"handedOff"> {
     let notified = false;
-    if (notify && agent.handoff.message.trim()) {
-      notified = await this.options.send(interaction, agent.handoff.message.trim()).catch(() => false);
+    const text = (notice || agent.handoff.message).trim();
+    if (notify && text) {
+      notified = await this.options.send(interaction, text, { notice: true }).catch(() => false);
     }
     await this.options.repository.updateInteraction(interaction.id, (item) => {
       item.status = "escalated";
@@ -488,14 +641,21 @@ export class AiAgentRunner {
         changedBy: { userId: "ai_agent", displayName: personaName },
       };
       if (!item.metricoolRef) item.metricoolRef = {};
-      item.metricoolRef.aiAgent = { ...item.metricoolRef.aiAgent, handoffAt: at, handoffReason: reason.slice(0, 300), personaName };
+      item.metricoolRef.aiAgent = {
+        ...item.metricoolRef.aiAgent,
+        handoffAt: at,
+        handoffReason: reason.slice(0, 300),
+        personaName,
+        ...(askedData && notified ? { askedData: true } : {}),
+      };
+      const told = !notified ? "" : askedData ? " Le pidió sus datos al cliente para revisar el caso." : " Avisó al cliente que lo atenderá una persona.";
       item.audit.push({
         id: randomUUID(),
         at,
         action: "escalated",
         actor: "workflow",
-        detail: `Asistente IA: ${reason.slice(0, 200)}${notified ? " Avisó al cliente que lo atenderá una persona." : ""}`,
-        metadata: { aiAgent: true, notified },
+        detail: `Asistente IA: ${reason.slice(0, 200)}${told}`,
+        metadata: { aiAgent: true, notified, askedData: Boolean(askedData && notified) },
       });
     });
     return "handedOff";

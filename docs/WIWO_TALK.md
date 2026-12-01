@@ -76,6 +76,64 @@ HighLevel no permite leer las conversaciones de todas las subcuentas con un solo
 
 **Demo** (`METRICOOL_MODE=demo`): el token no se verifica, no hay red, y **Simular mensaje** deja un mensaje ficticio por el mismo camino que uno real.
 
+## Respuesta privada a comentarios (diciembre 2026)
+
+Reemplaza a Vistasocial: en los posts elegidos, la IA responde por mensaje privado (DM) a quien comenta. Ni Metricool ni la API de HighLevel envían la respuesta privada directamente. Por eso la envía un **workflow de la subcuenta**, que **sí** puede, y wiwo.sac decide qué decir. Se probó con Umbro Chile el 1/12/2026: el DM llegó en un segundo como "te ha enviado un mensaje sobre un comentario".
+
+**Qué verificamos en HighLevel:**
+- El disparador **Instagram - Comment(s) on a post** permite elegir página, posts, frase exacta o "contiene", y solo comentarios principales.
+- Ese disparador entrega el texto del comentario ("Comment body"), pero no el ID del post ni el del comentario.
+- La acción **Instagram interactive messenger** con *Reply to comment via DM* acepta campos del contacto en el mensaje.
+- La API v3 de workflows responde `403` para Umbro, así que wiwo.sac no puede crear un workflow por post. Por eso hay un solo workflow fijo por marca y wiwo.sac elige los posts.
+- El Social Planner de Umbro no tiene cuentas conectadas, así que la lista de posts sale de Metricool.
+
+**Conexión (separada de la de WhatsApp: no trae chats).**
+- Se hace en **Asistente IA → marca → Respuesta privada a comentarios** (solo admins), con el **Location ID** y un token de integración privada.
+- El token necesita estos permisos:
+  - `contacts.readonly` y `contacts.write`
+  - `locations/customFields.readonly` y `locations/customFields.write`
+  - `locations.readonly`
+- Opcionales:
+  - `workflows.readonly`, `workflows.write`, `workflows.publish` y `workflows.logs`, por si HighLevel habilita la API v3 de workflows;
+  - `socialplanner/post.readonly` y `socialplanner/account.readonly`.
+- Al conectar, wiwo.sac:
+  - comprueba el token;
+  - crea (o reutiliza) el campo de contacto `respuesta_ia`;
+  - guarda token y secreto cifrados en `comment_dm_connections` (migración `0032`).
+
+**Workflow de la subcuenta.** Se arma una vez por marca; la pantalla muestra estos pasos y la dirección del aviso:
+1. Disparador **Instagram - Comment(s) on a post**, con la página de la marca y sin elegir post.
+2. **Update contact field**: `respuesta_ia` vacío.
+3. **Webhook** (POST) a `https://<wiwo.sac>/api/webhooks/comment-dm/<brandId>?key=<secreto>`, con el dato personalizado `comment` = *Comment body*.
+4. **Wait** → *Specific conditions*: `respuesta_ia` no está vacío, con máximo 30 minutos.
+5. **If/Else**:
+   - si `respuesta_ia` es `-`, termina;
+   - si no, **Instagram interactive messenger** → *Reply to comment via DM* con `{{contact.respuesta_ia}}`, y después vacía el campo.
+
+Pendiente de confirmar al armarlo:
+- que el paso 2 pueda dejar el campo vacío;
+- que la acción Webhook normal mande el dato personalizado;
+- que el paso 4 reaccione cuando wiwo.sac escribe el campo por API.
+
+**Qué decide wiwo.sac:**
+- **Calza el comentario** con el que trae Metricool: mismo texto, dentro de ±15 minutos; el nombre del contacto desempata. Pide una lectura en vivo y reintenta hasta 10 minutos; si no lo encuentra, escribe `-`.
+- **Responde solo si:**
+  - el post está elegido y activo;
+  - está dentro de la vigencia;
+  - si hay palabras clave, el comentario dice alguna;
+  - el comentario es posterior a encender la opción.
+- **Lo delicado** recibe el pedido de datos fijo (el mismo de los DMs) y queda para el equipo.
+- **Lo demás** lo redacta la IA con la personalidad, la oferta y los enlaces del post, y espera el tiempo de lo no urgente (4 a 8 minutos por defecto).
+- **Si la IA no sabe la respuesta** o mencionaría algo no aprobado, escribe `-` y el comentario queda para el equipo.
+- **En modo práctica** escribe siempre `-` y guarda lo que habría enviado. En Comentarios se ve "IA en práctica · le escribiría por privado" o "La IA le respondió por privado".
+- **Si la persona contesta el DM**, la conversación entra por Metricool a Mensajes directos y la atiende el Asistente IA de siempre.
+
+**Límites:**
+- Meta permite un solo DM privado por comentario, dentro de 7 días.
+- Si la misma persona comenta dos veces casi al mismo tiempo, comparte el campo del contacto.
+- Los avisos pendientes viven en memoria: si la API se reinicia, el workflow espera su plazo y termina sin enviar.
+- Hay que apagar el bot de la subcuenta (Conversation AI) para Instagram, o responderían dos bots.
+
 ## Código
 
 - `server/wiwo-talk/client.ts`: cliente HTTP, con el token como Bearer, reintentos ante 429 y códigos de error legibles.

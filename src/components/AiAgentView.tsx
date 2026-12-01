@@ -12,12 +12,14 @@ import {
   listAiAgents,
   previewAiAgent,
   saveAiAgent,
+  type AgentDataField,
   type AiAgentPreview,
   type AiAgentsOverview,
   type BrandAiAgentConfig,
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
 import { BusyOrb } from "./ThinkingOrb";
+import { CommentDmSection } from "./CommentDmSection";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
@@ -30,7 +32,18 @@ function stateLabel(agent: BrandAiAgentConfig, sendsAllowed: boolean): { text: s
   return sendsAllowed ? { text: "Respondiendo", tone: "on" } : { text: "En práctica", tone: "practice" };
 }
 
-export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
+const TIMING_DEFAULTS = { generalMinMinutes: 4, generalMaxMinutes: 8, assignedFallbackMinutes: 0 };
+const DATA_REQUEST_DEFAULTS = { enabled: true, fields: ["nombre", "correo", "telefono", "rut", "pedido"] as AgentDataField[], message: "" };
+const DATA_FIELDS: Array<{ key: AgentDataField; label: string }> = [
+  { key: "nombre", label: "Nombre" },
+  { key: "correo", label: "Correo" },
+  { key: "telefono", label: "Teléfono" },
+  { key: "rut", label: "RUT" },
+  { key: "pedido", label: "Número de pedido" },
+];
+const minutes = (value: string, max: number) => Math.min(max, Math.max(0, Math.round(Number(value) || 0)));
+
+export function AiAgentView({ onToast, isAdmin = false }: { onToast: (toast: Toast) => void; isAdmin?: boolean }) {
   const [overview, setOverview] = useState<AiAgentsOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -242,7 +255,7 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
               <label className="switch-setting">
                 <span className="switch-setting__copy">
                   <strong>La IA responde sola los mensajes directos de {selected.brandName}</strong>
-                  <small>Solo mensajes nuevos desde que se enciende, de las últimas 24 horas. Nunca comentarios ni WhatsApp. Si una persona del equipo responde en una conversación, la IA no se mete.</small>
+                  <small>Solo mensajes nuevos desde que se enciende, de las últimas 24 horas. Nunca WhatsApp; los comentarios, solo por privado en los posts elegidos (más abajo). Si una persona del equipo responde en una conversación, la IA no se mete.</small>
                 </span>
                 <input type="checkbox" role="switch" checked={draft.enabled} onChange={(event) => update((agent) => { agent.enabled = event.target.checked; })} disabled={saving || (!selected.agent.enabled && (!overview?.aiReady || !selected.aiAllowed))} />
               </label>
@@ -259,6 +272,29 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
                   </label>
                 ))}
               </fieldset>
+            </section>
+
+            <section className="panel ai-agent-section">
+              <header>
+                <h2 className="panel__title">Cuándo responde</h2>
+                <p className="panel__description">Lo urgente (reclamos, pedidos que no llegan, reembolsos, temas delicados o quien pide una persona) se atiende casi al instante. Lo demás (producto, precio, stock, saludos) espera un tiempo al azar entre el mínimo y el máximo, para dar espacio al equipo y sonar natural: si alguien del equipo responde antes, la IA no se mete.</p>
+              </header>
+              {(() => {
+                const timing = draft.timing ?? TIMING_DEFAULTS;
+                const setTiming = (change: (value: typeof TIMING_DEFAULTS) => void) => update((agent) => {
+                  const next = { ...(agent.timing ?? TIMING_DEFAULTS) };
+                  change(next);
+                  if (next.generalMaxMinutes < next.generalMinMinutes) next.generalMaxMinutes = next.generalMinMinutes;
+                  agent.timing = next;
+                });
+                return (
+                  <div className="ai-agent-grid ai-agent-timing">
+                    <label className="form-field"><span>Consultas generales: esperar desde (minutos)</span><input type="number" min={0} max={120} value={timing.generalMinMinutes} onChange={(event) => setTiming((value) => { value.generalMinMinutes = minutes(event.target.value, 120); })} /></label>
+                    <label className="form-field"><span>hasta (minutos)</span><input type="number" min={0} max={120} value={timing.generalMaxMinutes} onChange={(event) => setTiming((value) => { value.generalMaxMinutes = minutes(event.target.value, 120); })} /></label>
+                    <label className="form-field"><span>Si una persona tomó el caso y no respondió, la IA responde las consultas generales después de (minutos; 0 = nunca)</span><input type="number" min={0} max={1440} value={timing.assignedFallbackMinutes} onChange={(event) => setTiming((value) => { value.assignedFallbackMinutes = minutes(event.target.value, 1440); })} /></label>
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="panel ai-agent-section">
@@ -303,6 +339,37 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
               <label className="form-field"><span>Frases extra que piden una persona (separadas por comas)</span><input value={draft.handoff.keywords.join(", ")} placeholder="Ej.: hablar con ventas, supervisor" onChange={(event) => update((agent) => { agent.handoff.keywords = list(event.target.value); })} /></label>
               <label className="form-field"><span>Mensaje al pasar la conversación (vacío = no avisa)</span><textarea rows={2} maxLength={500} value={draft.handoff.message} onChange={(event) => update((agent) => { agent.handoff.message = event.target.value; })} />{improveButton("handoff", draft.handoff.message, (value) => update((agent) => { agent.handoff.message = value; }))}</label>
               <label className="form-field ai-agent-narrow"><span>Respuestas de la IA por conversación (24 h) antes de pasarla al equipo</span><input type="number" min={1} max={20} value={draft.handoff.maxAiReplies} onChange={(event) => update((agent) => { agent.handoff.maxAiReplies = Math.min(20, Math.max(1, Number(event.target.value) || 1)); })} /></label>
+              {(() => {
+                const request = draft.dataRequest ?? DATA_REQUEST_DEFAULTS;
+                const setRequest = (change: (value: typeof DATA_REQUEST_DEFAULTS) => void) => update((agent) => {
+                  const next = { ...(agent.dataRequest ?? DATA_REQUEST_DEFAULTS), fields: [...(agent.dataRequest ?? DATA_REQUEST_DEFAULTS).fields] };
+                  change(next);
+                  agent.dataRequest = next;
+                });
+                return (
+                  <div className="ai-agent-data-request">
+                    <label className="ai-agent-check">
+                      <input type="checkbox" checked={request.enabled} onChange={(event) => setRequest((value) => { value.enabled = event.target.checked; })} />
+                      En los casos delicados (el producto no llegó, reembolsos, reclamos…), pedirle al cliente sus datos al pasarlo al equipo
+                    </label>
+                    {request.enabled ? (
+                      <>
+                        <fieldset className="ai-agent-channels">
+                          <legend>Datos que pide</legend>
+                          {DATA_FIELDS.map((field) => (
+                            <label key={field.key}>
+                              <input type="checkbox" checked={request.fields.includes(field.key)} onChange={(event) => setRequest((value) => { value.fields = event.target.checked ? DATA_FIELDS.map((item) => item.key).filter((key) => key === field.key || value.fields.includes(key)) : value.fields.filter((key) => key !== field.key); })} />
+                              {field.label}
+                            </label>
+                          ))}
+                        </fieldset>
+                        <label className="form-field"><span>Mensaje propio (vacío = se arma con los datos elegidos y el trato de la marca)</span><textarea rows={2} maxLength={500} value={request.message} onChange={(event) => setRequest((value) => { value.message = event.target.value; })} />{improveButton("data-request", request.message, (value) => setRequest((current) => { current.message = value; }))}</label>
+                        <small className="ai-agent-hint">Es un texto fijo: la IA no lo escribe. El caso igual queda «Escalado» para una persona, que ve en el chat los datos que mande el cliente.</small>
+                      </>
+                    ) : null}
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="panel ai-agent-section">
@@ -321,6 +388,16 @@ export function AiAgentView({ onToast }: { onToast: (toast: Toast) => void }) {
                 <Plus size={16} aria-hidden="true" /> Agregar mensaje
               </button>
             </section>
+
+            <CommentDmSection
+              brandId={selected.agent.brandId}
+              brandName={selected.brandName}
+              accountId={selected.accountId}
+              draft={draft}
+              update={update}
+              isAdmin={isAdmin}
+              onToast={onToast}
+            />
 
             <section className="panel ai-agent-section">
               <header><h2 className="panel__title">Probar</h2><p className="panel__description">Escribe un mensaje como si fueras un cliente. Usa los ajustes de esta pantalla, aunque no estén guardados. No envía nada.</p></header>

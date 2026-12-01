@@ -1446,6 +1446,11 @@ export function ManualManagementView({
                                     </span>
                                     <p><ContentContext text={interaction.preview} context={interaction.contentContext} compact /></p>
                                     <ClassificationTags interaction={interaction} />
+                                    {interaction.commentDm?.text ? (
+                                      <small className={`manual-inbox-message__ai${interaction.commentDm.practice ? " is-practice" : ""}`} title={interaction.commentDm.text}>
+                                        {interaction.commentDm.practice ? "IA en práctica · le escribiría por privado" : "La IA le respondió por privado"}
+                                      </small>
+                                    ) : null}
                                     {interaction.noise ? (
                                       <small className={`manual-inbox-comment__noise manual-inbox-comment__noise--${interaction.noise.origen}`}>
                                         {interaction.noise.origen === "ia" ? interaction.noise.label : `Posible spam · ${interaction.noise.label.charAt(0).toLowerCase()}${interaction.noise.label.slice(1)}`}

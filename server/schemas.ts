@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  AGENT_DATA_FIELDS,
   CHANNELS,
   METRICOOL_CHANNELS,
   INTERACTION_STATUSES,
@@ -8,10 +9,11 @@ import {
   SENTIMENTS,
 } from "./types.js";
 
-const optionalDate = z.string().trim().refine(
+const isoDateString = z.string().trim().refine(
   (value) => Number.isFinite(Date.parse(value)),
   "Debe ser una fecha ISO válida.",
-).optional();
+);
+const optionalDate = isoDateString.optional();
 
 export const interactionFiltersSchema = z.object({
   brandId: z.string().trim().min(1).optional(),
@@ -328,6 +330,11 @@ export const replySchema = z.object({
   quote: z.boolean().default(false),
   /** Envío del asistente IA de la marca (solo el actor de servicio interno). */
   aiAgent: z.boolean().default(false),
+  /**
+   * Con `aiAgent`: es el aviso fijo al pasar el caso al equipo (mensaje de traspaso o pedido de
+   * datos). Puede salir aunque el caso sea delicado, y solo si el texto es exactamente uno de esos.
+   */
+  aiAgentNotice: z.boolean().default(false),
 }).strict().refine(
   // Sin adjunto el texto es obligatorio; con adjunto puede ir vacío (el archivo es el mensaje).
   (value) => value.text.length > 0 || Boolean(value.attachmentKey && value.mode === "send"),
@@ -490,6 +497,36 @@ export const brandAiAgentSchema = z.object({
     label: z.string().trim().min(1).max(80),
     text: z.string().trim().min(1).max(1_000),
   }).strict()).max(30).default([]),
+  /** Cuándo responde según el tema (minutos). */
+  timing: z.object({
+    generalMinMinutes: z.number().int().min(0).max(120),
+    generalMaxMinutes: z.number().int().min(0).max(120),
+    assignedFallbackMinutes: z.number().int().min(0).max(1_440),
+  }).strict().refine((value) => value.generalMinMinutes <= value.generalMaxMinutes, {
+    message: "El mínimo no puede ser mayor que el máximo.",
+    path: ["generalMaxMinutes"],
+  }).optional(),
+  /** Pedir datos al cliente en los casos delicados antes de pasarlos al equipo. */
+  dataRequest: z.object({
+    enabled: z.boolean(),
+    fields: z.array(z.enum(AGENT_DATA_FIELDS)).max(AGENT_DATA_FIELDS.length).transform((fields) => [...new Set(fields)]),
+    message: z.string().trim().max(500).default(""),
+  }).strict().optional(),
+  /** Respuesta privada a comentarios de posts elegidos (por WiWO Talk). */
+  commentDm: z.object({
+    enabled: z.boolean(),
+    posts: z.array(z.object({
+      postId: z.string().trim().min(1).max(200),
+      label: z.string().trim().max(160).default(""),
+      postUrl: z.string().trim().url().max(500).refine((value) => value.startsWith("https://"), "Solo enlaces https.").optional(),
+      instructions: z.string().trim().max(2_000).default(""),
+      links: z.array(z.string().trim().url().max(500).refine((value) => value.startsWith("https://"), "Solo enlaces https.")).max(10).default([]),
+      keywords: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+      startsAt: isoDateString.optional(),
+      endsAt: isoDateString.optional(),
+      active: z.boolean().default(true),
+    }).strict()).max(30).default([]),
+  }).strict().optional(),
 }).strict();
 
 /** Probar el asistente con un mensaje de ejemplo (con la configuración aún sin guardar). */

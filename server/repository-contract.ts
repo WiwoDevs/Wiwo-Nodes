@@ -27,6 +27,7 @@ import type {
   WiwoTalkConnection,
   WiwoTalkAgency,
   BrandAiAgent,
+  CommentDmConnection,
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import type { AccessRoleRecord, Permission } from "./permissions.js";
@@ -180,6 +181,11 @@ export interface SacFlowRepository {
   /** Asistente IA por marca (personalidad, mensajes por defecto y si responde solo). */
   listBrandAiAgents(): Promise<BrandAiAgent[]>;
   saveBrandAiAgent(agent: BrandAiAgent): Promise<void>;
+  /** Conexión de cada marca con WiWO Talk para responder comentarios por privado (claves cifradas). */
+  listCommentDmConnections(): Promise<CommentDmConnection[]>;
+  /** Crea o reemplaza la conexión de la marca. Falla con `COMMENT_DM_LOCATION_TAKEN` si la subcuenta es de otra marca. */
+  saveCommentDmConnection(connection: CommentDmConnection): Promise<CommentDmConnection>;
+  deleteCommentDmConnection(brandId: string): Promise<boolean>;
 }
 
 export interface SetUserPermissionOverridesInput {

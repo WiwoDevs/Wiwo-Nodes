@@ -917,6 +917,8 @@ export interface DataStore {
   wiwoTalkAgency?: WiwoTalkAgency | null;
   /** Solo JSON local; en PostgreSQL vive en la tabla `brand_ai_agents`. */
   aiAgents?: BrandAiAgent[];
+  /** Solo JSON local; en PostgreSQL vive en la tabla `comment_dm_connections`. */
+  commentDmConnections?: CommentDmConnection[];
   /** Solo JSON local; en PostgreSQL vive en la tabla `whatsapp_delivery_options`. */
   whatsappDeliveryOptions?: Array<{ deliveryId: string; options: import("./whatsapp/media.js").WhatsAppDeliveryOptions }>;
 }
@@ -1041,8 +1043,90 @@ export interface BrandAiAgent {
     maxAiReplies: number;
   };
   defaultMessages: BrandAiAgentDefaultMessage[];
+  /** Cuándo responde según el tema (pedido del usuario, diciembre 2026). Sin definir: AGENT_TIMING_DEFAULTS. */
+  timing?: BrandAiAgentTiming;
+  /** Casos delicados: antes de pasarlos al equipo, pide al cliente los datos para revisarlos. */
+  dataRequest?: BrandAiAgentDataRequest;
+  /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
+  commentDm?: CommentDmConfig;
   updatedBy?: string;
   updatedAt?: string;
+}
+
+/**
+ * Cuánto espera la IA antes de responder. Lo urgente (reclamos, temas delicados, críticos o quien
+ * pide una persona) se atiende casi al instante; lo demás (producto, precio, stock, saludos…) espera
+ * un tiempo al azar entre el mínimo y el máximo, para dar espacio al equipo y sonar natural.
+ */
+export interface BrandAiAgentTiming {
+  generalMinMinutes: number;
+  generalMaxMinutes: number;
+  /**
+   * Casos que una persona tomó pero no respondió: pasados estos minutos, la IA responde las consultas
+   * generales (nunca lo delicado). 0 = la IA nunca toca casos asignados.
+   */
+  assignedFallbackMinutes: number;
+}
+
+export const AGENT_DATA_FIELDS = ["nombre", "correo", "telefono", "rut", "pedido"] as const;
+export type AgentDataField = (typeof AGENT_DATA_FIELDS)[number];
+
+export interface BrandAiAgentDataRequest {
+  enabled: boolean;
+  /** Datos que pide (en este orden). */
+  fields: AgentDataField[];
+  /** Mensaje propio; vacío = se arma con los datos elegidos y el trato de la marca. */
+  message: string;
+}
+
+/** Un post elegido para responder sus comentarios por mensaje privado. */
+export interface CommentDmPost {
+  /** Id del post en Metricool (`metricoolRef.postId`). */
+  postId: string;
+  /** Texto corto para reconocerlo (inicio del texto del post). */
+  label: string;
+  postUrl?: string;
+  /** Qué ofrece o cómo responder (p. ej. «20% en Speciali hasta el domingo»). */
+  instructions: string;
+  /** Enlaces que la IA puede enviar (producto, campaña). Solo https. */
+  links: string[];
+  /** Solo comentarios que digan alguna de estas palabras; vacío = todos. */
+  keywords: string[];
+  /** Vigencia (ISO). Fuera de ella no responde. */
+  startsAt?: string;
+  endsAt?: string;
+  active: boolean;
+}
+
+export interface CommentDmConfig {
+  enabled: boolean;
+  /** Desde cuándo responde: nunca comentarios anteriores. */
+  enabledAt?: string;
+  posts: CommentDmPost[];
+}
+
+/**
+ * Conexión de una marca con su subcuenta de WiWO Talk para la respuesta privada a comentarios.
+ * Separada de las conexiones de WhatsApp: no trae chats, solo recibe el aviso del workflow
+ * «comentario → DM» y escribe la respuesta en un campo del contacto. Token y secreto van cifrados.
+ */
+export interface CommentDmConnection {
+  brandId: string;
+  locationId: string;
+  locationName?: string;
+  /** Token de integración privada y secreto del webhook (CredentialVault). */
+  encryptedSecrets: string;
+  tokenHint: string;
+  /** Campo del contacto donde wiwo.sac deja la respuesta («respuesta_ia»). */
+  fieldId?: string;
+  fieldKey?: string;
+  status: "active" | "error";
+  lastError?: string;
+  lastErrorAt?: string;
+  lastWebhookAt?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Lo que hizo el asistente con un mensaje del cliente (en `metricoolRef.aiAgent`). */
@@ -1055,4 +1139,15 @@ export interface InteractionAiAgentState {
   handoffReason?: string;
   /** Modo práctica: el servidor no permite envíos automáticos y la IA solo dejó su respuesta. */
   practiceText?: string;
+  /** Pidió al cliente sus datos (caso delicado) antes de pasarlo al equipo. */
+  askedData?: boolean;
+  /** Respuesta privada (DM) a este comentario por WiWO Talk. */
+  commentDm?: {
+    at: string;
+    /** Lo que se dejó para enviar (o lo que habría enviado en modo práctica). */
+    text?: string;
+    practice?: boolean;
+    /** Por qué no respondió (fuera de vigencia, sin palabra clave, delicado…). */
+    skippedReason?: string;
+  };
 }

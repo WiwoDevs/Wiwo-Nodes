@@ -30,7 +30,7 @@ import type {
   WorkflowVersion,
 } from "./types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
-import type { BrandAiAgent, UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
+import type { BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type { AccessRoleRecord } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -1117,6 +1117,30 @@ export class JsonRepository implements SacFlowRepository {
   async saveBrandAiAgent(agent: BrandAiAgent): Promise<void> {
     await this.mutate((store) => {
       store.aiAgents = [...(store.aiAgents ?? []).filter((item) => item.brandId !== agent.brandId), clone(agent)];
+    });
+  }
+
+  async listCommentDmConnections(): Promise<CommentDmConnection[]> {
+    return this.exclusive(async () => clone((await this.readUnlocked()).commentDmConnections ?? []));
+  }
+
+  async saveCommentDmConnection(connection: CommentDmConnection): Promise<CommentDmConnection> {
+    return this.mutate((store) => {
+      const connections = store.commentDmConnections ?? [];
+      if (connections.some((item) => item.brandId !== connection.brandId && item.locationId === connection.locationId)) {
+        throw new Error("COMMENT_DM_LOCATION_TAKEN");
+      }
+      store.commentDmConnections = [...connections.filter((item) => item.brandId !== connection.brandId), clone(connection)];
+      return clone(connection);
+    });
+  }
+
+  async deleteCommentDmConnection(brandId: string): Promise<boolean> {
+    return this.mutate((store) => {
+      const connections = store.commentDmConnections ?? [];
+      const next = connections.filter((item) => item.brandId !== brandId);
+      store.commentDmConnections = next;
+      return next.length !== connections.length;
     });
   }
 

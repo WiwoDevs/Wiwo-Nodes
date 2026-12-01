@@ -143,6 +143,7 @@ type ApiInteraction = {
   critical?: boolean;
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
+  commentDm?: { at: string; text?: string; practice?: boolean };
 };
 
 type ApiInboxContact = {
@@ -757,6 +758,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     ...(interaction.theme ? { theme: interaction.theme } : {}),
     ...(interaction.critical ? { critical: true } : {}),
     ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
+    ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 }
 
@@ -2209,8 +2211,28 @@ export interface BrandAiAgentConfig {
   };
   handoff: { keywords: string[]; message: string; maxAiReplies: number };
   defaultMessages: Array<{ id: string; label: string; text: string }>;
+  /** Minutos de espera para lo no urgente y para casos asignados sin respuesta. */
+  timing?: { generalMinMinutes: number; generalMaxMinutes: number; assignedFallbackMinutes: number };
+  /** Casos delicados: pedir datos al cliente antes de pasarlos al equipo. */
+  dataRequest?: { enabled: boolean; fields: AgentDataField[]; message: string };
+  /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
+  commentDm?: { enabled: boolean; enabledAt?: string; posts: CommentDmPostConfig[] };
   updatedBy?: string;
   updatedAt?: string;
+}
+
+export type AgentDataField = "nombre" | "correo" | "telefono" | "rut" | "pedido";
+
+export interface CommentDmPostConfig {
+  postId: string;
+  label: string;
+  postUrl?: string;
+  instructions: string;
+  links: string[];
+  keywords: string[];
+  startsAt?: string;
+  endsAt?: string;
+  active: boolean;
 }
 
 export interface AiAgentsOverview {
@@ -2218,7 +2240,7 @@ export interface AiAgentsOverview {
   aiReason?: string;
   /** El servidor permite envíos automáticos; si no, el asistente queda en modo práctica. */
   sendsAllowed: boolean;
-  agents: Array<{ brandName: string; aiAllowed: boolean; agent: BrandAiAgentConfig }>;
+  agents: Array<{ brandName: string; accountId: string; aiAllowed: boolean; agent: BrandAiAgentConfig }>;
 }
 
 export type AiAgentPreview =
@@ -2227,7 +2249,78 @@ export type AiAgentPreview =
 
 function agentPayload(agent: BrandAiAgentConfig) {
   const { brandId: _brandId, enabledAt: _enabledAt, updatedAt: _updatedAt, updatedBy: _updatedBy, ...body } = agent;
+  if (body.commentDm) {
+    const { enabledAt: _commentEnabledAt, ...commentDm } = body.commentDm;
+    return { ...body, commentDm };
+  }
   return body;
+}
+
+/** Conexión de la marca con WiWO Talk para la respuesta privada a comentarios (sin el token). */
+export interface CommentDmConnectionView {
+  brandId: string;
+  locationId: string;
+  locationName?: string;
+  tokenHint: string;
+  status: "active" | "error";
+  fieldReady: boolean;
+  fieldKey?: string;
+  lastError?: string;
+  lastErrorAt?: string;
+  lastWebhookAt?: string;
+  updatedAt: string;
+  webhookPath: string;
+  /** Solo para admins. */
+  webhookSecret?: string;
+}
+
+export async function getCommentDmConnection(brandId: string): Promise<CommentDmConnectionView | null> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/comment-dm/connection`);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { connection: CommentDmConnectionView | null } }).data.connection;
+}
+
+export async function connectCommentDm(brandId: string, locationId: string, token: string): Promise<CommentDmConnectionView> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/comment-dm/connection`, jsonInit("PUT", { locationId, token }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { connection: CommentDmConnectionView } }).data.connection;
+}
+
+export async function rotateCommentDmSecret(brandId: string): Promise<CommentDmConnectionView> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/comment-dm/connection/webhook-secret`, jsonInit("POST", {}));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { connection: CommentDmConnectionView } }).data.connection;
+}
+
+export async function removeCommentDmConnection(brandId: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/comment-dm/connection`, { method: "DELETE" });
+  if (!response.ok) await throwApiError(response);
+}
+
+/** Posts de Instagram y Facebook de la cuenta que trae Metricool (los que tienen comentarios). */
+export interface CommentDmPostOption {
+  postId: string;
+  label: string;
+  channel: string;
+  thumbnailUrl?: string;
+  postUrl?: string;
+  publishedAt?: string;
+  commentCount: number;
+}
+
+export async function listCommentDmPostOptions(accountId: string): Promise<CommentDmPostOption[]> {
+  const posts = await fetchAllInboxPosts(accountId);
+  return posts
+    .filter((post) => post.channel === "instagram" || post.channel === "facebook")
+    .map((post) => ({
+      postId: post.postContext.postId,
+      label: (post.postContext.caption ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "Post sin texto",
+      channel: post.channel,
+      ...(post.postContext.thumbnailUrl ? { thumbnailUrl: post.postContext.thumbnailUrl } : {}),
+      ...(post.postContext.permalink ? { postUrl: post.postContext.permalink } : {}),
+      ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+      commentCount: post.commentCount,
+    }));
 }
 
 export async function listAiAgents(): Promise<AiAgentsOverview> {
