@@ -125,7 +125,7 @@ Pendiente de confirmar al armarlo:
 - **Lo delicado** recibe el pedido de datos fijo (el mismo de los DMs) y queda para el equipo.
 - **Lo demás** lo redacta la IA con la personalidad, la oferta y los enlaces del post, y espera el tiempo de lo no urgente (4 a 8 minutos por defecto).
 - **Si la IA no sabe la respuesta** o mencionaría algo no aprobado, escribe `-` y el comentario queda para el equipo.
-- **En modo práctica** escribe siempre `-` y guarda lo que habría enviado. En Comentarios se ve "IA en práctica · le escribiría por privado" o "La IA le respondió por privado".
+- **En modo práctica** escribe siempre `-` y guarda lo que habría enviado. Para comentarios depende solo de `SAC_FLOW_DISABLE_OUTBOUND_SENDS`: el DM sale por WiWO Talk, no por Metricool. En Comentarios se ve "IA en práctica · le escribiría por privado", "La IA le respondió por privado" o, en un post elegido, "La IA no respondió por privado: <motivo>". El último resultado se ve también en Asistente IA, bajo la conexión.
 - **Si la persona contesta el DM**, la conversación entra por Metricool a Mensajes directos y la atiende el Asistente IA de siempre.
 
 **Límites:**

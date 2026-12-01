@@ -3391,3 +3391,5 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-dm__picker li span { display: grid; gap: 2px; min-width: 0; }
 .comment-dm__picker li strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .comment-dm__picker li small { color: var(--neo-muted-fg); font-size: 11.5px; }
+.comment-dm__result { color: var(--neo-muted-fg); font-size: 12px; }
+.comment-dm__result--sent { color: var(--neo-fg); }

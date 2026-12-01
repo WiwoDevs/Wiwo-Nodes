@@ -1124,6 +1124,8 @@ export interface CommentDmConnection {
   lastError?: string;
   lastErrorAt?: string;
   lastWebhookAt?: string;
+  /** Qué pasó con el último aviso: enviado, en práctica u omitido (con el motivo). */
+  lastResult?: { at: string; outcome: "sent" | "practice" | "skipped"; reason?: string };
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -1149,5 +1151,7 @@ export interface InteractionAiAgentState {
     practice?: boolean;
     /** Por qué no respondió (fuera de vigencia, sin palabra clave, delicado…). */
     skippedReason?: string;
+    /** El motivo no se muestra en el comentario (apagado, post no elegido, comentario anterior). */
+    quiet?: boolean;
   };
 }

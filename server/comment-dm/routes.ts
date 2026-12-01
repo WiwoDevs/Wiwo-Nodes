@@ -1,8 +1,8 @@
 /**
  * Rutas de la respuesta privada a comentarios (ver service.ts):
  *
- * - `GET /api/brands/:brandId/comment-dm/connection` — estado de la conexión (supervisores y
- *   admins; el secreto del webhook solo a admins).
+ * - `GET /api/brands/:brandId/comment-dm/connection` — estado de la conexión, último resultado y
+ *   si el servidor deja salir la respuesta (supervisores y admins; el secreto del aviso solo a admins).
  * - `PUT /api/brands/:brandId/comment-dm/connection` — conecta o cambia el token (solo admins: el
  *   token da acceso a los contactos de la subcuenta).
  * - `POST /api/brands/:brandId/comment-dm/connection/webhook-secret` — nueva clave del aviso.
@@ -28,6 +28,8 @@ export interface CommentDmRouteDeps {
   /** Supervisor o admin con acceso a la marca (y la marca visible). */
   requireSupervisorForBrand: (request: FastifyRequest, brandId: string) => Promise<ActorContext>;
   isAdmin: (actor: ActorContext) => boolean;
+  /** El servidor deja salir la respuesta privada (si no, modo práctica). */
+  sendsAllowed: () => boolean;
 }
 
 const brandParams = z.object({ brandId: z.string().trim().min(1).max(120) }).strict();
@@ -63,7 +65,7 @@ export function registerCommentDmRoutes(app: FastifyInstance, deps: CommentDmRou
   app.get("/api/brands/:brandId/comment-dm/connection", async (request) => {
     const { brandId } = brandParams.parse(request.params);
     const actor = await deps.requireSupervisorForBrand(request, brandId);
-    return { data: { connection: await viewFor(brandId, actor), pending: service.pendingCount() }, meta: meta() };
+    return { data: { connection: await viewFor(brandId, actor), pending: service.pendingCount(), sendsAllowed: deps.sendsAllowed() }, meta: meta() };
   });
 
   app.put("/api/brands/:brandId/comment-dm/connection", async (request) => {

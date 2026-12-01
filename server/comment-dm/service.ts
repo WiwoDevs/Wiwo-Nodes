@@ -84,6 +84,7 @@ export interface CommentDmConnectionView {
   lastError?: string;
   lastErrorAt?: string;
   lastWebhookAt?: string;
+  lastResult?: CommentDmConnection["lastResult"];
   updatedAt: string;
   webhookPath: string;
   /** Solo para admins (el aviso del workflow lo lleva). */
@@ -103,7 +104,8 @@ interface Job {
 }
 
 export type CommentDmDecision =
-  | { action: "skip"; reason: string }
+  /** `quiet`: no hay nada que mostrar en el comentario (apagado, post no elegido, comentario anterior). */
+  | { action: "skip"; reason: string; quiet?: boolean }
   | { action: "notice"; text: string; reason: string }
   | { action: "ai"; post: CommentDmPost };
 
@@ -144,14 +146,14 @@ export function decideCommentDm(
   now: number,
 ): CommentDmDecision {
   const config = agent.commentDm;
-  if (!config?.enabled) return { action: "skip", reason: "La respuesta privada está apagada." };
+  if (!config?.enabled) return { action: "skip", reason: "La respuesta privada está apagada.", quiet: true };
   const created = Date.parse(interaction.createdAt);
   if (!config.enabledAt || !Number.isFinite(created) || created < Date.parse(config.enabledAt)) {
-    return { action: "skip", reason: "El comentario es anterior a encender la respuesta privada." };
+    return { action: "skip", reason: "El comentario es anterior a encender la respuesta privada.", quiet: true };
   }
   const postId = interaction.metricoolRef?.postId ?? interaction.metricoolRef?.post?.id;
   const post = config.posts.find((item) => item.active && postId && item.postId === postId);
-  if (!post) return { action: "skip", reason: "El post no está elegido para respuesta privada." };
+  if (!post) return { action: "skip", reason: "El post no está elegido para respuesta privada.", quiet: true };
   if (!inWindow(post, now)) return { action: "skip", reason: "La oferta del post no está vigente." };
   if (post.keywords.length) {
     const text = ` ${normalized(interaction.text)} `;
@@ -224,6 +226,7 @@ export class CommentDmService {
       ...(connection.lastError ? { lastError: connection.lastError } : {}),
       ...(connection.lastErrorAt ? { lastErrorAt: connection.lastErrorAt } : {}),
       ...(connection.lastWebhookAt ? { lastWebhookAt: connection.lastWebhookAt } : {}),
+      ...(connection.lastResult ? { lastResult: connection.lastResult } : {}),
       updatedAt: connection.updatedAt,
       webhookPath: `${COMMENT_DM_WEBHOOK_PREFIX}${encodeURIComponent(connection.brandId)}`,
       ...(withSecret ? { webhookSecret: this.secretsOf(connection).webhookSecret } : {}),
@@ -280,6 +283,7 @@ export class CommentDmService {
       ...(field.fieldKey ? { fieldKey: field.fieldKey } : {}),
       status: "active",
       ...(previous?.lastWebhookAt ? { lastWebhookAt: previous.lastWebhookAt } : {}),
+      ...(previous?.lastResult ? { lastResult: previous.lastResult } : {}),
       createdBy: previous?.createdBy ?? input.by,
       createdAt: previous?.createdAt ?? at,
       updatedAt: at,
@@ -418,7 +422,7 @@ export class CommentDmService {
     const agent = (await this.options.repository.listBrandAiAgents()).find((item) => item.brandId === job.brandId);
     if (!brand || !brand.active || !brand.account.active || !agent) return this.finish(job, interaction, { reason: "La marca no tiene el asistente configurado." });
     const decision = decideCommentDm(agent, interaction, catalog.workflow, now);
-    if (decision.action === "skip") return this.finish(job, interaction, { reason: decision.reason });
+    if (decision.action === "skip") return this.finish(job, interaction, { reason: decision.reason, ...(decision.quiet ? { quiet: true } : {}) });
     if (decision.action === "notice") return this.finish(job, interaction, { text: decision.text, reason: decision.reason });
 
     // Lo no urgente espera su tiempo (4 a 8 minutos por defecto) desde el comentario.
@@ -461,7 +465,7 @@ export class CommentDmService {
   private async finish(
     job: Job,
     interaction: Interaction | undefined,
-    outcome: { text?: string; reason: string; record?: boolean },
+    outcome: { text?: string; reason: string; record?: boolean; quiet?: boolean },
   ): Promise<true> {
     const practice = Boolean(outcome.text) && !this.options.canSend();
     const value = outcome.text && !practice ? outcome.text : COMMENT_DM_SKIP;
@@ -478,13 +482,23 @@ export class CommentDmService {
             ...(outcome.text ? { text: outcome.text.slice(0, 1_000) } : {}),
             ...(practice ? { practice: true } : {}),
             ...(!outcome.text ? { skippedReason: outcome.reason.slice(0, 300) } : {}),
+            ...(!outcome.text && outcome.quiet ? { quiet: true } : {}),
           },
         };
         return true;
       });
     }
+    await this.recordResult(job.brandId, outcome.text ? (practice ? "practice" : "sent") : "skipped", outcome.text ? undefined : outcome.reason);
     this.log(outcome.text ? (practice ? "comment_dm_practiced" : "comment_dm_answered") : "comment_dm_skipped", { brandId: job.brandId });
     return true;
+  }
+
+  /** Último resultado en la conexión, para verlo en Asistente IA (sin texto del cliente). */
+  private async recordResult(brandId: string, outcome: "sent" | "practice" | "skipped", reason?: string): Promise<void> {
+    const connection = await this.find(brandId);
+    if (!connection) return;
+    const at = new Date(this.now()).toISOString();
+    await this.save({ ...connection, lastResult: { at, outcome, ...(reason ? { reason: reason.slice(0, 300) } : {}) } }).catch(() => undefined);
   }
 
   /** Escribe el campo «respuesta_ia» del contacto (en demo no hay red). */
