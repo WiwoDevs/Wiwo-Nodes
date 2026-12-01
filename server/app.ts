@@ -137,7 +137,20 @@ import {
   ReplyDraftError,
   threadHistory,
 } from "./ai-reply-draft.js";
-import { AGENT_CHANNELS, AgentReplyError, AiAgentRunner, defaultAgent, generateAgentReply, improveAgentText, sensitiveForAgent, wantsHuman } from "./ai-agent.js";
+import {
+  AGENT_CHANNELS,
+  AgentReplyError,
+  AiAgentRunner,
+  agentNoticeTexts,
+  assignedFallbackReached,
+  dataRequestText,
+  defaultAgent,
+  generateAgentReply,
+  improveAgentText,
+  isDelicateTheme,
+  sensitiveForAgent,
+  wantsHuman,
+} from "./ai-agent.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { buildSmartDisplay } from "./smart-display.js";
 import { InboxChangeLog, MAX_LIVE_CLIENTS, trackInteractionChanges } from "./inbox-live.js";
@@ -221,6 +234,8 @@ import { isWhatsAppWorkerPath, registerWhatsAppRoutes, whatsappMode } from "./wh
 import { CredentialVault } from "./credential-vault.js";
 import { WiwoTalkError, type FetchLike } from "./wiwo-talk/client.js";
 import { isWiwoTalkWebhookPath, registerWiwoTalkRoutes } from "./wiwo-talk/routes.js";
+import { CommentDmService } from "./comment-dm/service.js";
+import { isCommentDmWebhookPath, registerCommentDmRoutes } from "./comment-dm/routes.js";
 import { WiwoTalkService, WiwoTalkServiceError } from "./wiwo-talk/service.js";
 import { WhatsAppLineService } from "./whatsapp/line-service.js";
 import { buildSentWhatsAppInteraction, buildWhatsAppInteraction, historyMessageIds } from "./whatsapp/ingest.js";
@@ -264,6 +279,8 @@ export interface SacFlowApp extends FastifyInstance {
     repository: SacFlowRepository;
     /** Asistente IA por marca (en pruebas se llama a runOnce). */
     aiAgent?: AiAgentRunner;
+    /** Respuesta privada a comentarios (en pruebas se llama a runDue). */
+    commentDm?: CommentDmService;
   };
 }
 
@@ -624,6 +641,7 @@ function isProtectedApiPath(url: string): boolean {
     && !isWhatsAppWorkerPath(routePath)
     // Avisos del workflow de WiWO Talk: cada conexión los firma con su propio secreto.
     && !isWiwoTalkWebhookPath(routePath)
+    && !isCommentDmWebhookPath(routePath)
     && !isOperationalProbePath(routePath);
 }
 
@@ -1941,6 +1959,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       && !isOperationalProbePath(request.url)
       && !isWhatsAppWorkerPath(request.url)
       && !isWiwoTalkWebhookPath(request.url)
+      && !isCommentDmWebhookPath(request.url)
     ) {
       const now = Date.now();
       const key = rateLimitKey(request.headers as Record<string, unknown>, request.ip, [config.auth.cookieName, API_SESSION_COOKIE]);
@@ -4155,6 +4174,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         ...aiAgentStatus(),
         agents: brands.map((brand) => ({
           brandName: brand.name,
+          accountId: brand.account.id,
           aiAllowed: aiAllowedForBrand(brand.id),
           agent: saved.get(brand.id) ?? defaultAgent(brand),
         })),
@@ -4181,6 +4201,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       brandId: brand.id,
       // Desde que se enciende: nunca contesta mensajes anteriores.
       ...(body.enabled ? { enabledAt: previous.enabled && previous.enabledAt ? previous.enabledAt : at } : {}),
+      // Igual para la respuesta privada a comentarios.
+      ...(body.commentDm ? {
+        commentDm: {
+          ...body.commentDm,
+          ...(body.commentDm.enabled
+            ? { enabledAt: previous.commentDm?.enabled && previous.commentDm.enabledAt ? previous.commentDm.enabledAt : at }
+            : {}),
+        },
+      } : {}),
       updatedBy: actor.displayName,
       updatedAt: at,
     };
@@ -4201,6 +4230,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     if (wantsHuman(body.message, agent.handoff.keywords)) {
       return { data: { action: "handoff", reason: "Pidió hablar con una persona.", text: agent.handoff.message }, meta: { ...apiMeta(config), externalWrites: false } };
     }
+    // Lo delicado (reclamo, pagos, temas legales…) se pasa al equipo pidiendo los datos, sin llamar a la IA.
+    if (isDelicateTheme({ text: body.message, category: "", sentiment: "neutral" } as Interaction)) {
+      return {
+        data: { action: "handoff", reason: "Es un caso delicado: se lo pasa al equipo.", text: dataRequestText(agent) || agent.handoff.message, urgent: true },
+        meta: { ...apiMeta(config), externalWrites: false },
+      };
+    }
     try {
       const reply = await generateAgentReply({
         brand,
@@ -4211,9 +4247,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         firstReply: true,
       }, aiProviderState.provider);
       const handoff = reply.requiereHumano || reply.sinRespuesta || reply.advertencias.length > 0;
+      const notice = reply.requiereHumano ? dataRequestText(agent) || agent.handoff.message : agent.handoff.message;
       return {
         data: handoff
-          ? { action: "handoff", reason: reply.advertencias[0] ?? (reply.motivo || "Necesita a una persona."), text: agent.handoff.message, draft: reply.texto }
+          ? { action: "handoff", reason: reply.advertencias[0] ?? (reply.motivo || "Necesita a una persona."), text: notice, draft: reply.texto }
           : { action: "reply", text: reply.texto, reason: reply.motivo },
         meta: { ...apiMeta(config), externalWrites: false },
       };
@@ -4268,7 +4305,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     repository,
     provider: () => (aiProviderState.ready ? aiProviderState.provider : undefined),
     canSend: aiAgentCanSend,
-    send: async (interaction, text) => {
+    send: async (interaction, text, sendOptions) => {
       const current = await repository.findInteraction(interaction.id);
       if (!current) return false;
       const response = await app.inject({
@@ -4279,7 +4316,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           "x-api-key": config.security.apiKey ?? "",
           "idempotency-key": `ai-agent:${current.id}:${createHash("sha256").update(text).digest("hex").slice(0, 16)}`,
         },
-        payload: { text, mode: "send", approvedByHuman: false, aiAgent: true, expectedVersion: current.version },
+        payload: {
+          text,
+          mode: "send",
+          approvedByHuman: false,
+          aiAgent: true,
+          ...(sendOptions?.notice ? { aiAgentNotice: true } : {}),
+          expectedVersion: current.version,
+        },
       });
       if (response.statusCode >= 400) {
         app.log.warn({ event: "ai_agent_send_failed", status: response.statusCode, code: (response.json() as { error?: { code?: string } })?.error?.code }, "El asistente IA no pudo enviar.");
@@ -4292,6 +4336,44 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.sacFlow.aiAgent = aiAgentRunner;
   if (!config.demoMode) aiAgentRunner.start(config.ai.agentIntervalMs);
   app.addHook("onClose", async () => aiAgentRunner.stop());
+
+  // ── Respuesta privada a comentarios por WiWO Talk (pedido del usuario, diciembre 2026) ─────
+  // El workflow de la subcuenta avisa de cada comentario; wiwo.sac decide y deja la respuesta en el
+  // campo «respuesta_ia» del contacto, y el workflow la envía como respuesta privada. Ver
+  // server/comment-dm/service.ts.
+  const commentDm = new CommentDmService({
+    repository,
+    vault: new CredentialVault(config.automation.credentialEncryptionKey),
+    demoMode: config.demoMode,
+    provider: () => (aiProviderState.ready ? aiProviderState.provider : undefined),
+    aiAllowedForBrand,
+    canSend: aiAgentCanSend,
+    // Lectura en vivo de los comentarios de la cuenta (la misma de Comentarios, como mucho cada 10 s).
+    refreshComments: async (brand) => {
+      if (config.demoMode || !config.security.apiKey) return;
+      await app.inject({
+        method: "POST",
+        url: "/api/sync/live",
+        headers: { "content-type": "application/json", "x-api-key": config.security.apiKey },
+        payload: { accountId: brand.account.id, surface: "comments" },
+      });
+    },
+    ...(options.wiwoTalkFetch ? { fetchImpl: options.wiwoTalkFetch } : {}),
+    // Solo eventos y ids de marca: nunca texto de comentarios ni contactos.
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.commentDm = commentDm;
+  registerCommentDmRoutes(app, {
+    service: commentDm,
+    requireSupervisorForBrand: async (request, brandId) => {
+      const actor = requireRole(config, request, "supervisor");
+      await brandForAgent(actor, brandId);
+      return actor;
+    },
+    isAdmin: (actor) => actor.role === "admin",
+  });
+  commentDm.start();
+  app.addHook("onClose", async () => commentDm.stop());
 
   app.get("/api/ai/availability", async (request) => {
     const actor = requireRole(config, request, "viewer");
@@ -5143,6 +5225,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     // marca con el asistente encendido, y nunca un caso delicado (sin la regla de claridad del tema:
     // la IA entiende el mensaje; si no sabe, se lo pasa a una persona antes de llegar aquí).
     const agentSend = body.aiAgent === true;
+    // Aviso fijo al pasar un caso al equipo (traspaso o pedido de datos): puede salir aunque el caso
+    // sea delicado, porque no lo escribe la IA y el caso igual queda para una persona.
+    let agentNotice = false;
+    let agentAssignedFallback = false;
+    if (body.aiAgentNotice && !agentSend) {
+      throw new ApiError(422, "AI_AGENT_NOTICE_INVALID", "El aviso del asistente solo lo envía el asistente IA.");
+    }
     if (agentSend) {
       if (actor.source !== "service" || body.approvedByHuman) {
         throw new ApiError(403, "AI_AGENT_SERVICE_ONLY", "Solo el asistente IA interno puede enviar como asistente.");
@@ -5151,9 +5240,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       if (!agent?.enabled || interaction.type !== "dm" || !AGENT_CHANNELS.includes(interaction.channel) || !agent.channels.includes(interaction.channel)) {
         throw new ApiError(409, "AI_AGENT_NOT_ENABLED", "El asistente IA no está encendido para esta conversación.");
       }
+      if (body.aiAgentNotice) {
+        if (!agentNoticeTexts(agent).includes(body.text.trim())) {
+          throw new ApiError(422, "AI_AGENT_NOTICE_INVALID", "El aviso no coincide con los mensajes fijos del asistente.");
+        }
+        agentNotice = true;
+      }
+      agentAssignedFallback = assignedFallbackReached(interaction, agent, Date.now(), store.workflow);
     }
     const sensitive = agentSend
-      ? sensitiveForAgent(interaction, store.workflow)
+      ? !agentNotice && sensitiveForAgent(interaction, store.workflow)
       : requiresHumanReview(interaction, store.workflow, confidence);
     let updatedAfterDelivery: Interaction | undefined;
     let replyDeliveryId: string | undefined;
@@ -5235,7 +5331,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       const autoSendAllowed = agentSend
         // El asistente IA tiene sus propias reglas (server/ai-agent.ts); aquí solo se exige que el
         // caso siga abierto, sin responsable y no sea delicado.
-        ? !sensitive && ["new", "pending", "drafted"].includes(interaction.status) && !interaction.assignedTo
+        ? !sensitive && ["new", "pending", "drafted"].includes(interaction.status)
+          && (!interaction.assignedTo || agentNotice || agentAssignedFallback)
         : store.workflow.autoReplyEnabled
           && accountAllowlisted
           && !sensitive

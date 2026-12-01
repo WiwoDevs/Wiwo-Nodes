@@ -45,6 +45,8 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   critical?: boolean;
   /** Nombre de la persona del equipo que envió la última respuesta manual desde wiwo.sac. */
   respondedBy?: string;
+  /** Comentario respondido por privado (DM) por la IA vía WiWO Talk, o lo que habría enviado en práctica. */
+  commentDm?: { at: string; text?: string; practice?: boolean };
 };
 
 /** Quién envió a mano la última respuesta de este caso (auditoría `reply_sent`). */
@@ -223,6 +225,14 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     ...(noise ? { noise } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(isCritical(interaction) ? { critical: true } : {}) } : {}),
+    // Solo lo que salió (o saldría en práctica); los motivos para no responder quedan internos.
+    ...(interaction.metricoolRef?.aiAgent?.commentDm?.text ? {
+      commentDm: {
+        at: interaction.metricoolRef.aiAgent.commentDm.at,
+        text: interaction.metricoolRef.aiAgent.commentDm.text,
+        ...(interaction.metricoolRef.aiAgent.commentDm.practice ? { practice: true } : {}),
+      },
+    } : {}),
   };
 }
 

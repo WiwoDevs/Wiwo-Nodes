@@ -50,6 +50,12 @@ const RECLAMO_PATTERNS = [
   /\bdecepcion/, /\bno se han puesto en contacto\b/, /\btodavia no (me )?(llega|llego|responden)/, /\breembols/, /\bdevolucion/,
 ];
 
+/** El texto suena a reclamo (reembolso, devolución, no llegó, nadie responde…), sea cual sea la categoría. */
+export function isComplaintText(text: string): boolean {
+  const value = plain(text).trim();
+  return RECLAMO_PATTERNS.some((pattern) => pattern.test(value)) || /\bno (me )?(ha |han )?llega(do|ron)?\b|\bnunca (me )?llego\b/.test(value);
+}
+
 /** Consultas sobre producto, compra, precio, envío, tiendas… aunque el protocolo no las haya clasificado. */
 const GENERAL_PATTERNS = [
   /\?/, /\b(cuanto|cuánto|donde|cuando|como|cual|que precio|precio|valor|cuesta|sale|stock|disponib|tienen|venden|hay )/,

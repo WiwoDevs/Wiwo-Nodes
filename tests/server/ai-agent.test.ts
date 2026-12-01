@@ -9,7 +9,16 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type SacFlowApp } from "../../server/app.js";
 import { loadConfig } from "../../server/config.js";
-import { agentCandidates, currentDateText, defaultAgent, wantsHuman } from "../../server/ai-agent.js";
+import {
+  agentCandidates,
+  agentDueAt,
+  currentDateText,
+  dataRequestText,
+  defaultAgent,
+  generalDelayMs,
+  isUrgentForAgent,
+  wantsHuman,
+} from "../../server/ai-agent.js";
 import { BYTEPLUS_DEFAULT_MODEL, type AiProvider } from "../../server/ai-provider.js";
 import type { BrandAiAgent, Interaction } from "../../server/types.js";
 
@@ -64,8 +73,9 @@ async function makeApp(provider: AiProvider) {
 }
 
 function agentBody(overrides: Partial<BrandAiAgent> = {}) {
-  const base = defaultAgent({ id: "brand-01" });
-  const { brandId: _brandId, ...rest } = { ...base, ...overrides };
+  // Sin espera para lo no urgente: las pruebas de la API no esperan 4 a 8 minutos.
+  const base = { ...defaultAgent({ id: "brand-01" }), timing: { generalMinMinutes: 0, generalMaxMinutes: 0, assignedFallbackMinutes: 0 } };
+  const { brandId: _brandId, enabledAt: _enabledAt, ...rest } = { ...base, ...overrides };
   return {
     ...rest,
     persona: { ...base.persona, name: "Sofi", tone: "cercano y juvenil", knowledge: "Tenemos tallas 36 a 44 en tienda.", ...(overrides.persona ?? {}) },
@@ -150,6 +160,72 @@ describe("asistente IA por marca", () => {
     expect(agentCandidates({ ...agent, enabled: false }, [fresh], now)).toEqual([]);
   });
 
+  it("responde lo urgente al instante y lo demás después de 4 a 8 minutos", () => {
+    const agent: BrandAiAgent = { ...defaultAgent({ id: "b" }), enabled: true, enabledAt: "2026-12-01T10:00:00.000Z" };
+    const message = (id: string, text: string, extra: Partial<Interaction> = {}): Interaction => ({
+      id,
+      externalId: id,
+      brandId: "b",
+      accountId: "a",
+      channel: "instagram",
+      type: "dm",
+      direction: "inbound",
+      customerName: "Cliente",
+      customerHandle: id,
+      text,
+      category: "",
+      sentiment: "neutral",
+      confidence: 0.5,
+      status: "new",
+      createdAt: "2026-12-01T11:00:00.000Z",
+      updatedAt: "2026-12-01T11:00:00.000Z",
+      version: 1,
+      internalNotes: [],
+      audit: [],
+      metricoolRef: { conversationId: id, recipient: id, actorId: id },
+      ...extra,
+    } as Interaction);
+    const product = message("producto", "Hola, ¿cuánto cuesta la zapatilla Speciali?");
+    const refund = message("reembolso", "Quiero el reembolso, el pedido nunca llegó");
+    const person = message("persona", "quiero hablar con un ejecutivo");
+    const created = Date.parse(product.createdAt);
+
+    expect(isUrgentForAgent(product, agent)).toBe(false);
+    expect(isUrgentForAgent(refund, agent)).toBe(true);
+    expect(isUrgentForAgent(person, agent)).toBe(true);
+    // Al azar entre 4 y 8 minutos, pero siempre igual para el mismo mensaje.
+    const delay = generalDelayMs(product.id, { generalMinMinutes: 4, generalMaxMinutes: 8, assignedFallbackMinutes: 0 });
+    expect(delay).toBeGreaterThanOrEqual(4 * 60_000);
+    expect(delay).toBeLessThanOrEqual(8 * 60_000);
+    expect(generalDelayMs(product.id, { generalMinMinutes: 4, generalMaxMinutes: 8, assignedFallbackMinutes: 0 })).toBe(delay);
+    expect(agentDueAt(refund, agent)).toBe(created);
+
+    const at = (minutes: number) => created + minutes * 60_000;
+    expect(agentCandidates(agent, [product, refund, person], at(1)).map((item) => item.id).sort()).toEqual(["persona", "reembolso"]);
+    expect(agentCandidates(agent, [product], at(8.1)).map((item) => item.id)).toEqual(["producto"]);
+
+    // Un caso tomado por una persona: la IA no se mete, salvo que la marca le dé un plazo y sea una consulta general.
+    const assigned = { ...product, assignedTo: { userId: "u1", displayName: "Ana", assignedAt: product.createdAt } } as Interaction;
+    expect(agentCandidates(agent, [assigned], at(30))).toEqual([]);
+    const withFallback: BrandAiAgent = { ...agent, timing: { generalMinMinutes: 4, generalMaxMinutes: 8, assignedFallbackMinutes: 20 } };
+    expect(agentCandidates(withFallback, [assigned], at(15))).toEqual([]);
+    expect(agentCandidates(withFallback, [assigned], at(21)).map((item) => item.id)).toEqual(["producto"]);
+    const assignedRefund = { ...refund, assignedTo: assigned.assignedTo } as Interaction;
+    expect(agentCandidates(withFallback, [assignedRefund], at(60))).toEqual([]);
+  });
+
+  it("en lo delicado pide los datos con un texto fijo, con el trato de la marca", () => {
+    const agent = defaultAgent({ id: "b" });
+    expect(dataRequestText(agent)).toBe("Lamentamos lo ocurrido. Para revisar tu caso, ¿nos puedes enviar tu nombre completo, tu correo, tu teléfono, tu RUT y el número de pedido? Una persona del equipo lo revisará y te responderá a la brevedad.");
+    const formal = { ...agent, persona: { ...agent.persona, formality: "usted" as const }, dataRequest: { enabled: true, fields: ["nombre" as const, "pedido" as const], message: "" } };
+    expect(dataRequestText(formal)).toContain("¿nos puede enviar su nombre completo y el número de pedido?");
+    expect(dataRequestText({ ...agent, dataRequest: { enabled: true, fields: [], message: "Envíanos tu RUT y pedido, por favor." } })).toBe("Envíanos tu RUT y pedido, por favor.");
+    expect(dataRequestText({ ...agent, dataRequest: { enabled: false, fields: ["rut"], message: "" } })).toBe("");
+    // Asistentes guardados antes de esta opción: pide todos los datos.
+    const { dataRequest: _dataRequest, ...legacy } = agent;
+    expect(dataRequestText(legacy)).toContain("tu RUT");
+  });
+
   it("lo ajustan supervisores y admins, y sin envíos permitidos deja escrito lo que respondería", async () => {
     const { provider, calls } = agentProvider();
     const app = await makeApp(provider);
@@ -187,6 +263,56 @@ describe("asistente IA por marca", () => {
     expect(handedOff?.metricoolRef?.aiAgent).toMatchObject({ handoffReason: "Pidió hablar con una persona." });
     // Ya atendidos: la siguiente pasada no vuelve sobre ellos.
     expect((await app.sacFlow.aiAgent!.runOnce()).practiced).toBe(0);
+
+    // Un caso delicado: no llama a la IA y deja escrito el pedido de datos.
+    const before = calls.length;
+    const refund = await addCustomerMessage(app, "El pedido nunca llegó y quiero el reembolso");
+    expect((await app.sacFlow.aiAgent!.runOnce()).practiced).toBe(1);
+    expect(calls.length).toBe(before);
+    const asked = await app.sacFlow.repository.findInteraction(refund.id);
+    expect(asked?.metricoolRef?.aiAgent).toMatchObject({ askedData: true, practiceText: expect.stringContaining("número de pedido") });
+
+    // La prueba también lo muestra.
+    const previewRefund = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/preview", headers: headers("supervisor"), payload: { message: "Quiero mi reembolso", agent: agentBody() } });
+    expect(previewRefund.json().data).toMatchObject({ action: "handoff", text: expect.stringContaining("tu RUT") });
+  });
+
+  it("guarda los tiempos y el pedido de datos, y rechaza un mínimo mayor que el máximo", async () => {
+    const { provider } = agentProvider();
+    const app = await makeApp(provider);
+    const saved = await app.inject({
+      method: "PUT",
+      url: "/api/brands/brand-01/ai-agent",
+      headers: headers("supervisor"),
+      payload: agentBody({
+        timing: { generalMinMinutes: 4, generalMaxMinutes: 8, assignedFallbackMinutes: 30 },
+        dataRequest: { enabled: true, fields: ["nombre", "pedido"], message: "" },
+      }),
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.agent).toMatchObject({ timing: { assignedFallbackMinutes: 30 }, dataRequest: { fields: ["nombre", "pedido"] } });
+    const invalid = await app.inject({
+      method: "PUT",
+      url: "/api/brands/brand-01/ai-agent",
+      headers: headers("supervisor"),
+      payload: agentBody({ timing: { generalMinMinutes: 9, generalMaxMinutes: 2, assignedFallbackMinutes: 0 } }),
+    });
+    expect(invalid.statusCode).toBe(400);
+  });
+
+  it("el aviso fijo solo lo envía el asistente y solo con sus propios textos", async () => {
+    const { provider } = agentProvider();
+    const app = await makeApp(provider);
+    await app.inject({ method: "PUT", url: "/api/brands/brand-01/ai-agent", headers: headers("supervisor"), payload: agentBody({ enabled: true }) });
+    const message = await addCustomerMessage(app, "Hola");
+    const byPerson = await app.inject({
+      method: "POST",
+      url: `/api/interactions/${message.id}/reply`,
+      headers: headers("supervisor"),
+      payload: { text: "Hola", mode: "send", approvedByHuman: true, aiAgentNotice: true, expectedVersion: 1 },
+    });
+    expect(byPerson.statusCode).toBe(422);
+    expect(byPerson.json().error.code).toBe("AI_AGENT_NOTICE_INVALID");
   });
 
   it("solo el servicio interno puede enviar como asistente", async () => {

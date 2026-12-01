@@ -34,7 +34,7 @@ import type {
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
-import type { AccessRole, BrandAiAgent, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
+import type { AccessRole, BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import { normalizePermissions, type AccessRoleRecord, type BaseRole, type Permission } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -2313,6 +2313,46 @@ export class PostgresRepository implements SacFlowRepository {
            updated_at = EXCLUDED.updated_at`,
         [organizationId, agent.brandId, JSON.stringify(agent), agent.updatedAt ?? new Date().toISOString()],
       );
+    }, { write: true });
+  }
+
+  async listCommentDmConnections(): Promise<CommentDmConnection[]> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const result = await client.query<{ brand_key: string; record: CommentDmConnection }>(
+        "SELECT brand_key, record FROM comment_dm_connections WHERE organization_id = $1 ORDER BY brand_key",
+        [organizationId],
+      );
+      return result.rows.map((row) => ({ ...row.record, brandId: row.brand_key }));
+    });
+  }
+
+  async saveCommentDmConnection(connection: CommentDmConnection): Promise<CommentDmConnection> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const taken = await client.query(
+        "SELECT 1 FROM comment_dm_connections WHERE organization_id = $1 AND location_id = $2 AND brand_key <> $3",
+        [organizationId, connection.locationId, connection.brandId],
+      );
+      if (taken.rows.length) throw new Error("COMMENT_DM_LOCATION_TAKEN");
+      await client.query(
+        `INSERT INTO comment_dm_connections (organization_id, brand_key, location_id, record, updated_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5::timestamptz)
+         ON CONFLICT (organization_id, brand_key) DO UPDATE SET
+           location_id = EXCLUDED.location_id,
+           record = EXCLUDED.record,
+           updated_at = EXCLUDED.updated_at`,
+        [organizationId, connection.brandId, connection.locationId, JSON.stringify(connection), connection.updatedAt],
+      );
+      return connection;
+    }, { write: true });
+  }
+
+  async deleteCommentDmConnection(brandId: string): Promise<boolean> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const result = await client.query(
+        "DELETE FROM comment_dm_connections WHERE organization_id = $1 AND brand_key = $2",
+        [organizationId, brandId],
+      );
+      return (result.rowCount ?? 0) > 0;
     }, { write: true });
   }
 

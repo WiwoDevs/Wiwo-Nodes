@@ -246,6 +246,40 @@ export class WiwoTalkClient {
     return { messageId, ...(conversationId ? { conversationId } : {}) };
   }
 
+  /** Campos personalizados de contacto de la subcuenta (id, nombre y clave). */
+  async listContactFields(locationId: string): Promise<Array<{ id: string; name: string; fieldKey?: string }>> {
+    const payload = await this.request<{ customFields?: unknown[] }>("GET", `/locations/${encodeURIComponent(locationId)}/customFields`, {
+      query: { model: "contact" },
+    });
+    return (payload.customFields ?? [])
+      .map((item) => {
+        const record = item && typeof item === "object" ? item as Record<string, unknown> : {};
+        const id = asString(record.id);
+        const name = asString(record.name);
+        const fieldKey = asString(record.fieldKey);
+        return id && name ? { id, name, ...(fieldKey ? { fieldKey } : {}) } : undefined;
+      })
+      .filter((item): item is { id: string; name: string; fieldKey?: string } => Boolean(item));
+  }
+
+  /** Crea un campo de texto largo en los contactos de la subcuenta. */
+  async createContactField(locationId: string, name: string): Promise<{ id: string; fieldKey?: string }> {
+    const payload = await this.request<{ customField?: Record<string, unknown> }>("POST", `/locations/${encodeURIComponent(locationId)}/customFields`, {
+      body: { name, dataType: "LARGE_TEXT", model: "contact" },
+    });
+    const id = asString(payload.customField?.id);
+    if (!id) throw new WiwoTalkError(502, "WIWO_TALK_FIELD_UNCONFIRMED", "WiWO Talk no confirmó el campo del contacto.");
+    const fieldKey = asString(payload.customField?.fieldKey);
+    return { id, ...(fieldKey ? { fieldKey } : {}) };
+  }
+
+  /** Escribe un campo personalizado del contacto (texto). */
+  async setContactField(contactId: string, fieldId: string, value: string): Promise<void> {
+    await this.request("PUT", `/contacts/${encodeURIComponent(contactId)}`, {
+      body: { customFields: [{ id: fieldId, field_value: value }] },
+    });
+  }
+
   /** Deja la conversación sin mensajes por leer en WiWO Talk. */
   async markConversationRead(conversationId: string, locationId: string): Promise<void> {
     await this.request("PUT", `/conversations/${encodeURIComponent(conversationId)}`, {
