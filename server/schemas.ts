@@ -449,6 +449,8 @@ export const userAccessRoleSchema = z.object({
 
 export const discardNoiseSchema = z.object({
   accountId: z.string().trim().min(1).max(120).optional(),
+  /** Varias cuentas (p. ej. «Solo cuentas En SAC» de la Bandeja). */
+  accountIds: z.array(z.string().trim().min(1).max(120)).min(1).max(500).optional(),
   type: z.enum(["dm", "comment"]).optional(),
   /** Solo los comentarios abiertos de una publicación (Gestión comentarios). */
   postKey: z.string().trim().min(1).max(500).optional(),
@@ -460,6 +462,8 @@ export const discardNoiseSchema = z.object({
 
 export const archiveExpiredSchema = z.object({
   accountId: z.string().trim().min(1).max(120).optional(),
+  /** Varias cuentas (p. ej. «Solo cuentas En SAC» de la Bandeja). */
+  accountIds: z.array(z.string().trim().min(1).max(120)).min(1).max(500).optional(),
   type: z.enum(["dm", "comment"]).optional(),
   /** true: solo cuenta lo que se archivaría, sin escribir. */
   dryRun: z.boolean().default(true),

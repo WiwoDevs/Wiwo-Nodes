@@ -1221,7 +1221,7 @@ export function App({ onSignOut, sessionActor }: {
   }
 
   /** Archiva como histórico los casos fuera de plazo, previa vista previa y confirmación. */
-  async function archiveExpired(scope: { accountId?: string; type?: "dm" | "comment" }) {
+  async function archiveExpired(scope: { accountId?: string; accountIds?: string[]; type?: "dm" | "comment" }) {
     try {
       const preview = await archiveExpiredInteractions({ ...scope, dryRun: true });
       if (!preview.eligible) {
@@ -1259,7 +1259,7 @@ export function App({ onSignOut, sessionActor }: {
    * Descarta en lote lo señalado como spam: primero cuenta, una persona confirma y recién
    * entonces se cierran los casos como «Spam o contenido no válido». No toca Metricool.
    */
-  async function discardNoise(scope: { accountId?: string; type?: "dm" | "comment"; postKey?: string }) {
+  async function discardNoise(scope: { accountId?: string; accountIds?: string[]; type?: "dm" | "comment"; postKey?: string }) {
     try {
       const preview = await discardNoiseInteractions({ ...scope, dryRun: true });
       if (!preview.eligible) {

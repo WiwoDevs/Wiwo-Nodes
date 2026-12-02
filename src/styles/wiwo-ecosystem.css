@@ -3790,3 +3790,59 @@ input[type="search"]::-ms-clear { display: none; }
   .inbox-feed__message { max-width: 92%; }
 }
 .manual-inbox-view .manual-inbox-conversation-header__identity { flex: 1; min-width: 0; }
+
+/* ── Bandeja SAC con pestañas de trabajo (pedido del usuario, diciembre 2026: «no quiero tanta
+   información en pantalla ni botones») ─────────────────────────────────────────────────────────
+   Pestañas Por responder / Mis casos / Sin asignar / Críticos / Vencidos / Todos con su número;
+   la única acción extra aparece solo donde corresponde (Archivar vencidos, Descartar spam). */
+.inbox-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.inbox-tab {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-muted-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.inbox-tab:hover { color: var(--neo-fg); background: var(--neo-hover); }
+.inbox-tab.is-active { border-color: var(--neo-fg); color: var(--neo-fg); background: var(--neo-hover); }
+.inbox-tab:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: 2px; }
+.inbox-tab__count { color: var(--neo-muted-fg); font-size: 12px; font-weight: 700; }
+.inbox-tab.is-active .inbox-tab__count { color: var(--neo-fg); }
+.inbox-tab.is-alert .inbox-tab__count { padding: 0 7px; border-radius: 999px; color: #fff; background: var(--rose); }
+.inbox-tabs__action {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  color: #1a1a1a;
+  background: var(--neo-green);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.inbox-tabs__action + .inbox-tabs__action { margin-left: 0; }
+.inbox-tabs__warning { color: var(--amber); font-size: 12px; }
+.interactions-view .view-header__actions { align-items: center; gap: 8px; }
+.inbox-icon-action { border: 1px solid var(--neo-border); }
+/* Casillas para borradores en lote: aparecen al pasar el mouse o cuando ya hay algo seleccionado. */
+.inbox-feed .inbox-feed__check { opacity: 0; transition: opacity .12s ease; }
+.inbox-feed .inbox-feed__item:hover .inbox-feed__check,
+.inbox-feed .inbox-feed__check:focus-visible,
+.inbox-feed.has-selection .inbox-feed__check { opacity: 1; }
+@media (hover: none) { .inbox-feed .inbox-feed__check { opacity: 1; } }

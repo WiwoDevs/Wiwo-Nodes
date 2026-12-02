@@ -1905,7 +1905,7 @@ export type ArchiveExpiredResult = { dryRun: boolean; archived: number; eligible
  * Archiva como histórico los casos fuera de plazo (sin tocar Metricool ni casos sensibles).
  * Con dryRun solo cuenta cuántos se archivarían.
  */
-export async function archiveExpiredInteractions(input: { dryRun: boolean; accountId?: string; type?: "dm" | "comment" }): Promise<ArchiveExpiredResult> {
+export async function archiveExpiredInteractions(input: { dryRun: boolean; accountId?: string; accountIds?: string[]; type?: "dm" | "comment" }): Promise<ArchiveExpiredResult> {
   const response = await fetch(`${API_BASE}/interactions/archive-expired`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -2066,6 +2066,7 @@ export interface DiscardNoiseResult {
 export async function discardNoiseInteractions(input: {
   dryRun: boolean;
   accountId?: string;
+  accountIds?: string[];
   type?: "dm" | "comment";
   postKey?: string;
   includeAi?: boolean;

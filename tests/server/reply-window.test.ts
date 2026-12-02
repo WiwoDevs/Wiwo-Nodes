@@ -108,6 +108,22 @@ describe("Archivar casos fuera de plazo", () => {
     expect(others.some((item) => item.statusReason?.code === "reply_window_expired")).toBe(false);
   });
 
+  it("archiva solo las cuentas pedidas con accountIds (Solo cuentas En SAC)", async () => {
+    const app = await makeApp();
+    await ageOpenInteractions(app, "brand-01", 30);
+    await ageOpenInteractions(app, "brand-02", 30);
+    const brands = (await app.sacFlow.repository.snapshotCatalog()).brands;
+    const accountId = brands.find((brand) => brand.id === "brand-01")!.account.id;
+    const single = await app.inject({ method: "POST", url: "/api/interactions/archive-expired", headers: actor("supervisor"), payload: { dryRun: true, accountId } });
+    const listed = await app.inject({ method: "POST", url: "/api/interactions/archive-expired", headers: actor("supervisor"), payload: { dryRun: true, accountIds: [accountId] } });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().data.eligible).toBe(single.json().data.eligible);
+    const run = await app.inject({ method: "POST", url: "/api/interactions/archive-expired", headers: actor("supervisor"), payload: { dryRun: false, accountIds: [accountId] } });
+    expect(run.json().data.archived).toBe(single.json().data.eligible);
+    const others = await app.sacFlow.repository.listInteractions({ brandId: "brand-02" });
+    expect(others.some((item) => item.statusReason?.code === "reply_window_expired")).toBe(false);
+  });
+
   it("exige el permiso y respeta el alcance de marcas", async () => {
     const app = await makeApp();
     await ageOpenInteractions(app, "brand-01", 30);
