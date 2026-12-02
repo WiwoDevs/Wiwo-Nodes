@@ -141,6 +141,7 @@ type ApiInteraction = {
   noise?: NoiseSignal;
   theme?: Interaction["theme"];
   critical?: boolean;
+  criticalReason?: string;
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
@@ -553,11 +554,15 @@ function mapStatus(interaction: ApiInteraction): InteractionStatus {
   return mapRawStatus(interaction.status, interaction.audit);
 }
 
+/**
+ * Prioridad (pedido del usuario, diciembre 2026: casos comunes salían «Crítico» y «Alta»):
+ * - Urgente: el mensaje tiene una palabra gatillo (demanda, ley, funa, incumplimiento, estafa…);
+ * - Alta: reclamo o tono negativo (reembolso, no llegó, nadie responde, pésimo servicio…);
+ * - Normal: lo demás. Que un caso vaya a revisión humana (todo WhatsApp, por ejemplo) ya no lo sube.
+ */
 function mapPriority(interaction: ApiInteraction): InteractionPriority {
-  if (interaction.automation?.risk === "critical" || interaction.sentiment === "negative" || interaction.category === "reclamo") return "urgent";
-  // Prioridad como estaba antes de la limpieza (se devolvió por pedido del usuario, noviembre 2026).
-  if (interaction.automation?.effectiveRoute === "human_review") return "high";
-  if (interaction.confidence < 0.82 || interaction.status === "drafted") return "high";
+  if (interaction.critical) return "urgent";
+  if (interaction.theme === "reclamo" || interaction.sentiment === "negative" || interaction.category === "reclamo") return "high";
   return "normal";
 }
 
@@ -701,7 +706,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       contentContext: contact.latest.contentContext,
       noise: replyTarget?.noise,
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
-      ...(replyTarget?.critical ? { critical: true } : {}),
+      ...(replyTarget?.critical ? { critical: true, ...(replyTarget.criticalReason ? { criticalReason: replyTarget.criticalReason } : {}) } : {}),
       ...(replyTarget?.respondedBy ? { respondedBy: replyTarget.respondedBy } : {}),
       conversationSummary: {
         messageCount: contact.messageCount,
@@ -756,7 +761,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     responseSummary: interaction.responseText,
     noise: interaction.noise,
     ...(interaction.theme ? { theme: interaction.theme } : {}),
-    ...(interaction.critical ? { critical: true } : {}),
+    ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
     ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
     ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
@@ -1081,6 +1086,26 @@ export async function loadOperationalData(): Promise<OperationalData> {
     inboxSync,
     ...systemStatus,
   };
+}
+
+/** Últimos mensajes de la persona (todas sus conversaciones en la cuenta), del más antiguo al más nuevo. */
+export async function loadContactMessages(interactionId: string, limit = 6): Promise<ConversationMessage[]> {
+  const response = await fetchJson<{ data: ApiConversationMessage[] }>(
+    `/interactions/${encodeURIComponent(interactionId)}/conversation?scope=contact&limit=${limit}`,
+  );
+  return response.data.map((message) => ({
+    id: message.id,
+    direction: message.direction,
+    text: message.text,
+    createdAt: message.createdAt,
+    platform: message.channel,
+    kind: message.type,
+    status: message.status,
+    contentContext: message.contentContext,
+    postContext: message.postContext,
+    ...(message.aiAgent ? { aiAgent: message.aiAgent } : {}),
+    ...(message.respondedBy ? { respondedBy: message.respondedBy } : {}),
+  }));
 }
 
 export async function loadInteractionDetail(interactionId: string): Promise<InteractionDetail> {

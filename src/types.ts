@@ -336,6 +336,8 @@ export interface Interaction {
   theme?: "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
   /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
   critical?: boolean;
+  /** Palabra que lo hizo crítico («demanda», «funa»…). */
+  criticalReason?: string;
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
   /** Comentario respondido por privado por la IA (o lo que habría enviado en práctica). */

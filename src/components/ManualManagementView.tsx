@@ -2,6 +2,7 @@ import { ClassificationTags } from "./ClassificationTags";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowClockwise,
+  SidebarSimple,
   ArrowCounterClockwise,
   ArrowLeft,
   ArrowSquareOut,
@@ -505,6 +506,16 @@ export function ManualManagementView({
   const [activeSurfaceId, setActiveSurfaceId] = useState<ManualSurfaceId>("all");
   const [query, setQuery] = useState("");
   const [onlyPending, setOnlyPending] = useState(true);
+  // Lista de chats oculta para dar todo el ancho a la conversación (pedido del usuario, diciembre
+  // 2026). Se recuerda por navegador y solo aplica con un chat abierto.
+  const [listHidden, setListHidden] = useState(() => {
+    try { return window.localStorage.getItem("wiwo-nodes-chat-list-hidden") === "1"; } catch { return false; }
+  });
+  const toggleListHidden = () => setListHidden((current) => {
+    const next = !current;
+    try { window.localStorage.setItem("wiwo-nodes-chat-list-hidden", next ? "1" : "0"); } catch { /* sin almacenamiento */ }
+    return next;
+  });
   const [draftText, setDraftText] = useState("");
   const statusFormRef = useRef<HTMLFormElement>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
@@ -1059,11 +1070,55 @@ export function ManualManagementView({
               <small className="manual-inbox-live" title="La cuenta abierta se lee en Metricool cada 15 segundos; lo nuevo aparece solo.">
                 <i aria-hidden="true" />En vivo · revisado {new Date(liveCheckedAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </small>
-            ) : lastUpdatedAt ? <small>Vista actualizada: {formatDateTime(lastUpdatedAt)}</small> : null}
+            ) : null}
             {refreshIssue ? <small className="is-warning"><WarningCircle size={14} weight="fill" aria-hidden="true" />{refreshIssue}</small> : null}
           </div>
           {headerActions}
         </div>
+        {selectedAccount ? (
+            <nav className="manual-inbox-surfaces" aria-label="Superficies de atención" role="tablist">
+              {surfaceTabs.map((tab, index) => {
+                const tabDomId = `manual-inbox-tab-${tab.id.replace(":", "-")}`;
+                return (
+                  <button
+                    id={tabDomId}
+                    className={`manual-inbox-surface${tab.id === activeSurfaceId ? " is-active" : ""}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab.id === activeSurfaceId}
+                    aria-controls="manual-inbox-tabpanel"
+                    tabIndex={tab.id === activeSurfaceId ? 0 : -1}
+                    key={tab.id}
+                    onClick={() => requestSurfaceChange(tab.id)}
+                    onKeyDown={(event) => {
+                      const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                      const targetIndex = event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? surfaceTabs.length - 1
+                          : direction
+                            ? (index + direction + surfaceTabs.length) % surfaceTabs.length
+                            : index;
+                      if (!direction && event.key !== "Home" && event.key !== "End") return;
+                      event.preventDefault();
+                      const nextTab = surfaceTabs[targetIndex];
+                      if (!nextTab) return;
+                      requestSurfaceChange(nextTab.id);
+                      document.getElementById(`manual-inbox-tab-${nextTab.id.replace(":", "-")}`)?.focus();
+                    }}
+                  >
+                    {tab.platform ? (
+                      <SocialPlatformIcon platform={tab.platform} size={16} weight="fill" aria-hidden="true" />
+                    ) : (
+                      <ChatCircleDots size={16} weight="duotone" aria-hidden="true" />
+                    )}
+                    <span>{tab.label}</span>
+                    <small>{tab.count}</small>
+                  </button>
+                );
+              })}
+            </nav>
+        ) : null}
       </header>
 
       {!selectedAccount ? (
@@ -1076,72 +1131,19 @@ export function ManualManagementView({
         </div>
       ) : (
         <>
-          <nav className="manual-inbox-surfaces" aria-label="Superficies de atención" role="tablist">
-            {surfaceTabs.map((tab, index) => {
-              const tabDomId = `manual-inbox-tab-${tab.id.replace(":", "-")}`;
-              return (
-                <button
-                  id={tabDomId}
-                  className={`manual-inbox-surface${tab.id === activeSurfaceId ? " is-active" : ""}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab.id === activeSurfaceId}
-                  aria-controls="manual-inbox-tabpanel"
-                  tabIndex={tab.id === activeSurfaceId ? 0 : -1}
-                  key={tab.id}
-                  onClick={() => requestSurfaceChange(tab.id)}
-                  onKeyDown={(event) => {
-                    const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-                    const targetIndex = event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? surfaceTabs.length - 1
-                        : direction
-                          ? (index + direction + surfaceTabs.length) % surfaceTabs.length
-                          : index;
-                    if (!direction && event.key !== "Home" && event.key !== "End") return;
-                    event.preventDefault();
-                    const nextTab = surfaceTabs[targetIndex];
-                    if (!nextTab) return;
-                    requestSurfaceChange(nextTab.id);
-                    document.getElementById(`manual-inbox-tab-${nextTab.id.replace(":", "-")}`)?.focus();
-                  }}
-                >
-                  {tab.platform ? (
-                    <SocialPlatformIcon platform={tab.platform} size={16} weight="fill" aria-hidden="true" />
-                  ) : (
-                    <ChatCircleDots size={16} weight="duotone" aria-hidden="true" />
-                  )}
-                  <span>{tab.label}</span>
-                  <small>{tab.count}</small>
-                </button>
-              );
-            })}
-          </nav>
 
           <div
             id="manual-inbox-tabpanel"
-            className={`manual-inbox-grid${selectedEntry || visibleDetail ? " has-selection" : ""}`}
+            className={`manual-inbox-grid${selectedEntry || visibleDetail ? " has-selection" : ""}${listHidden && visibleDetail ? " is-list-hidden" : ""}`}
             role="tabpanel"
             aria-labelledby={`manual-inbox-tab-${activeTab.id.replace(":", "-")}`}
           >
             <aside className="manual-inbox-column manual-inbox-column--contacts" aria-label="Conversaciones de la cuenta">
-              <header className="manual-inbox-column__header">
-                <div>
-                  <strong>{selectedAccount.name}</strong>
-                  <small>
-                    {isLoadingPosts && isCommentSurface
-                      ? "Cargando publicaciones"
-                      : isCommentSurface
-                        ? `${countLabel(entries.length, "publicación", "publicaciones")} · ${postOrderDetail}`
-                        : `${countLabel(entries.length, "conversación", "conversaciones")} visibles`}
-                  </small>
-                </div>
-                {/* Etiqueta corta (cabe en la columna); el detalle completo queda en el tooltip. */}
-                <span className={`manual-inbox-health manual-inbox-health--${selectedAccount.health}`} title={selectedAccount.healthDetail}>
-                  {selectedAccount.health === "healthy" ? "Operativa" : selectedAccount.health === "attention" ? "Requiere atención" : "Desconectada"}
-                </span>
-              </header>
+              {selectedAccount.health !== "healthy" ? (
+                <p className={`manual-inbox-health manual-inbox-health--${selectedAccount.health} manual-inbox-health--banner`} title={selectedAccount.healthDetail}>
+                  {selectedAccount.health === "attention" ? "La cuenta requiere atención" : "La cuenta está desconectada"}
+                </p>
+              ) : null}
 
               <div className="manual-inbox-contact-tools">
                 <label className="manual-inbox-search">
@@ -1301,6 +1303,16 @@ export function ManualManagementView({
                         Volver
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="manual-inbox-list-toggle"
+                      onClick={toggleListHidden}
+                      aria-pressed={listHidden}
+                      aria-label={listHidden ? "Mostrar la lista de chats" : "Ocultar la lista de chats"}
+                      title={listHidden ? "Mostrar la lista de chats" : "Ocultar la lista para ver el chat más grande"}
+                    >
+                      <SidebarSimple size={18} weight={listHidden ? "fill" : "regular"} aria-hidden="true" />
+                    </button>
                     <div className="manual-inbox-conversation-header__identity">
                       <span className={`manual-inbox-conversation-header__avatar${isCommentSurface && selectedPostThumbnail ? " has-media" : ""}`} aria-hidden="true">
                         {isCommentSurface

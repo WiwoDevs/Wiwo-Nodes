@@ -3565,3 +3565,221 @@ input[type="search"]::-ms-clear { display: none; }
   .comment-dm-offer__grid { grid-template-columns: minmax(0, 1fr); }
   .comment-dm-gallery__grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 }
+
+/* ── Chats más grandes (pedido del usuario, diciembre 2026) ──────────────────────────────────────
+   Mensajes directos, Comentarios y DM WhatsApp: una sola fila arriba con el selector de cuenta
+   (más pequeño), las pestañas de red y el estado en vivo; sin el encabezado que repetía la cuenta;
+   la lista de chats se puede ocultar; y los mensajes son burbujas de chat. */
+.manual-inbox-view .manual-inbox-header {
+  min-height: 0;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 12px;
+  padding: 6px 12px;
+}
+.manual-inbox-view .manual-inbox-account-picker { flex: 0 1 auto; min-width: 0; max-width: none; gap: 8px; }
+.manual-inbox-view .manual-inbox-account-picker .account-filter { width: auto; min-width: 210px; max-width: 280px; }
+.manual-inbox-view .manual-inbox-account-picker .account-filter--detailed .account-filter__trigger {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 8px 0 6px;
+  gap: 8px;
+  border-radius: 999px;
+}
+.manual-inbox-view .account-filter--detailed .account-filter__trigger .account-filter__avatar { width: 24px; height: 24px; font-size: 10px; }
+.manual-inbox-view .account-filter--detailed .account-filter__trigger-copy small { display: none; }
+.manual-inbox-view .account-filter--detailed .account-filter__trigger-copy span { font-size: 13px; font-weight: 650; }
+.manual-inbox-view .account-filter--detailed .account-filter__trigger .account-filter__count { min-width: 22px; padding: 1px 7px; font-size: 11px; }
+.manual-inbox-view .manual-inbox-refresh { min-height: 34px; height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
+.manual-inbox-view .manual-inbox-refresh-status { min-height: 0; }
+.manual-inbox-view .manual-inbox-header .manual-inbox-surfaces {
+  order: 2;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 4px;
+}
+.manual-inbox-view .manual-inbox-header .manual-inbox-surface {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+.manual-inbox-view .manual-inbox-header .manual-inbox-surface.is-active { border-color: var(--neo-blue); background: var(--neo-hover); }
+.manual-inbox-view .manual-inbox-header .manual-inbox-surface::after { display: none; }
+.manual-inbox-view .manual-inbox-health--banner { margin: 8px 10px 0; padding: 6px 10px; border-radius: 10px; font-size: 12px; }
+
+/* Lista de chats oculta: la conversación usa todo el ancho. */
+.manual-inbox-grid.is-list-hidden { grid-template-columns: minmax(0, 1fr); }
+.manual-inbox-grid.is-list-hidden .manual-inbox-column--contacts { display: none; }
+.manual-inbox-list-toggle {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: transparent;
+  cursor: pointer;
+}
+.manual-inbox-list-toggle:hover { background: var(--neo-hover); }
+.manual-inbox-list-toggle[aria-pressed="true"] { border-color: var(--neo-blue); }
+.manual-inbox-list-toggle:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: 2px; }
+.manual-inbox-view .manual-inbox-conversation-header { min-height: 52px; padding-top: 6px; padding-bottom: 6px; gap: 10px; }
+.manual-inbox-view .manual-inbox-conversation-header__avatar { width: 36px; height: 36px; }
+@media (max-width: 860px) {
+  .manual-inbox-list-toggle { display: none; }
+}
+
+/* Mensajes como burbujas de chat: el cliente a la izquierda (gris), el equipo a la derecha (azul suave). */
+.manual-inbox-view .manual-inbox-message {
+  width: auto;
+  max-width: min(72%, 640px);
+  padding: 8px 12px 9px;
+  border: 0;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--neo-hover);
+  box-shadow: none;
+}
+.manual-inbox-view .manual-inbox-message--outbound {
+  border-radius: 18px 18px 6px 18px;
+  background: var(--lab-primary-soft);
+}
+.manual-inbox-view .manual-inbox-message.is-target { box-shadow: 0 0 0 2px var(--neo-blue); }
+.manual-inbox-view .manual-inbox-message > div { gap: 10px; }
+.manual-inbox-view .manual-inbox-message strong { color: var(--neo-muted-fg); font-size: 11px; font-weight: 650; }
+.manual-inbox-view .manual-inbox-message time { font-size: 10.5px; }
+.manual-inbox-view .manual-inbox-message p { margin-top: 3px; font-size: 14px; line-height: 1.45; }
+
+/* ── Bandeja SAC directa (pedido del usuario, diciembre 2026) ───────────────────────────────────
+   Una fila por persona: marca, persona, «N mensajes» y su último mensaje. Al hacer clic se abre
+   con sus últimos mensajes y «Abrir y responder». Los filtros quedan en búsqueda + cuenta, y el
+   resto tras «Más filtros». */
+.interactions-view .inbox-filters {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.interactions-view .inbox-filters .search-field { flex: 1 1 280px; }
+.interactions-view .inbox-filters .inbox-filters__account { flex: 0 1 260px; min-width: 200px; }
+.inbox-filters__more {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.inbox-filters__more:hover,
+.inbox-filters__more.is-active { background: var(--neo-hover); }
+.inbox-filters__extra {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--neo-border);
+}
+.inbox-filters__extra .filter-field { flex: 1 1 150px; min-width: 140px; }
+.interactions-view .filters-toggle { display: none; }
+
+.inbox-feed { display: grid; margin: 0; padding: 0; list-style: none; }
+.inbox-feed__item { border-bottom: 1px solid var(--neo-border); }
+.inbox-feed__item:last-child { border-bottom: 0; }
+.inbox-feed__item.is-open { background: var(--neo-hover); }
+.inbox-feed__item.is-selected { box-shadow: inset 3px 0 0 var(--neo-blue); }
+.inbox-feed__row { display: flex; align-items: center; gap: 8px; padding-left: 12px; }
+.inbox-feed__check { flex: none; }
+.inbox-feed__main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(130px, 190px) minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 14px 11px 4px;
+  border: 0;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inbox-feed__main:hover { background: var(--neo-hover); }
+.inbox-feed__main:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: -3px; }
+.inbox-feed__brand { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.inbox-feed__brand-name { overflow: hidden; color: var(--neo-muted-fg); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-feed__body { display: grid; min-width: 0; gap: 2px; }
+.inbox-feed__headline { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px; }
+.inbox-feed__headline > svg { flex: none; color: var(--neo-muted-fg); }
+.inbox-feed__headline strong { overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-feed__count,
+.inbox-feed__pending,
+.inbox-feed__noise {
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.inbox-feed__item.is-open .inbox-feed__count { background: var(--neo-card); }
+.inbox-feed__pending { color: #1a1a1a; background: var(--neo-green); }
+.inbox-feed__noise { color: var(--amber); }
+.inbox-feed__preview {
+  overflow: hidden;
+  color: var(--neo-muted-fg);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-feed__preview b { color: var(--neo-fg); font-weight: 650; }
+.inbox-feed__preview .content-context,
+.inbox-feed__preview .content-context__text { display: inline; white-space: nowrap; }
+.inbox-feed__meta { display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
+.inbox-feed__meta time { color: var(--neo-muted-fg); font-size: 12px; }
+.inbox-feed__deadline { color: var(--neo-muted-fg); font-size: 11px; }
+.inbox-feed__deadline.is-soon { color: var(--amber); font-weight: 650; }
+.inbox-feed__deadline.is-expired { color: var(--rose); }
+.inbox-feed__status { color: var(--neo-muted-fg); font-size: 11px; }
+.inbox-feed__caret { color: var(--neo-muted-fg); transition: transform .15s ease; }
+.inbox-feed__item.is-open .inbox-feed__caret { transform: rotate(180deg); }
+.inbox-feed__thread { padding: 2px 18px 14px 52px; }
+.inbox-feed__thread-note { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--neo-muted-fg); font-size: 13px; }
+.inbox-feed__messages { display: grid; gap: 6px; margin: 4px 0 10px; padding: 0; list-style: none; }
+.inbox-feed__message {
+  display: grid;
+  max-width: min(78%, 640px);
+  gap: 2px;
+  padding: 7px 12px 8px;
+  border-radius: 16px 16px 16px 6px;
+  background: var(--neo-card);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.inbox-feed__message--outbound { justify-self: end; border-radius: 16px 16px 6px 16px; background: var(--lab-primary-soft); }
+.inbox-feed__message-who { color: var(--neo-muted-fg); font-size: 11px; font-weight: 600; }
+.inbox-feed__message .content-context__text { white-space: pre-wrap; }
+.inbox-feed__thread-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.inbox-feed__thread-actions small { color: var(--neo-muted-fg); font-size: 12px; }
+@media (max-width: 760px) {
+  .inbox-feed__main { grid-template-columns: minmax(0, 1fr) auto 14px; gap: 8px; }
+  .inbox-feed__brand { grid-column: 1 / -1; }
+  .inbox-feed__thread { padding-left: 14px; }
+  .inbox-feed__message { max-width: 92%; }
+}
+.manual-inbox-view .manual-inbox-conversation-header__identity { flex: 1; min-width: 0; }
