@@ -617,9 +617,15 @@ export function App({ onSignOut, sessionActor }: {
     .filter((value): value is string => Boolean(value))
     .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
   const notifications = useMemo(
-    () => buildNotifications(scopedInteractions, { seenAt, whatsappEnabled: navActor?.whatsappEnabled, now: Date.now() }),
-    // minuteTick: los avisos de "hace N min" y lo no leído sin fecha guardada se recalculan solos.
-    [navActor?.whatsappEnabled, scopedInteractions, seenAt, minuteTick],
+    () => buildNotifications(scopedInteractions, {
+      seenAt,
+      whatsappEnabled: navActor?.whatsappEnabled,
+      now: Date.now(),
+      // Plazo prometido por la IA vencido: al responsable del caso y a supervisores y admins.
+      ...(navActor ? { promises: { userId: navActor.userId, seesTeam: navActor.role === "supervisor" || navActor.role === "admin" } } : {}),
+    }),
+    // minuteTick: los avisos de "hace N min", lo no leído y los plazos vencidos se recalculan solos.
+    [navActor?.whatsappEnabled, navActor?.userId, navActor?.role, scopedInteractions, seenAt, minuteTick],
   );
   async function markAllNotificationsRead() {
     const newest = notifications.items[0]?.at;

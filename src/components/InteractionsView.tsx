@@ -1,3 +1,4 @@
+import { PromiseTag } from "./ClassificationTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deadlineLabel, isExpired, needsAction, replyDeadline } from "../lib/reply-window";
 import { AccountFilter } from "./AccountFilter";
@@ -976,6 +977,7 @@ export function InteractionsView({
                           <StatusMark status={interaction.status} />
                           {responseLabel(interaction.status)}
                         </span>
+                        {interaction.aiPromise ? <PromiseTag promise={interaction.aiPromise} /> : null}
                         {interaction.respondedBy ? (
                           <small className="cell-detail">Respondió: {interaction.respondedBy}</small>
                         ) : null}

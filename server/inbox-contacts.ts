@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { conversationKey } from "./sac-automation.js";
 import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPostThumbnail } from "./post-thumbnails.js";
+import { PROMISE_OPEN_STATUSES } from "./promised-contact.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
 import { isCritical, themeOf, type SmartTheme } from "./smart-display.js";
 import {
@@ -47,6 +48,8 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   respondedBy?: string;
   /** Comentario respondido por privado (DM) por la IA vía WiWO Talk, o lo que habría enviado en práctica. */
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
+  /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
+  aiPromise?: { at: string; dueAt: string; label: string };
 };
 
 /** Quién envió a mano la última respuesta de este caso (auditoría `reply_sent`). */
@@ -229,6 +232,13 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     ...(noise ? { noise } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(isCritical(interaction) ? { critical: true } : {}) } : {}),
+    // Plazo que la IA le prometió al cliente, mientras el caso sigue esperando a una persona.
+    ...(() => {
+      const promise = interaction.metricoolRef?.aiAgent?.promise;
+      return promise && interaction.direction === "inbound" && PROMISE_OPEN_STATUSES.has(interaction.status)
+        ? { aiPromise: { at: promise.at, dueAt: promise.dueAt, label: promise.label } }
+        : {};
+    })(),
     // Lo que salió (o saldría en práctica) y, en los posts elegidos, por qué no respondió. Los
     // motivos «silenciosos» (apagado, post no elegido, comentario anterior) no se muestran.
     ...(() => {

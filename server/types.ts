@@ -1151,6 +1151,17 @@ export interface InteractionAiAgentState {
   practiceText?: string;
   /** Pidió al cliente sus datos (caso delicado) antes de pasarlo al equipo. */
   askedData?: boolean;
+  /**
+   * Plazo de contacto que la IA le prometió al cliente («te contactaremos en 30 minutos»). Si vence
+   * con el caso abierto, se avisa al responsable y a los supervisores (promised-contact-alerts.ts).
+   */
+  promise?: {
+    at: string;
+    dueAt: string;
+    label: string;
+    /** Cuándo se enviaron los correos del vencimiento (una sola vez). */
+    emailedAt?: string;
+  };
   /** Respuesta privada (DM) a este comentario por WiWO Talk. */
   commentDm?: {
     at: string;

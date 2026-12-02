@@ -144,6 +144,7 @@ type ApiInteraction = {
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
+  aiPromise?: { at: string; dueAt: string; label: string };
 };
 
 type ApiInboxContact = {
@@ -703,6 +704,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
       ...(replyTarget?.critical ? { critical: true } : {}),
       ...(replyTarget?.respondedBy ? { respondedBy: replyTarget.respondedBy } : {}),
+      ...(replyTarget?.aiPromise ? { aiPromise: replyTarget.aiPromise } : {}),
       conversationSummary: {
         messageCount: contact.messageCount,
         pendingCount: contact.pendingCount,
@@ -759,6 +761,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     ...(interaction.critical ? { critical: true } : {}),
     ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
     ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
+    ...(interaction.aiPromise ? { aiPromise: interaction.aiPromise } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 }
 
