@@ -6009,7 +6009,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const scoped = operationalInteractionFilters(actor, snapshot.brands, {
       ...(body.accountId ? { accountId: body.accountId } : {}),
     });
-    const all = await repository.listInteractions(scoped);
+    const accountIds = body.accountIds ? new Set(body.accountIds) : undefined;
+    const all = (await repository.listInteractions(scoped)).filter((item) => !accountIds || accountIds.has(item.accountId));
     const noise = detectNoise(all);
     const open = new Set<Interaction["status"]>(["new", "pending", "drafted", "escalated"]);
     const candidates = all.filter((item) => {
@@ -6088,8 +6089,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const scoped = operationalInteractionFilters(actor, snapshot.brands, {
       ...(body.accountId ? { accountId: body.accountId } : {}),
     });
+    const accountIds = body.accountIds ? new Set(body.accountIds) : undefined;
     const candidates = expiredOpenInteractions(await repository.listInteractions(scoped))
-      .filter((interaction) => !body.type || interaction.type === body.type);
+      .filter((interaction) => !body.type || interaction.type === body.type)
+      .filter((interaction) => !accountIds || accountIds.has(interaction.accountId));
     const sensitive = candidates.filter(isSensitiveCase);
     const toArchive = candidates.filter((interaction) => !isSensitiveCase(interaction));
     if (body.dryRun || !toArchive.length) {
