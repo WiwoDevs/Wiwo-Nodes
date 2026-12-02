@@ -3,7 +3,7 @@ import { conversationKey } from "./sac-automation.js";
 import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPostThumbnail } from "./post-thumbnails.js";
 import { PROMISE_OPEN_STATUSES } from "./promised-contact.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
-import { isCritical, themeOf, type SmartTheme } from "./smart-display.js";
+import { criticalReasonOf, themeOf, type SmartTheme } from "./smart-display.js";
 import {
   isMetricoolContentUnavailable,
   metricoolContentContextForDisplay,
@@ -44,6 +44,8 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   theme?: SmartTheme;
   /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
   critical?: boolean;
+  /** Palabra gatillo que lo hizo crítico (server/critical-triggers.ts). */
+  criticalReason?: string;
   /** Nombre de la persona del equipo que envió la última respuesta manual desde wiwo.sac. */
   respondedBy?: string;
   /** Comentario respondido por privado (DM) por la IA vía WiWO Talk, o lo que habría enviado en práctica. */
@@ -231,7 +233,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     postContext: publicPostContext(interaction),
     ...(noise ? { noise } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
-    ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(isCritical(interaction) ? { critical: true } : {}) } : {}),
+    ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(criticalReasonOf(interaction) ? { critical: true, criticalReason: criticalReasonOf(interaction) } : {}) } : {}),
     // Plazo que la IA le prometió al cliente, mientras el caso sigue esperando a una persona.
     ...(() => {
       const promise = interaction.metricoolRef?.aiAgent?.promise;

@@ -1,10 +1,10 @@
-import { PromiseTag } from "./ClassificationTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deadlineLabel, isExpired, needsAction, replyDeadline } from "../lib/reply-window";
 import { AccountFilter } from "./AccountFilter";
 import { useMinuteTick } from "../lib/use-minute-tick";
 import {
   ArrowClockwise,
+  CaretDown,
   Check,
   CheckCircle,
   Export,
@@ -36,6 +36,9 @@ import { BusyOrb } from "./ThinkingOrb";
 import type { WorkScope } from "../lib/work-scope";
 import { lowValueRank } from "../lib/low-value";
 import { ProfileAvatar } from "./ProfileAvatar";
+import { ClassificationTags } from "./ClassificationTags";
+import { loadContactMessages } from "../lib/api";
+import type { ConversationMessage } from "../types";
 
 type FilterValue<T extends string> = T | "all";
 /** `user:<userId>` filtra por responsable; solo Supervisor/Admin (canFilterByPerson). */
@@ -124,7 +127,7 @@ export interface InteractionsViewProps {
   onResolveInteraction?: (interaction: Interaction) => void | Promise<void>;
   /** Archivar como histórico los casos fuera de plazo (permiso inbox.archive_expired). */
   canArchiveExpired?: boolean;
-  onArchiveExpired?: (scope: { accountId?: string; type?: "dm" | "comment" }) => void | Promise<void>;
+  onArchiveExpired?: (scope: { accountId?: string; accountIds?: string[]; type?: "dm" | "comment" }) => void | Promise<void>;
   /** Persona en sesión, para el filtro "Mis casos". */
   currentUserId?: string;
   /** Puede filtrar por otra persona responsable (Supervisor/Admin: metrics.read o inbox.assign_others). */
@@ -147,7 +150,7 @@ export interface InteractionsViewProps {
   onBulkTriage?: (contactKeys: string[], esCasoSac: boolean) => boolean | Promise<boolean>;
   /** Descartar en lote el spam señalado (inbox.triage + inbox.assign_others). */
   canDiscardNoise?: boolean;
-  onDiscardNoise?: (scope: { accountId?: string; type?: "dm" | "comment" }) => void | Promise<void>;
+  onDiscardNoise?: (scope: { accountId?: string; accountIds?: string[]; type?: "dm" | "comment" }) => void | Promise<void>;
 }
 
 function normalize(value: string) {
@@ -244,6 +247,25 @@ export function InteractionsView({
 }: InteractionsViewProps) {
   const [stored] = useState(readStoredFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [criticalOnly, setCriticalOnly] = useState(false);
+  // Con pestañas, «Por responder» es el punto de partida (antes era «ocultar vencidas»).
+  useEffect(() => {
+    setDeadlineFilter((current) => (current === "hide_expired" ? "actionable" : current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Bandeja directa (pedido del usuario, diciembre 2026): cada fila se abre para ver los últimos
+  // mensajes de la persona sin salir de la lista.
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [threads, setThreads] = useState<Record<string, ConversationMessage[] | "loading" | "error">>({});
+  const toggleExpanded = (interaction: Interaction, key: string) => {
+    if (expandedKey === key) { setExpandedKey(null); return; }
+    setExpandedKey(key);
+    if (threads[key] && threads[key] !== "error") return;
+    setThreads((current) => ({ ...current, [key]: "loading" }));
+    loadContactMessages(interaction.id, 6)
+      .then((messages) => setThreads((current) => ({ ...current, [key]: messages })))
+      .catch(() => setThreads((current) => ({ ...current, [key]: "error" })));
+  };
   const [query, setQuery] = useState("");
   // La búsqueda filtra ~11.000 filas: se aplica cuando la persona deja de escribir.
   const [searchQuery, setSearchQuery] = useState("");
@@ -367,7 +389,8 @@ export function InteractionsView({
       const matchesNoise = noiseFilter === "all"
         || (noiseFilter === "only" ? Boolean(interaction.noise) : interaction.noise?.origen !== "reglas");
 
-      return matchesQuery && matchesAccount && matchesPlatform && matchesKind && matchesStatus && matchesAssignment && matchesDeadline && matchesNoise;
+      const matchesCritical = !criticalOnly || Boolean(interaction.critical);
+      return matchesQuery && matchesAccount && matchesPlatform && matchesKind && matchesStatus && matchesAssignment && matchesDeadline && matchesNoise && matchesCritical;
     })
       // Primero lo que requiere acción y, dentro de eso, lo que vence antes (sin plazo al
       // final); el resto mantiene el orden del servidor (actividad más reciente primero).
@@ -384,7 +407,61 @@ export function InteractionsView({
         || left.deadline - right.deadline
         || left.index - right.index)
       .map(({ interaction }) => interaction);
-  }, [assignmentFilter, currentUserId, deadlineFilter, interactions, kindFilter, matchesAccountFilter, noiseFilter, now, platformFilter, searchQuery, statusFilter]);
+  }, [assignmentFilter, criticalOnly, currentUserId, deadlineFilter, interactions, kindFilter, matchesAccountFilter, noiseFilter, now, platformFilter, searchQuery, statusFilter]);
+
+  /**
+   * Pestañas de trabajo (pedido del usuario, diciembre 2026): reemplazan los filtros de plazo,
+   * estado y asignación. Cada una cuenta lo que hay con la búsqueda, la cuenta y «Más filtros».
+   */
+  type WorkTab = "todo" | "mine" | "unassigned" | "critical" | "expired" | "all";
+  const tabBase = useMemo(() => {
+    const normalizedQuery = normalize(searchQuery.trim());
+    return interactions.filter((interaction) =>
+      (normalizedQuery.length === 0 || normalize(`${interaction.brandName} ${interaction.customerName} ${interaction.customerHandle} ${interaction.preview} ${interaction.assignee ?? ""}`).includes(normalizedQuery))
+      && matchesAccountFilter(interaction.accountId)
+      && (platformFilter === "all" || interaction.platform === platformFilter)
+      && (kindFilter === "all" || includesKind(interaction, kindFilter))
+      && (noiseFilter === "all" || (noiseFilter === "only" ? Boolean(interaction.noise) : interaction.noise?.origen !== "reglas")));
+  }, [interactions, kindFilter, matchesAccountFilter, noiseFilter, platformFilter, searchQuery]);
+  const tabCounts = useMemo(() => {
+    const counts: Record<WorkTab, number> = { todo: 0, mine: 0, unassigned: 0, critical: 0, expired: 0, all: tabBase.length };
+    for (const interaction of tabBase) {
+      const expired = isExpired(interaction, now);
+      const actionable = needsAction(interaction) && !expired;
+      if (actionable) counts.todo += 1;
+      if (actionable && currentUserId && interaction.assignedTo?.userId === currentUserId) counts.mine += 1;
+      if (actionable && !interaction.assignedTo) counts.unassigned += 1;
+      if (!expired && interaction.critical) counts.critical += 1;
+      if (expired) counts.expired += 1;
+    }
+    return counts;
+  }, [currentUserId, now, tabBase]);
+  const activeTab: WorkTab | undefined = criticalOnly ? "critical"
+    : deadlineFilter === "expired" ? "expired"
+      : deadlineFilter === "all" && assignmentFilter === "all" ? "all"
+        : assignmentFilter === "mine" ? "mine"
+          : assignmentFilter === "unassigned" ? "unassigned"
+            : assignmentFilter === "all" ? "todo" : undefined;
+  const chooseTab = (tab: WorkTab) => {
+    setCriticalOnly(tab === "critical");
+    setStatusFilter("all");
+    setAssignmentFilter(tab === "mine" ? "mine" : tab === "unassigned" ? "unassigned" : "all");
+    setDeadlineFilter(tab === "expired" ? "expired" : tab === "all" ? "all" : tab === "critical" ? "hide_expired" : "actionable");
+    setExpandedKey(null);
+  };
+  const workTabs: Array<{ id: WorkTab; label: string; hint: string }> = [
+    { id: "todo", label: "Por responder", hint: "Sin responder y dentro del plazo de Meta, lo que vence antes primero" },
+    ...(currentUserId ? [{ id: "mine" as const, label: "Mis casos", hint: "Asignados a ti, por responder" }] : []),
+    { id: "unassigned", label: "Sin asignar", hint: "Por responder y sin nadie a cargo" },
+    { id: "critical", label: "Críticos", hint: "Mensajes con palabras de alerta (demanda, ley, funa…)" },
+    { id: "expired", label: "Vencidos", hint: "Fuera del plazo de respuesta de Meta" },
+    { id: "all", label: "Todos", hint: "Todo, también lo ya respondido" },
+  ];
+  // Alcance para archivar o descartar: una cuenta, las «En SAC» o todas.
+  const bulkScope = (): { accountId?: string; accountIds?: string[]; type?: "dm" | "comment" } => ({
+    ...(accountFilter === "sac" ? { accountIds: [...sacAccountIds] } : accountFilter !== "all" ? { accountId: accountFilter } : {}),
+    ...(kindFilter === "dm" || kindFilter === "comment" ? { type: kindFilter } : {}),
+  });
 
   useEffect(() => {
     onVisibleOrderChange?.(filteredInteractions);
@@ -476,20 +553,14 @@ export function InteractionsView({
     eligibleVisibleInteractions.every((interaction) => selectedContactKeys.has(contactIdentity(interaction)));
   const hasActiveFilters =
     query.length > 0 ||
-    accountFilter !== "all" ||
     platformFilter !== "all" ||
     kindFilter !== "all" ||
-    statusFilter !== "all" ||
-    assignmentFilter !== "all" ||
-    deadlineFilter !== "hide_expired" ||
+    Boolean(personFilterUserId(assignmentFilter)) ||
     noiseFilter !== "hide";
   const activeFilterCount = [
-    accountFilter !== "all",
-    assignmentFilter !== "all",
+    Boolean(personFilterUserId(assignmentFilter)),
     platformFilter !== "all",
     kindFilter !== "all",
-    statusFilter !== "all",
-    deadlineFilter !== "hide_expired",
     noiseFilter !== "hide",
   ].filter(Boolean).length;
 
@@ -547,8 +618,9 @@ export function InteractionsView({
     setKindFilter("all");
     setStatusFilter("all");
     setAssignmentFilter("all");
-    setDeadlineFilter("hide_expired");
+    setDeadlineFilter("actionable");
     setNoiseFilter("hide");
+    setCriticalOnly(false);
   };
 
   return (
@@ -556,22 +628,19 @@ export function InteractionsView({
       <header className="view-header">
         <div className="view-header__copy">
           <h1 id="interactions-title" className="view-header__title">Conversaciones</h1>
-          <p className="view-header__description">
-            Una fila por persona reúne sus mensajes, comentarios y reseñas para responder con todo el contexto.
-          </p>
         </div>
 
         <div className="view-header__actions" aria-label="Acciones de conversaciones">
           <button
-            className="button button--secondary"
+            className="icon-button inbox-icon-action"
             type="button"
+            aria-label={isRefreshing ? "Actualizando" : "Actualizar ahora"}
             onClick={() => void onRefresh?.()}
             disabled={isRefreshing || !canSync}
             title={!canSync ? "Requiere rol agente o superior" : "Consulta Metricool y vuelve a leer la bandeja sin salir de esta vista"}
             aria-busy={isRefreshing}
           >
-            {isRefreshing ? <BusyOrb /> : <ArrowClockwise className="button__icon" size={17} weight="bold" aria-hidden="true" />}
-            {isRefreshing ? "Actualizando" : "Actualizar ahora"}
+            {isRefreshing ? <BusyOrb /> : <ArrowClockwise size={18} weight="bold" aria-hidden="true" />}
           </button>
           {onTakeNext && canAssign ? (
             <button
@@ -591,29 +660,20 @@ export function InteractionsView({
           ) : null}
           {canExport ? (
             <button
-              className="button button--primary"
+              className="icon-button inbox-icon-action"
               type="button"
+              aria-label="Exportar vista"
+              title="Exportar a Excel lo que se ve"
               onClick={() => onExport?.(filteredInteractions)}
               disabled={filteredInteractions.length === 0}
             >
-              <Export className="button__icon" size={17} weight="bold" aria-hidden="true" />
-              Exportar vista
+              <Export size={18} weight="bold" aria-hidden="true" />
             </button>
           ) : null}
         </div>
       </header>
 
-      <button
-        className="button button--secondary filters-toggle"
-        type="button"
-        aria-expanded={filtersOpen}
-        onClick={() => setFiltersOpen((current) => !current)}
-      >
-        <FunnelSimple size={16} weight="bold" aria-hidden="true" />
-        {filtersOpen ? "Ocultar filtros" : `Filtros${activeFilterCount ? ` (${activeFilterCount})` : ""}`}
-      </button>
-
-      <div className={`filter-bar${filtersOpen ? " is-open" : ""}`} role="search" aria-label="Buscar y filtrar conversaciones">
+      <div className={`filter-bar inbox-filters${filtersOpen ? " is-open" : ""}`} role="search" aria-label="Buscar y filtrar conversaciones">
         <label className="search-field">
           <span className="sr-only">Buscar conversaciones</span>
           <MagnifyingGlass className="search-field__icon" size={18} aria-hidden="true" />
@@ -636,30 +696,38 @@ export function InteractionsView({
           ) : null}
         </label>
 
-        <div className="filter-field">
-          <span className="filter-field__label">Cuenta</span>
+        <div className="filter-field inbox-filters__account">
+          <span className="sr-only">Cuenta</span>
           <AccountFilter accounts={accounts} value={accountFilter} onChange={setAccountFilter} inWindowCounts={inWindowCounts} sacOption />
         </div>
 
-        <label className="filter-field">
-          <span className="filter-field__label">Asignación</span>
-          <select
-            value={assignmentFilter}
-            onChange={(event) => setAssignmentFilter(event.target.value as AssignmentFilter)}
-          >
-            <option value="all">Todos los casos</option>
-            {currentUserId ? <option value="mine">Mis casos</option> : null}
-            <option value="unassigned">Sin asignar</option>
-            <option value="assigned">Asignados</option>
-            {assigneeOptions.length ? (
-              <optgroup label="Responsable">
-                {assigneeOptions.map((option) => (
-                  <option key={option.userId} value={`${PERSON_PREFIX}${option.userId}`}>{option.displayName}</option>
-                ))}
-              </optgroup>
-            ) : null}
-          </select>
-        </label>
+        <button
+          className={`inbox-filters__more${filtersOpen ? " is-active" : ""}`}
+          type="button"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((current) => !current)}
+        >
+          <FunnelSimple size={16} weight="bold" aria-hidden="true" />
+          {filtersOpen ? "Menos filtros" : `Más filtros${activeFilterCount ? ` (${activeFilterCount})` : ""}`}
+        </button>
+
+        {filtersOpen ? (
+        <div className="inbox-filters__extra">
+
+        {assigneeOptions.length ? (
+          <label className="filter-field">
+            <span className="filter-field__label">Responsable</span>
+            <select
+              value={personFilterUserId(assignmentFilter) ? assignmentFilter : "all"}
+              onChange={(event) => setAssignmentFilter(event.target.value as AssignmentFilter)}
+            >
+              <option value="all">Cualquiera</option>
+              {assigneeOptions.map((option) => (
+                <option key={option.userId} value={`${PERSON_PREFIX}${option.userId}`}>{option.displayName}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         <label className="filter-field">
           <span className="filter-field__label">Canal</span>
@@ -687,19 +755,6 @@ export function InteractionsView({
           </select>
         </label>
 
-        <label className="filter-field">
-          <span className="filter-field__label">Plazo</span>
-          <select
-            value={deadlineFilter}
-            onChange={(event) => setDeadlineFilter(event.target.value as DeadlineFilter)}
-            title="Meta permite responder DMs hasta 7 días y comentarios hasta 24 horas después del último mensaje del cliente"
-          >
-            <option value="hide_expired">Ocultar vencidas</option>
-            <option value="actionable">Por atender en plazo</option>
-            <option value="expired">Solo fuera de plazo</option>
-            <option value="all">Todas</option>
-          </select>
-        </label>
 
         <label className="filter-field">
           <span className="filter-field__label">Spam</span>
@@ -714,20 +769,6 @@ export function InteractionsView({
           </select>
         </label>
 
-        <label className="filter-field">
-          <span className="filter-field__label">Estado</span>
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as FilterValue<InteractionStatus>)}
-          >
-            <option value="all">Todos los estados</option>
-            <option value="pending">Sin responder</option>
-            <option value="answered_by_team">Respondido por el equipo</option>
-            <option value="automated">Respuesta automática</option>
-            <option value="needs_review">Revisión humana</option>
-            <option value="resolved">Resuelto</option>
-          </select>
-        </label>
 
         {hasActiveFilters ? (
           <button className="filter-reset" type="button" onClick={clearFilters}>
@@ -735,48 +776,46 @@ export function InteractionsView({
             Limpiar
           </button>
         ) : null}
+        </div>
+        ) : null}
       </div>
 
-      <div className="results-toolbar">
-        <p className="results-toolbar__count" aria-live="polite">
-          <strong>{filteredInteractions.length}</strong> conversaciones · <strong>{filteredMessageCount}</strong> mensajes
-          {selectedPersonName || assignmentFilter === "unassigned" || assignmentFilter === "mine" ? (
-            <span className="results-toolbar__chip">
-              {selectedPersonName ? `Responsable: ${selectedPersonName}` : assignmentFilter === "mine" ? "Mis casos" : "Sin asignar"}
-              {deadlineFilter === "actionable" ? " · por atender en plazo" : ""}
-              <button
-                type="button"
-                className="results-toolbar__chip-clear"
-                aria-label="Quitar el filtro de responsable"
-                title="Quitar el filtro de responsable"
-                onClick={() => {
-                  setAssignmentFilter("all");
-                  if (deadlineFilter === "actionable") setDeadlineFilter("hide_expired");
-                }}
-              >
-                <X size={12} weight="bold" aria-hidden="true" />
-              </button>
-            </span>
-          ) : null}
-          {deadlineFilter === "hide_expired" && expiredInScope ? (
-            <button className="results-toolbar__expired" type="button" onClick={() => setDeadlineFilter("expired")}>
-              {new Intl.NumberFormat("es-CL").format(expiredInScope)} fuera de plazo ocultas
-            </button>
-          ) : null}
-          {noiseFilter === "hide" && noiseInScope ? (
-            <button className="results-toolbar__expired" type="button" onClick={() => setNoiseFilter("only")}>
-              {new Intl.NumberFormat("es-CL").format(noiseInScope)} con spam detectado ocultas
-            </button>
-          ) : null}
-        </p>
-        {/* Por pedido del equipo, sin la línea de estado (vista cada 30 s, última sync): solo se avisa si los datos vienen con retraso. */}
-        {refreshIssue ? (
-          <div className="results-toolbar__meta">
-            <p className="results-toolbar__freshness results-toolbar__freshness--warning" title={refreshIssue}>
-              <span>Datos con retraso; reintentando</span>
-            </p>
-          </div>
+      <div className="inbox-tabs" role="tablist" aria-label="Qué ver">
+        {workTabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={`inbox-tab${activeTab === tab.id ? " is-active" : ""}${tab.id === "critical" && tabCounts.critical ? " is-alert" : ""}`}
+            onClick={() => chooseTab(tab.id)}
+            title={tab.hint}
+          >
+            {tab.label}
+            <span className="inbox-tab__count">{new Intl.NumberFormat("es-CL").format(tabCounts[tab.id])}</span>
+          </button>
+        ))}
+        {activeTab === "expired" && canArchiveExpired && onArchiveExpired && tabCounts.expired ? (
+          <button
+            className="inbox-tabs__action"
+            type="button"
+            onClick={() => void onArchiveExpired(bulkScope())}
+            title="Los cierra como histórico en wiwo.sac (no borra nada en la red). Los sensibles quedan para revisión humana."
+          >
+            Archivar vencidos
+          </button>
         ) : null}
+        {noiseFilter === "only" && canDiscardNoise && onDiscardNoise && filteredInteractions.length ? (
+          <button
+            className="inbox-tabs__action"
+            type="button"
+            onClick={() => void onDiscardNoise(bulkScope())}
+            title="Los cierra como spam en wiwo.sac (no borra nada en la red). Los sensibles quedan para revisión humana."
+          >
+            Descartar spam
+          </button>
+        ) : null}
+        {refreshIssue ? <span className="inbox-tabs__warning" title={refreshIssue}>Datos con retraso</span> : null}
       </div>
 
       {selectedContactKeys.size > 0 ? (
@@ -807,238 +846,108 @@ export function InteractionsView({
         </div>
       ) : null}
 
-      {noiseFilter === "only" && filteredInteractions.length > 0 ? (
-        <div className="expired-banner" role="note">
-          <span>
-            <strong>{new Intl.NumberFormat("es-CL").format(filteredInteractions.length)} conversaciones con posible spam o ruido.</strong>
-            {" "}Cada una dice por qué: texto repetido, el mismo texto desde varias cuentas, solo etiquetas, spam promocional o una sugerencia de la IA.
-            {canDiscardNoise ? " Descartarlas las cierra como «Spam o contenido no válido» y no cuentan en el reporte; el comentario sigue publicado en la red, nunca se escribe en Metricool y los casos sensibles quedan para revisión humana." : ""}
-          </span>
-          {canDiscardNoise && onDiscardNoise && accountFilter !== "sac" ? (
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={() => void onDiscardNoise({
-                ...(accountFilter !== "all" ? { accountId: accountFilter } : {}),
-                ...(kindFilter === "dm" || kindFilter === "comment" ? { type: kindFilter } : {}),
-              })}
-            >
-              Descartar spam
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {deadlineFilter === "expired" && expiredInScope > 0 ? (
-        <div className="expired-banner" role="note">
-          <span>
-            <strong>{new Intl.NumberFormat("es-CL").format(expiredInScope)} casos fuera del plazo de respuesta.</strong>
-            {" "}Meta ya no garantiza que se puedan responder; igual puedes abrir uno e intentarlo.
-            {canArchiveExpired ? " Archivarlos los cierra como histórico en wiwo.sac (no borra nada en Metricool) y deja los casos sensibles para revisión humana." : ""}
-          </span>
-          {canArchiveExpired && onArchiveExpired && accountFilter !== "sac" ? (
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={() => void onArchiveExpired({
-                ...(accountFilter !== "all" ? { accountId: accountFilter } : {}),
-                ...(kindFilter === "dm" || kindFilter === "comment" ? { type: kindFilter } : {}),
-              })}
-            >
-              Archivar fuera de plazo
-            </button>
-          ) : null}
-        </div>
-      ) : null}
 
       <article className="panel interactions-panel">
         {filteredInteractions.length > 0 ? (
-          <div className="table-scroll" tabIndex={0} aria-label="Listado de conversaciones">
-            <table className="data-table interactions-table">
-              <caption className="sr-only">Conversaciones filtradas de las plataformas conectadas</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className="selection-column">
-                    <input
-                      type="checkbox"
-                      checked={allEligibleSelected}
-                      onChange={toggleAllVisible}
-                      aria-label="Seleccionar todas las conversaciones sin responder visibles"
-                    />
-                  </th>
-                  <th scope="col">Conversación</th>
-                  <th scope="col">Cuenta</th>
-                  <th scope="col">Canal</th>
-                  <th scope="col">Última actividad</th>
-                  <th scope="col">Respuesta</th>
-                  <th scope="col"><span className="sr-only">Acciones</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleInteractions.map((interaction) => {
-                  const contactKey = contactIdentity(interaction);
-                  const hasReplyTarget = interaction.conversationSummary?.hasReplyTarget !== false;
-                  const isEligible = canWrite && interaction.status === "pending" && hasReplyTarget;
-                  const isSelected = selectedContactKeys.has(contactKey);
-
-                  return (
-                    <tr
-                      key={contactKey}
-                      className={isSelected ? "data-table__row data-table__row--selected" : "data-table__row"}
+          <ul className={`inbox-feed${selectedContactKeys.size ? " has-selection" : ""}`} aria-label="Conversaciones">
+            {visibleInteractions.map((interaction) => {
+              const contactKey = contactIdentity(interaction);
+              const hasReplyTarget = interaction.conversationSummary?.hasReplyTarget !== false;
+              const isEligible = canWrite && interaction.status === "pending" && hasReplyTarget;
+              const isSelected = selectedContactKeys.has(contactKey);
+              const isOpen = expandedKey === contactKey;
+              const messageCount = interaction.conversationSummary?.messageCount ?? 1;
+              const pendingCount = interaction.conversationSummary?.pendingCount ?? 0;
+              const thread = threads[contactKey];
+              const deadline = needsAction(interaction) ? deadlineLabel(interaction, now) : undefined;
+              const soon = needsAction(interaction) && !isExpired(interaction, now)
+                && (replyDeadline(interaction) ?? Infinity) - now < 24 * 60 * 60 * 1_000;
+              return (
+                <li key={contactKey} className={`inbox-feed__item${isOpen ? " is-open" : ""}${isSelected ? " is-selected" : ""}`}>
+                  <div className="inbox-feed__row">
+                    {canWrite ? (
+                      <input
+                        className="inbox-feed__check"
+                        type="checkbox"
+                        checked={isSelected}
+                        disabled={!isEligible}
+                        onChange={() => toggleSelection(contactKey)}
+                        aria-label={`Seleccionar conversación con ${interaction.customerName}`}
+                      />
+                    ) : null}
+                    <button
+                      className="inbox-feed__main"
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`inbox-thread-${contactKey}`}
+                      onClick={() => toggleExpanded(interaction, contactKey)}
                     >
-                      <td className="selection-column">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          disabled={!isEligible}
-                          onChange={() => toggleSelection(contactKey)}
-                          aria-label={`Seleccionar conversación con ${interaction.customerName}`}
-                        />
-                      </td>
-                      <td>
-                        <button
-                          className="conversation-cell"
-                          type="button"
-                          onClick={() => onOpenInteraction?.(interaction)}
-                        >
-                          <span className="conversation-cell__contact">
-                            <strong>{interaction.customerName}</strong>
-                            {/* El usuario solo aporta si no es un ID numérico ni repite el nombre. */}
-                            {(() => {
-                              const handle = interaction.customerHandle.replace(/^@/, "");
-                              return handle && !/^\d+$/.test(handle) && handle.toLocaleLowerCase("es-CL") !== interaction.customerName.replace(/^@/, "").toLocaleLowerCase("es-CL")
-                                ? <small>@{handle}</small>
-                                : null;
-                            })()}
-                            <small className="conversation-cell__count">
-                              {interaction.conversationSummary?.messageCount ?? 1}{" "}
-                              {(interaction.conversationSummary?.messageCount ?? 1) === 1 ? "mensaje" : "mensajes"}
-                            </small>
-                            {(interaction.conversationSummary?.pendingCount ?? 0) > 0 ? (
-                              <small className="conversation-cell__pending">
-                                {interaction.conversationSummary?.pendingCount}{" "}
-                                {interaction.conversationSummary?.pendingCount === 1 ? "pendiente" : "pendientes"}
-                              </small>
-                            ) : null}
-                            {interaction.noise ? (
-                              <small className={`conversation-cell__noise conversation-cell__noise--${interaction.noise.origen}`} title={interaction.noise.label}>
-                                {interaction.noise.origen === "ia" ? interaction.noise.label : `Posible spam · ${interaction.noise.label.charAt(0).toLowerCase()}${interaction.noise.label.slice(1)}`}
-                              </small>
-                            ) : (interaction.conversationSummary?.noiseCount ?? 0) > 0 ? (
-                              <small className="conversation-cell__noise" title="Mensajes de esta persona señalados como posible spam">
-                                +{interaction.conversationSummary?.noiseCount} posible spam
-                              </small>
-                            ) : null}
-                          </span>
-                          <span className="conversation-cell__preview">
-                            {interaction.conversationSummary?.latestDirection === "outbound" ? <strong>Equipo: </strong> : null}
-                            <ContentContext text={interaction.preview} context={interaction.contentContext} compact />
-                          </span>
+                      <span className="inbox-feed__brand">
+                        <span className="brand-avatar brand-avatar--small" aria-hidden="true">
+                          <ProfileAvatar
+                            url={interaction.brandId ? `/api/media/brand-picture/${interaction.brandId}` : undefined}
+                            initials={interaction.brandInitials}
+                          />
+                        </span>
+                        <span className="inbox-feed__brand-name">{interaction.brandName}</span>
+                      </span>
+                      <span className="inbox-feed__body">
+                        <span className="inbox-feed__headline">
+                          <SocialPlatformIcon platform={interaction.platform} size={14} weight="fill" aria-hidden="true" />
+                          <strong>{interaction.customerName}</strong>
+                          <span className="inbox-feed__count">{messageCount} {messageCount === 1 ? "mensaje" : "mensajes"}</span>
+                          {pendingCount > 1 ? <span className="inbox-feed__pending">{pendingCount} sin responder</span> : null}
+                          <ClassificationTags interaction={{ ...interaction, status: "pending", theme: undefined }} />
+                          {interaction.noise ? <span className="inbox-feed__noise" title={interaction.noise.label}>Posible spam</span> : null}
+                        </span>
+                        <span className="inbox-feed__preview">
+                          {interaction.conversationSummary?.latestDirection === "outbound" ? <b>Equipo: </b> : null}
+                          <ContentContext text={interaction.preview} context={interaction.contentContext} compact />
+                        </span>
+                      </span>
+                      <span className="inbox-feed__meta">
+                        <time dateTime={interaction.receivedAt} title={new Date(interaction.receivedAt).toLocaleString("es-CL")}>{interaction.receivedAtLabel}</time>
+                        {deadline ? (
+                          <small className={`inbox-feed__deadline${isExpired(interaction, now) ? " is-expired" : soon ? " is-soon" : ""}`}>{deadline}</small>
+                        ) : !needsAction(interaction) ? (
+                          <small className="inbox-feed__status">{responseLabel(interaction.status)}</small>
+                        ) : null}
+                      </span>
+                      <CaretDown className="inbox-feed__caret" size={14} weight="bold" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {isOpen ? (
+                    <div className="inbox-feed__thread" id={`inbox-thread-${contactKey}`}>
+                      {thread === "loading" || !thread ? (
+                        <p className="inbox-feed__thread-note"><BusyOrb /> Cargando mensajes…</p>
+                      ) : thread === "error" ? (
+                        <p className="inbox-feed__thread-note">No se pudieron cargar los mensajes. Ábrelo para verlos.</p>
+                      ) : (
+                        <ol className="inbox-feed__messages">
+                          {thread.map((message) => (
+                            <li key={message.id} className={`inbox-feed__message inbox-feed__message--${message.direction}`}>
+                              <span className="inbox-feed__message-who">
+                                {message.direction === "outbound" ? (message.respondedBy ? message.respondedBy : "Equipo") : interaction.customerName}
+                                {" · "}
+                                {new Date(message.createdAt).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                              <ContentContext text={message.text} context={message.contentContext} compact />
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                      <div className="inbox-feed__thread-actions">
+                        {interaction.assignee ? <small>A cargo: {interaction.assignee}</small> : null}
+                        <button className="button button--primary" type="button" onClick={() => onOpenInteraction?.(interaction)}>
+                          Abrir y responder
                         </button>
-                      </td>
-                      <td>
-                        <span className="brand-cell brand-cell--compact">
-                          <span className="brand-avatar brand-avatar--small" aria-hidden="true">
-                            <ProfileAvatar
-                              url={interaction.brandId ? `/api/media/brand-picture/${interaction.brandId}` : undefined}
-                              initials={interaction.brandInitials}
-                            />
-                          </span>
-                          <span className="brand-cell__copy">
-                            <strong>{interaction.brandName}</strong>
-                            {interaction.assignee ? <small>Responsable: {interaction.assignee}</small> : null}
-                             {interaction.priority !== "normal" ? (
-                              <small className={`priority-label priority-label--${interaction.priority}`}>
-                                {interaction.priority === "urgent" ? "Urgente" : "Prioridad alta"}
-                              </small>
-                             ) : null}
-                            {interaction.conversationSummary?.assignmentConflict ? (
-                              <small className="assignment-conflict">Asignación en conflicto</small>
-                            ) : null}
-                          </span>
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`channel-label channel-label--${interaction.platform}`}>
-                          <PlatformMark platform={interaction.platform} />
-                          <span>
-                            {platformLabel(interaction.platform)}
-                            <small>{presentKinds(interaction)}</small>
-                          </span>
-                        </span>
-                      </td>
-                      <td>
-                        <time dateTime={interaction.receivedAt} className="time-label" title={new Date(interaction.receivedAt).toLocaleString("es-CL")}>
-                          {interaction.receivedAtLabel}
-                        </time>
-                      </td>
-                      <td>
-                        <span className={`status-badge status-badge--${interaction.status}`}>
-                          <StatusMark status={interaction.status} />
-                          {responseLabel(interaction.status)}
-                        </span>
-                        {interaction.aiPromise ? <PromiseTag promise={interaction.aiPromise} /> : null}
-                        {interaction.respondedBy ? (
-                          <small className="cell-detail">Respondió: {interaction.respondedBy}</small>
-                        ) : null}
-                        {interaction.responseSummary ? (
-                          <small className="cell-detail">{interaction.responseSummary}</small>
-                        ) : null}
-                        {automationRouteLabel(interaction) ? (
-                          <small className={`automation-route automation-route--${interaction.automation?.effectiveRoute}`}>
-                            {automationRouteLabel(interaction)}
-                          </small>
-                        ) : null}
-                        {needsAction(interaction) && deadlineLabel(interaction, now) ? (
-                          <small className={`deadline-label${isExpired(interaction, now) ? " deadline-label--expired" : (replyDeadline(interaction) ?? Infinity) - now < 24 * 60 * 60 * 1_000 ? " deadline-label--soon" : ""}`}>
-                            {deadlineLabel(interaction, now)}
-                          </small>
-                        ) : null}
-                      </td>
-                      <td className="actions-cell">
-                        {interaction.status === "pending" && canWrite && hasReplyTarget ? (
-                          <button
-                            className="row-action row-action--primary"
-                            type="button"
-                            onClick={() => sendAutomaticResponse(interaction)}
-                          >
-                            <PaperPlaneTilt size={15} weight="bold" aria-hidden="true" />
-                            Borrador
-                          </button>
-                        ) : interaction.status === "needs_review" ? (
-                          <button
-                            className="row-action"
-                            type="button"
-                            onClick={() => onOpenInteraction?.(interaction)}
-                          >
-                            <UserFocus size={15} weight="bold" aria-hidden="true" />
-                            Revisar
-                          </button>
-                        ) : interaction.status === "automated" && canWrite && hasReplyTarget ? (
-                          <button
-                            className="row-action"
-                            type="button"
-                            onClick={() => resolveInteraction(interaction)}
-                          >
-                            <CheckCircle size={15} weight="bold" aria-hidden="true" />
-                            Resolver
-                          </button>
-                        ) : (
-                          <button
-                            className="row-action"
-                            type="button"
-                            onClick={() => onOpenInteraction?.(interaction)}
-                          >
-                            Abrir
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
         ) : (
           <div className="empty-state empty-state--large">
             <MagnifyingGlass size={28} weight="duotone" aria-hidden="true" />

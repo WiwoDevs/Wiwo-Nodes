@@ -185,9 +185,6 @@ export function AiAgentView({ onToast, isAdmin = false }: { onToast: (toast: Toa
       <header className="view-header">
         <div className="view-header__copy">
           <h1 id="ai-agent-title" className="view-header__title">Asistente IA</h1>
-          <p className="view-header__description">
-            La personalidad de cada marca y si la IA responde sola sus mensajes directos. Responde hasta que el caso necesita a una persona y entonces se lo pasa al equipo.
-          </p>
         </div>
         <div className="view-header__actions">
           <button className="button button--secondary" type="button" onClick={() => void load()} disabled={loading}>

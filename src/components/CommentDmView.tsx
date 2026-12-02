@@ -7,9 +7,9 @@
  *
  * Rediseño «clean» (pedido del usuario, diciembre 2026), con el lenguaje de las otras apps WiWO:
  * selector de marca como el de Mensajes directos, un interruptor principal arriba, la conexión
- * resumida en una línea (se despliega), un control segmentado de Lab para el alcance, la galería,
- * las publicaciones elegidas en acordeón (una abierta a la vez) y una barra de guardado fija.
- * La conexión con la subcuenta de WiWO Talk también se administra en Configuración → Integraciones.
+ * solo como aviso cuando falta o falló (se administra en Configuración), un control segmentado de
+ * Lab para el alcance, la galería, las publicaciones elegidas en acordeón (una abierta a la vez) y
+ * una barra de guardado fija. Sin descripción bajo el título.
  * Envío y decisiones: server/comment-dm/service.ts; montaje en Boost: docs/WIWO_TALK.md.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -26,7 +26,6 @@ import {
   MagicWand,
   MagnifyingGlass,
   PaperPlaneTilt,
-  Plugs,
   Trash,
   WarningCircle,
   X,
@@ -44,7 +43,6 @@ import {
   type CommentDmPostOption,
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
-import { CommentDmConnectionCard } from "./CommentDmConnectionCard";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { BusyOrb } from "./ThinkingOrb";
 import { isVideoUrl, safeThumbnailUrl } from "./PostThumbnail";
@@ -274,11 +272,11 @@ function Toggle({ checked, onChange, label, size = "md" }: { checked: boolean; o
 
 export function CommentDmView({
   onToast,
-  isAdmin,
   onOpenConnections,
 }: {
   onToast: (toast: Toast) => void;
-  isAdmin: boolean;
+  /** Se mantiene por compatibilidad: la conexión ya no se administra aquí. */
+  isAdmin?: boolean;
   /** Admins: abre Configuración → Integraciones → Instagram · Respuesta privada. */
   onOpenConnections?: () => void;
 }) {
@@ -289,7 +287,6 @@ export function CommentDmView({
   const [draft, setDraft] = useState<CommentDmConfig>(emptyConfig);
   const [saving, setSaving] = useState(false);
   const [connection, setConnection] = useState<CommentDmConnectionView | null | undefined>(undefined);
-  const [connectionOpen, setConnectionOpen] = useState(false);
   const [sendsAllowed, setSendsAllowed] = useState(false);
   const [options, setOptions] = useState<CommentDmPostOption[] | null>(null);
   const [postsError, setPostsError] = useState<string | null>(null);
@@ -330,7 +327,6 @@ export function CommentDmView({
     if (!brandId || !accountId) return;
     let cancelled = false;
     setConnection(undefined);
-    setConnectionOpen(false);
     setOptions(null);
     setPostsError(null);
     setShown(PAGE);
@@ -461,20 +457,12 @@ export function CommentDmView({
   const previewOption = previewPost ? optionById.get(previewPost.postId) : undefined;
   const sampleComment = (previewPost?.keywords[0] ?? (draft.allPosts ? draft.allKeywords?.[0] : undefined)) || "¿Precio? 😍";
   const noActivePosts = draft.enabled && !draft.allPosts && !draft.posts.some((post) => post.active);
-  const connectionState = connection === undefined
-    ? { text: "Revisando…", tone: "off" }
-    : connection === null
-      ? { text: "Sin conectar", tone: "warn" }
-      : connection.status === "error"
-        ? { text: "Con error", tone: "warn" }
-        : { text: "Conectada", tone: "ok" };
 
   return (
     <section className="app-view comment-dm-view cdm" aria-labelledby="comment-dm-title">
       <header className="view-header cdm-header">
         <div className="view-header__copy">
           <h1 id="comment-dm-title" className="view-header__title">Comentarios a DM</h1>
-          <p className="view-header__description">La IA responde por mensaje privado a quien comenta, con la oferta de cada publicación y la personalidad del Asistente IA.</p>
         </div>
         <div className="view-header__actions">
           {onOpenConnections ? (
@@ -526,44 +514,21 @@ export function CommentDmView({
               ) : null}
             </section>
 
-            {/* Conexión, resumida en una línea */}
-            <section className="panel cdm-card cdm-connection" aria-label="Conexión con WiWO Talk">
-              <div className="cdm-connection__row">
-                <span className={`cdm-dot cdm-dot--${connectionState.tone}`} aria-hidden="true" />
-                <div className="cdm-connection__copy">
-                  <span className="eyebrow">Conexión WiWO Talk</span>
-                  <strong>
-                    {connection
-                      ? connection.locationName ?? connection.locationId
-                      : connection === null ? "Esta marca aún no está conectada" : "Revisando la conexión…"}
-                  </strong>
-                  {connection ? (
-                    <small>
-                      {connection.lastWebhookAt ? `Último aviso ${new Date(connection.lastWebhookAt).toLocaleString("es-CL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Todavía no llega ningún aviso del workflow"}
-                    </small>
-                  ) : connection === null && !isAdmin ? <small>Pídele a un admin que la conecte. Mientras tanto puedes dejar todo listo.</small> : null}
-                </div>
-                <span className={`cdm-pill cdm-pill--${connectionState.tone}`}>{connectionState.text}</span>
-                {connection === undefined || (connection === null && !isAdmin) ? null : (
-                  <button type="button" className="button button--secondary cdm-connection__toggle" aria-expanded={connectionOpen} onClick={() => setConnectionOpen((value) => !value)}>
-                    {connection === null && !connectionOpen ? <><Plugs size={16} aria-hidden="true" /> Conectar</> : <>{connection === null ? "Cerrar" : "Detalles"} <CaretDown size={14} weight="bold" aria-hidden="true" /></>}
-                  </button>
-                )}
-              </div>
-              {connectionOpen && connection !== undefined ? (
-                <div className="cdm-connection__body">
-                  <CommentDmConnectionCard
-                    key={selected.agent.brandId}
-                    brandId={selected.agent.brandId}
-                    brandName={selected.brandName}
-                    connection={connection}
-                    isAdmin={isAdmin}
-                    onConnection={setConnection}
-                    onToast={onToast}
-                  />
-                </div>
-              ) : null}
-            </section>
+            {/* La conexión se administra solo en Configuración (pedido del usuario, diciembre 2026):
+                aquí solo una línea cuando falta o falló. */}
+            {connection === null || connection?.status === "error" ? (
+              <p className="cdm-notice cdm-notice--warn cdm-connection-note" role="status">
+                <WarningCircle size={16} weight="fill" aria-hidden="true" />
+                <span>
+                  {connection === null
+                    ? `${selected.brandName} no tiene conexión con WiWO Talk: se conecta en Configuración → Integraciones.`
+                    : `La conexión con WiWO Talk de ${selected.brandName} tiene un error: revísala en Configuración → Integraciones.`}
+                </span>
+                {onOpenConnections ? (
+                  <button type="button" className="button button--secondary cdm-connection-note__action" onClick={onOpenConnections}>Ir a Configuración</button>
+                ) : null}
+              </p>
+            ) : null}
 
             {/* Publicaciones */}
             <section className="panel cdm-card" aria-labelledby="cdm-posts-title">

@@ -62,11 +62,18 @@ describe("Smart Display de SAC", () => {
     expect(themeOf(message("a", "", { metricoolRef: { contentContext: { kind: "story_mention" } } }))).toBe("menciones");
   });
 
-  it("marca crítico solo lo abierto y grave", () => {
+  it("marca crítico solo lo abierto con una palabra gatillo", () => {
     expect(isCritical(message("a", "los voy a funar"))).toBe(true);
-    expect(isCritical(message("a", "hola", { category: "legal" }))).toBe(true);
-    expect(isCritical(message("a", "hola", { aiTriage: { sensible: true } as Interaction["aiTriage"] }))).toBe(true);
+    expect(isCritical(message("a", "Llamaré a mi abogado"))).toBe(true);
+    expect(isCritical(message("a", "Esto es un incumplimiento de contrato"))).toBe(true);
+    expect(isCritical(message("a", "Voy a ir al SERNAC, conozco la ley"))).toBe(true);
     expect(isCritical(message("a", "los voy a funar", { status: "replied" }))).toBe(false);
+    // Ya no por categoría, riesgo del protocolo ni la marca de la IA (casos comunes salían críticos).
+    expect(isCritical(message("a", "hola", { category: "legal" }))).toBe(false);
+    expect(isCritical(message("a", "hola", { aiTriage: { sensible: true } as Interaction["aiTriage"] }))).toBe(false);
+    expect(isCritical(message("a", "Hola más información de cómo obtener un auto a cuotas y sin pie"))).toBe(false);
+    expect(isCritical(message("a", "Muchas gracias, saludos"))).toBe(false);
+    expect(isCritical(message("a", "Me encanta la leyenda de este modelo"))).toBe(false);
     expect(isCritical(message("a", "¿tienen talla 42?", { category: "stock" }))).toBe(false);
   });
 
