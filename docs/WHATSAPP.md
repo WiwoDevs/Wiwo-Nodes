@@ -62,7 +62,7 @@ Cómo se guarda (`server/whatsapp/ingest.ts`):
 
 ### Lectura y presencia
 
-- **Leído.** Abrir un chat a la vista lo marca leído en wiwo.sac (`POST /api/whatsapp/read`). Si la persona puede responder, también en WhatsApp: el cliente ve los tics azules. Nada se marca leído en el teléfono sin que alguien lo haya abierto. La lista muestra cuántos mensajes sin leer tiene cada chat, y el filtro **No leídos** deja solo esos.
+- **Leído.** Abrir un chat a la vista lo marca leído en wiwo.sac (`POST /api/whatsapp/read`). Si la persona puede responder, también en WhatsApp: el cliente ve los tics azules. Nada se marca leído en el teléfono sin que alguien lo haya abierto. La lista muestra cuántos mensajes sin leer tiene cada chat, y la opción **No leídos** del botón **Filtros** deja solo esos.
 - **El cliente escribe.** Mientras un chat está abierto, la API sigue su presencia (el worker se suscribe) y la vista muestra "está escribiendo…" o "está grabando un audio…".
 - **El equipo escribe.** Mientras alguien redacta, el cliente ve "escribiendo…". Sale como mucho una señal cada 4 s por chat, se apaga sola a los 6 s sin escribir, y nunca pone el número "en línea".
 

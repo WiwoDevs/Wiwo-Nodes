@@ -4783,21 +4783,6 @@ a:focus-visible {
   font-size: 13px;
 }
 .manual-inbox-search input::placeholder { color: var(--muted); }
-.manual-inbox-pending-filter {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--accent-line);
-  border-radius: 8px;
-  color: var(--ink-2);
-  background: var(--surface);
-  font-size: 12px;
-  font-weight: 700;
-}
-.manual-inbox-pending-filter.is-active { border-color: var(--accent-line); color: var(--accent-text); background: var(--accent-soft); }
 
 .manual-inbox-contact-list {
   flex: 1;
@@ -5333,7 +5318,6 @@ a:focus-visible {
   .manual-inbox-surfaces { padding-right: 7px; padding-left: 7px; }
   .manual-inbox-surface { min-height: 46px; padding-right: 10px; padding-left: 10px; }
   .manual-inbox-contact-tools { grid-template-columns: minmax(0, 1fr); }
-  .manual-inbox-pending-filter { width: 100%; }
   .manual-inbox-conversation-header { align-items: flex-start; flex-direction: column; }
   .manual-inbox-conversation-header__actions { width: 100%; flex-wrap: wrap; }
   .manual-inbox-conversation-header__actions button { flex: 1; }

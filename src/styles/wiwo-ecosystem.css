@@ -3944,3 +3944,250 @@ input[type="search"]::-ms-clear { display: none; }
 .inbox-feed .inbox-feed__check:focus-visible,
 .inbox-feed.has-selection .inbox-feed__check { opacity: 1; }
 @media (hover: none) { .inbox-feed .inbox-feed__check { opacity: 1; } }
+
+/* ── Menú «Filtros» de la lista de chats (pedido del usuario, diciembre 2026) ──────────────────
+   Mensajes directos, DM WhatsApp y Comentarios: reemplaza al botón «Solo pendientes». Botón
+   secundario en píldora con borde; el menú tiene la anatomía del selector de cuenta (tarjeta Neo,
+   grupos rotulados en mayúsculas, pistas de teclado) y el estado usa el segmentado de Lab. */
+.chat-filters { position: relative; display: flex; min-width: 0; }
+.chat-filters__trigger {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.chat-filters__trigger:hover:not(:disabled) { border-color: var(--neo-muted-fg); background: var(--neo-hover); }
+.chat-filters__trigger:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.chat-filters__trigger[aria-expanded="true"] { border-color: var(--neo-blue); box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.chat-filters__trigger:disabled { opacity: .55; cursor: not-allowed; }
+.chat-filters__trigger > svg { flex: 0 0 auto; color: var(--neo-muted-fg); }
+.chat-filters__trigger.has-filters > svg:first-child { color: var(--neo-fg); }
+.chat-filters__badge {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--neo-onfill);
+  background: var(--neo-blue);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+}
+.chat-filters__caret { transition: transform .15s ease; }
+.chat-filters__trigger[aria-expanded="true"] .chat-filters__caret { transform: rotate(180deg); }
+
+.chat-filters__popover {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--neo-border);
+  border-radius: 12px;
+  color: var(--neo-fg);
+  background: var(--neo-card);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .38);
+  font-size: 13px;
+  animation: chat-filters-in .14s ease-out;
+}
+:root[data-theme="light"] .chat-filters__popover { box-shadow: 0 18px 48px rgba(26, 26, 26, .14); }
+@keyframes chat-filters-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .chat-filters__popover { animation: none; } }
+
+.chat-filters__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--neo-border);
+}
+.chat-filters__header strong { font-size: 13.5px; font-weight: 700; }
+.chat-filters__clear {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--neo-link);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+:root[data-theme="light"] .chat-filters__clear { color: var(--neo-blue); }
+.chat-filters__clear:hover:not(:disabled) { background: var(--neo-hover); }
+.chat-filters__clear:disabled { color: var(--neo-muted-fg); opacity: .6; cursor: default; }
+.chat-filters__clear:focus-visible,
+.chat-filters__done:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+
+.chat-filters__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; scrollbar-width: thin; }
+.chat-filters__group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.chat-filters__group + .chat-filters__group { margin-top: 2px; padding-top: 2px; border-top: 1px solid var(--neo-border); }
+.chat-filters__group legend {
+  float: left;
+  width: 100%;
+  padding: 10px 8px 6px;
+  color: var(--neo-muted-fg);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.chat-filters__group legend + * { clear: both; }
+.chat-filters__group input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Estado: segmentado de Lab (como .cdm-segmented) a todo el ancho. */
+.chat-filters__segmented {
+  display: flex;
+  gap: 2px;
+  margin: 0 4px 8px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--neo-hover);
+}
+.chat-filters__segmented label {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--neo-muted-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s cubic-bezier(.2, 0, 0, 1), color .16s ease;
+}
+.chat-filters__segmented label:hover { color: var(--neo-fg); }
+.chat-filters__segmented label.is-active { color: var(--neo-fg); background: var(--neo-card); box-shadow: 0 1px 3px rgba(0, 0, 0, .22); }
+.chat-filters__segmented label:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.chat-filters__segmented small {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #1a1a1a;
+  background: var(--neo-green);
+  font-size: 10.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Red y orden: filas como las opciones del selector de cuenta. */
+.chat-filters__options { display: grid; gap: 1px; padding-bottom: 6px; }
+.chat-filters__option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto 16px;
+  min-height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.chat-filters__option:not(:has(.chat-filters__icon)) { grid-template-columns: minmax(0, 1fr) 16px; }
+.chat-filters__option:hover { background: var(--neo-hover-soft); }
+.chat-filters__option.is-selected { background: var(--neo-hover); }
+.chat-filters__option:has(input:focus-visible) { box-shadow: inset 0 0 0 1px var(--neo-blue), 0 0 0 3px var(--neo-focus-glow); }
+.chat-filters__icon { display: inline-grid; place-items: center; color: var(--neo-muted-fg); }
+.chat-filters__option.is-selected .chat-filters__icon { color: var(--neo-fg); }
+.chat-filters__copy { display: grid; min-width: 0; gap: 2px; }
+.chat-filters__copy strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chat-filters__copy small { color: var(--neo-muted-fg); font-size: 11.5px; line-height: 1.3; }
+.chat-filters__count { color: var(--neo-muted-fg); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chat-filters__check { color: var(--neo-link); visibility: hidden; }
+:root[data-theme="light"] .chat-filters__check { color: var(--neo-blue); }
+.chat-filters__option.is-selected .chat-filters__check { visibility: visible; }
+.chat-filters__note { margin: 0; padding: 2px 10px 8px; color: var(--neo-muted-fg); font-size: 11.5px; line-height: 1.4; }
+
+.chat-filters__footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-top: 1px solid var(--neo-border);
+}
+.chat-filters__keys { margin: 0; color: var(--neo-muted-fg); font-size: 11px; }
+.chat-filters__keys kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 2px;
+  padding: 0 4px;
+  border: 1px solid var(--neo-border);
+  border-radius: 4px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font: inherit;
+  font-size: 10.5px;
+  text-align: center;
+}
+.chat-filters__done {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 16px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.chat-filters__done:hover { background: var(--neo-hover); }
+@media (hover: none) { .chat-filters__keys { display: none; } }
+
+/* Lista vacía por los filtros: atajo para limpiarlos. */
+.manual-inbox-empty__clear {
+  min-height: 34px;
+  margin-top: 4px;
+  padding: 0 14px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.manual-inbox-empty__clear:hover { background: var(--neo-hover); }
+
+/* En teléfonos el botón sigue junto al buscador (antes bajaba a una fila propia). */
+@media (max-width: 560px) {
+  .manual-inbox-contact-tools { grid-template-columns: minmax(0, 1fr) auto; }
+  .chat-filters__trigger { padding: 0 10px 0 12px; }
+  .chat-filters__option { min-height: 44px; }
+  .chat-filters__segmented label { min-height: 36px; }
+}
