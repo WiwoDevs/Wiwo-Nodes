@@ -40,7 +40,6 @@ import {
   type CommentDmPostOption,
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
-import { CommentDmConnectionCard } from "./CommentDmConnectionCard";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { BusyOrb } from "./ThinkingOrb";
 import { isVideoUrl, safeThumbnailUrl } from "./PostThumbnail";
@@ -296,9 +295,6 @@ export function CommentDmView({
       <header className="view-header">
         <div className="view-header__copy">
           <h1 id="comment-dm-title" className="view-header__title">Comentarios a DM</h1>
-          <p className="view-header__description">
-            La IA responde por mensaje privado a quien comenta: con la oferta y los enlaces de la publicación y la personalidad del Asistente IA. Lo delicado recibe el pedido de datos y queda para el equipo; si la persona contesta, la conversación sigue en Mensajes directos.
-          </p>
         </div>
         <div className="view-header__actions">
           {onOpenConnections ? (
@@ -358,32 +354,21 @@ export function CommentDmView({
         {selected ? (
           <div className="comment-dm-workspace">
             <div className="ai-agent-editor comment-dm-editor">
-              {/* 1. Conexión */}
+              {connection === null || connection?.status === "error" ? (
+                <p className="comment-dm__connection-note" role="status">
+                  {connection === null
+                    ? `${selected.brandName} no tiene conexión con WiWO Talk: se conecta en Configuración → Integraciones.`
+                    : `La conexión con WiWO Talk de ${selected.brandName} tiene un error: revísala en Configuración → Integraciones.`}
+                  {onOpenConnections ? (
+                    <button type="button" className="text-button" onClick={onOpenConnections}>Ir a Configuración</button>
+                  ) : null}
+                </p>
+              ) : null}
+
+              {/* 1. Qué publicaciones */}
               <section className="panel ai-agent-section comment-dm-step">
                 <header className="comment-dm-step__header">
                   <span className="comment-dm-step__number" aria-hidden="true">1</span>
-                  <div>
-                    <h2 className="panel__title">Conexión con WiWO Talk</h2>
-                    <p className="panel__description">El workflow de la subcuenta avisa a wiwo.sac de cada comentario y envía el mensaje privado que decide la IA.</p>
-                  </div>
-                </header>
-                {connection === undefined ? <p className="comment-dm__status"><BusyOrb /> Revisando la conexión…</p> : (
-                  <CommentDmConnectionCard
-                    key={selected.agent.brandId}
-                    brandId={selected.agent.brandId}
-                    brandName={selected.brandName}
-                    connection={connection}
-                    isAdmin={isAdmin}
-                    onConnection={setConnection}
-                    onToast={onToast}
-                  />
-                )}
-              </section>
-
-              {/* 2. Qué publicaciones */}
-              <section className="panel ai-agent-section comment-dm-step">
-                <header className="comment-dm-step__header">
-                  <span className="comment-dm-step__number" aria-hidden="true">2</span>
                   <div>
                     <h2 className="panel__title">Selecciona la publicación</h2>
                     <p className="panel__description">Comentarios en publicaciones y reels de Instagram y Facebook.</p>
@@ -473,11 +458,11 @@ export function CommentDmView({
                 </div>
               </section>
 
-              {/* 3. Oferta por publicación */}
+              {/* 2. Oferta por publicación */}
               {draft.posts.length ? (
                 <section className="panel ai-agent-section comment-dm-step">
                   <header className="comment-dm-step__header">
-                    <span className="comment-dm-step__number" aria-hidden="true">3</span>
+                    <span className="comment-dm-step__number" aria-hidden="true">2</span>
                     <div>
                       <h2 className="panel__title">Oferta de cada publicación</h2>
                       <p className="panel__description">Qué ofrece, qué enlaces puede enviar, a qué comentarios responde y hasta cuándo. «Sugerir con IA» lee el texto de la publicación (no la imagen).</p>
@@ -527,7 +512,7 @@ export function CommentDmView({
                 </section>
               ) : null}
 
-              {/* 4. Encender */}
+              {/* 3. Encender */}
               <section className="panel ai-agent-section comment-dm-step">
                 <label className="switch-setting">
                   <span className="switch-setting__copy">

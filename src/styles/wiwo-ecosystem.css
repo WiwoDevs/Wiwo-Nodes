@@ -3846,3 +3846,18 @@ input[type="search"]::-ms-clear { display: none; }
 .inbox-feed .inbox-feed__check:focus-visible,
 .inbox-feed.has-selection .inbox-feed__check { opacity: 1; }
 @media (hover: none) { .inbox-feed .inbox-feed__check { opacity: 1; } }
+
+/* Comentarios a DM: la conexión se administra en Configuración; aquí solo un aviso si falta. */
+.comment-dm__connection-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--neo-border);
+  border-radius: 12px;
+  color: var(--neo-muted-fg);
+  background: var(--neo-card);
+  font-size: 13px;
+}
