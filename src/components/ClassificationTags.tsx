@@ -45,14 +45,15 @@ export function PromiseTag({ promise, now = Date.now() }: { promise?: Interactio
   );
 }
 
-export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"] } }) {
+export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"] } }) {
   if (interaction.direction === "outbound") return null;
   const theme = interaction.theme ? THEME_LABEL[interaction.theme] : null;
   const tags = [
     interaction.aiPromise ? <PromiseTag key="promise" promise={interaction.aiPromise} /> : null,
-    interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title="Caso crítico abierto: funa, polémica, amenaza, fraude, legal o salud">Crítico</span> : null,
-    interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,
-    interaction.priority === "high" ? <span key="high" className="classification-tag classification-tag--high">Alta</span> : null,
+    interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title={interaction.criticalReason ? `Crítico: el mensaje menciona «${interaction.criticalReason}»` : "Crítico: el mensaje tiene una palabra de alerta (demanda, ley, funa, incumplimiento…)"}>Crítico{interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}</span> : null,
+    // «Crítico» ya es lo urgente: no se repite «Urgente».
+    !interaction.critical && interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,
+    interaction.priority === "high" ? <span key="high" className="classification-tag classification-tag--high" title="Reclamo o tono negativo">Alta</span> : null,
     interaction.status === "needs_review" ? <span key="review" className="classification-tag classification-tag--review">Revisión humana</span> : null,
     theme && interaction.theme ? <span key="theme" className={`classification-tag classification-tag--theme classification-tag--${interaction.theme}`} title={THEME_HINT[interaction.theme]}>{theme}</span> : null,
   ].filter(Boolean);

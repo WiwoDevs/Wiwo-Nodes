@@ -27,8 +27,9 @@ const INTENT_RULES: Array<{ intent: string; patterns: RegExp[] }> = [
   { intent: "datos_personales", patterns: [/\brut\b/, /\bclave\b/, /\bcontrase(?:n|ñ)a\b/, /\btarjeta\b/, /\bdato(?:s)? personal/] },
   { intent: "fraude", patterns: [/\bfraud/, /\bestafa/, /\bdesconozco (?:el )?cargo/, /\brobo/] },
   { intent: "pago", patterns: [/\bpago/, /\btransferencia/, /\bcobro/, /\bboleta/, /\bfactura/] },
-  { intent: "legal", patterns: [/\blegal/, /\babogad/, /\bdemanda/, /\bsernac/] },
-  { intent: "salud", patterns: [/\bsalud/, /\balerg/, /\blesion/, /\bmedic/] },
+  { intent: "legal", patterns: [/\b(?:i?legal(?:es)?)\b/, /\babogad/, /\bdemand(?:a|ar|are)\b/, /\bsernac/] },
+  // «saludos» no es salud (calzaba y dejaba casos comunes como críticos).
+  { intent: "salud", patterns: [/\bsalud\b/, /\balergi/, /\blesion/, /\bmedic(?:o|a|os|amento|amentos|ina)\b/] },
   { intent: "seguridad", patterns: [/\bseguridad/, /\baccidente/, /\bpeligro/] },
   { intent: "reclamo", patterns: [/\breclamo/, /\bpesim/, /\bmal servicio/, /\bno (?:me )?(?:llego|llegó|responden)/, /\bdecepcion/] },
   { intent: "seguimiento_pedido", patterns: [/\bpedido/, /\borden\b/, /\bseguimiento/, /\btracking/, /\bdonde (?:esta|está)/] },

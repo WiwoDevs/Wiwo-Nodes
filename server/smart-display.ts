@@ -12,11 +12,14 @@
  * - menciones: menciones en historias, reacciones y archivos sin texto;
  * - otros: lo demás.
  *
- * Crítico = mensaje del cliente abierto (sin responder ni resolver) que es social, de riesgo crítico
- * (amenaza, fraude, seguridad), legal o de salud, o que la IA en sombra marcó como sensible.
+ * Crítico = mensaje del cliente abierto (sin responder ni resolver) que contiene una palabra gatillo
+ * (`server/critical-triggers.ts`: demanda, ley, funa, incumplimiento, estafa, Sernac…). Ya no lo es
+ * por la categoría, el riesgo del protocolo ni la marca «sensible» de la IA (pedido del usuario,
+ * diciembre 2026: salían críticos casos comunes).
  * Cuenta solo mensajes entrantes; nunca registros cargados a mano ni historial importado.
  */
 import { conversationKey } from "./sac-automation.js";
+import { criticalTriggerOf } from "./critical-triggers.js";
 import { isImportedHistory, type Brand, type Interaction } from "./types.js";
 
 export type SmartTheme = "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
@@ -27,7 +30,6 @@ const SOCIAL_PATTERNS = [
   /\bviral/, /\bracis/, /\bmachis/, /\bdiscrimin/, /\bacoso/, /\bmaltrat/, /\babus/, /\bno compren/,
   /\bnunca mas compro/, /\bcancelad/, /\bindignant/, /\bpesimos?\b.*\bempresa/, /\bexpuest/, /\bxenofob/, /\bhomofob/,
 ];
-const CRITICAL_CATEGORIES = new Set(["amenaza", "fraude", "seguridad", "legal", "salud"]);
 const SENSITIVE_CATEGORIES = new Set(["amenaza", "fraude", "seguridad", "legal", "salud", "datos_personales", "pago"]);
 const GENERAL_CATEGORIES = new Set(["precio", "stock", "despacho", "seguimiento_pedido", "horarios", "ubicacion", "contacto", "consulta", "producto", "informacion"]);
 const POSITIVE_CATEGORIES = new Set(["saludo", "agradecimiento", "felicitacion"]);
@@ -85,13 +87,14 @@ export function themeOf(interaction: Pick<Interaction, "text" | "category" | "se
   return "otros";
 }
 
-export function isCritical(interaction: Interaction): boolean {
-  if (interaction.direction !== "inbound" || !OPEN_STATUSES.has(interaction.status)) return false;
-  const category = interaction.automation?.intent || interaction.category || "";
-  return isSocialText(interaction.text)
-    || interaction.automation?.risk === "critical"
-    || CRITICAL_CATEGORIES.has(category)
-    || interaction.aiTriage?.sensible === true;
+/** Palabra gatillo de un mensaje abierto del cliente, o `undefined` si no es crítico. */
+export function criticalReasonOf(interaction: Pick<Interaction, "direction" | "status" | "text">): string | undefined {
+  if (interaction.direction !== "inbound" || !OPEN_STATUSES.has(interaction.status)) return undefined;
+  return criticalTriggerOf(interaction.text);
+}
+
+export function isCritical(interaction: Pick<Interaction, "direction" | "status" | "text">): boolean {
+  return criticalReasonOf(interaction) !== undefined;
 }
 
 export interface SmartDisplayData {
