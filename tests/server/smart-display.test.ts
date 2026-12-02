@@ -99,6 +99,19 @@ describe("Smart Display de SAC", () => {
     expect(data.critical).toMatchObject({ total: 2, dms: 1, comments: 1 });
     expect(data.critical.accounts.map((row) => [row.brandId, row.dms, row.comments])).toEqual([["a", 1, 0], ["b", 0, 1]]);
   });
+
+  it("cuenta los mensajes respondidos del período", () => {
+    const brands = [brand("a", true)];
+    const interactions = [
+      message("a", "¿Precio?", { status: "replied" }),
+      message("a", "Hola", { type: "dm", status: "replied" }),
+      message("a", "¿Stock?"),
+      message("a", "Respondido antes", { status: "replied", createdAt: "2026-11-29T10:00:00.000Z" }),
+    ];
+    const data = buildSmartDisplay({ brands, allBrands: brands, interactions, from: FROM, to: NOW, now: NOW });
+    expect(data.answered).toEqual({ total: 2, dms: 1, comments: 1 });
+    expect(data.totals.messages).toBe(3);
+  });
 });
 
 describe("clasificación en las listas", () => {

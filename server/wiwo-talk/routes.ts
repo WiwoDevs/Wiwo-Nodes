@@ -24,7 +24,7 @@ export interface WiwoTalkRouteDeps {
   requireActor: (request: FastifyRequest) => ActorContext;
   isMasterAdmin: (actor: ActorContext) => boolean;
   /** Crea la cuenta de wiwo.sac de una conexión (con su nombre) y devuelve su id. */
-  createBrand: (name: string) => Promise<string>;
+  createBrand: (name: string, options?: { addToSac?: boolean }) => Promise<string>;
 }
 
 const idParams = z.object({ id: z.string().uuid() }).strict();
@@ -35,6 +35,8 @@ const createBody = z.object({
   label: z.string().trim().min(2).max(80),
   locationId,
   token,
+  /** Deja la cuenta nueva «En SAC» para que la vean los agentes. */
+  addToSac: z.boolean().optional(),
 }).strict();
 const tokenBody = z.object({ token }).strict();
 const agencyBody = z.object({
@@ -75,9 +77,9 @@ export function registerWiwoTalkRoutes(app: FastifyInstance, deps: WiwoTalkRoute
 
   app.post("/api/wiwo-talk/connections", async (request, reply) => {
     const actor = requireMaster(request);
-    const body = createBody.parse(request.body);
+    const { addToSac, ...body } = createBody.parse(request.body);
     const connection = await service
-      .create({ ...body, createdBy: actor.email ?? actor.userId, createBrand: deps.createBrand })
+      .create({ ...body, createdBy: actor.email ?? actor.userId, createBrand: (name) => deps.createBrand(name, { addToSac }) })
       .catch(asApiError);
     request.log.info({ event: "wiwo_talk_connection_created", connectionId: connection.id }, "Conexión de WiWO Talk creada.");
     return reply.code(201).send({ data: { connections: await listView() }, meta: { ...meta(), connectionId: connection.id } });

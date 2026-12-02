@@ -141,7 +141,7 @@ export const brandVisibilitySchema = z.object({
 
 /** Redes de la cuenta que se usan hoy en SAC (lista vacía: la cuenta no se usa en SAC). */
 export const brandSacUsageSchema = z.object({
-  channels: z.array(z.enum(METRICOOL_CHANNELS)).max(METRICOOL_CHANNELS.length),
+  channels: z.array(z.enum(CHANNELS)).max(CHANNELS.length),
 }).strict();
 
 const isoDay = z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Usa el formato AAAA-MM-DD.");
@@ -613,4 +613,6 @@ export const metricoolBrandImportSchema = z.object({
   instagramProvider: z.enum(METRICOOL_INSTAGRAM_PROVIDERS).default("INSTAGRAM"),
   color: colorSchema.default("#2563eb"),
   active: z.boolean().default(true),
+  /** Deja las marcas nuevas «En SAC» (todas sus redes): así los agentes las ven. */
+  addToSac: z.boolean().default(false),
 }).strict();
