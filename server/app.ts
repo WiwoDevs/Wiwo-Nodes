@@ -12,6 +12,7 @@ import Fastify, {
 import { z, ZodError } from "zod";
 import { loadConfig, resolveMetricoolAccount, type AppConfig } from "./config.js";
 import { PostImageRecovery } from "./post-image-recovery.js";
+import { createSmtpMailer, PromisedContactAlerts, type Mailer } from "./promised-contact-alerts.js";
 import { buildInteractionsWorkbook } from "./excel-export.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
@@ -274,6 +275,8 @@ export interface BuildAppOptions {
   /** Pruebas: descarga y DNS de «Leer el sitio con IA». */
   websiteFetch?: (input: string, init?: RequestInit) => Promise<Response>;
   websiteLookup?: LookupFn;
+  /** Pruebas: correo saliente simulado (por defecto SMTP desde config.mail). */
+  mailer?: Mailer;
 }
 
 export interface SacFlowApp extends FastifyInstance {
@@ -284,6 +287,8 @@ export interface SacFlowApp extends FastifyInstance {
     aiAgent?: AiAgentRunner;
     /** Respuesta privada a comentarios (en pruebas se llama a runDue). */
     commentDm?: CommentDmService;
+    /** Correos del plazo prometido por la IA vencido (en pruebas se llama a runOnce). */
+    promisedContact?: PromisedContactAlerts;
   };
 }
 
@@ -4369,6 +4374,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.sacFlow.aiAgent = aiAgentRunner;
   if (!config.demoMode) aiAgentRunner.start(config.ai.agentIntervalMs);
   app.addHook("onClose", async () => aiAgentRunner.stop());
+
+  // Plazo prometido por la IA vencido: correo al responsable y a los supervisores (si hay SMTP).
+  const mailer = options.mailer
+    ?? (config.mail.smtpUrl && config.mail.from ? createSmtpMailer(config.mail.smtpUrl, config.mail.from) : undefined);
+  const promisedContact = new PromisedContactAlerts({
+    repository,
+    ...(mailer ? { mailer } : {}),
+    ...(config.mail.appUrl ? { appUrl: config.mail.appUrl } : {}),
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.promisedContact = promisedContact;
+  if (!config.demoMode) promisedContact.start();
+  app.addHook("onClose", async () => promisedContact.stop());
 
   // ── Respuesta privada a comentarios por WiWO Talk (pedido del usuario, diciembre 2026) ─────
   // El workflow de la subcuenta avisa de cada comentario; wiwo.sac decide y deja la respuesta en el

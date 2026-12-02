@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type SacFlowApp } from "../../server/app.js";
 import { loadConfig } from "../../server/config.js";
 import {
+  AiAgentRunner,
   agentCandidates,
   agentDueAt,
   currentDateText,
@@ -275,6 +276,41 @@ describe("asistente IA por marca", () => {
     // La prueba también lo muestra.
     const previewRefund = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/preview", headers: headers("supervisor"), payload: { message: "Quiero mi reembolso", agent: agentBody() } });
     expect(previewRefund.json().data).toMatchObject({ action: "handoff", text: expect.stringContaining("tu RUT") });
+  });
+
+  it("guarda el plazo que promete al cliente y devuelve el caso al equipo", async () => {
+    const { provider } = agentProvider("¡Hola! Una persona del equipo te contactará en 2 horas para ver tu pedido.");
+    const app = await makeApp(provider);
+    const saved = await app.inject({
+      method: "PUT",
+      url: "/api/brands/brand-01/ai-agent",
+      headers: headers("supervisor"),
+      payload: agentBody({ enabled: true, handoff: { ...defaultAgent({ id: "brand-01" }).handoff, message: "Te contactaremos en 30 minutos." } }),
+    });
+    expect(saved.statusCode).toBe(200);
+    const sent: string[] = [];
+    const runner = new AiAgentRunner({
+      repository: app.sacFlow.repository,
+      provider: () => provider,
+      canSend: () => true,
+      send: async (_interaction, text) => { sent.push(text); return true; },
+    });
+    const question = await addCustomerMessage(app, "Hola, ¿me ayudan con mi compra?");
+    const human = await addCustomerMessage(app, "Quiero hablar con una persona real");
+    await runner.runOnce();
+    expect(sent).toEqual(expect.arrayContaining(["Te contactaremos en 30 minutos."]));
+
+    const handedOff = await app.sacFlow.repository.findInteraction(human.id);
+    expect(handedOff?.status).toBe("escalated");
+    expect(handedOff?.metricoolRef?.aiAgent?.promise).toMatchObject({ label: "30 minutos" });
+
+    const promised = await app.sacFlow.repository.findInteraction(question.id);
+    expect(promised?.status).toBe("escalated");
+    expect(promised?.statusReason?.code).toBe("ai_promised_contact");
+    expect(promised?.metricoolRef?.aiAgent).toMatchObject({ repliedAt: expect.any(String), handoffAt: expect.any(String), promise: { label: "2 horas" } });
+    const dueIn = Date.parse(promised!.metricoolRef!.aiAgent!.promise!.dueAt) - Date.now();
+    expect(dueIn).toBeGreaterThan(110 * 60_000);
+    expect(dueIn).toBeLessThanOrEqual(120 * 60_000);
   });
 
   it("guarda los tiempos y el pedido de datos, y rechaza un mínimo mayor que el máximo", async () => {

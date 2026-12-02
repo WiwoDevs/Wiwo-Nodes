@@ -26,10 +26,30 @@ const THEME_HINT: Record<NonNullable<Interaction["theme"]>, string> = {
   otros: "",
 };
 
-export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> }) {
+/**
+ * Plazo que la IA le prometió al cliente («te contactaremos en 30 minutos»), mientras el caso espera
+ * a una persona: cuánto queda o hace cuánto venció (pedido del usuario, diciembre 2026).
+ */
+export function PromiseTag({ promise, now = Date.now() }: { promise?: Interaction["aiPromise"]; now?: number }) {
+  if (!promise) return null;
+  const left = Date.parse(promise.dueAt) - now;
+  if (!Number.isFinite(left)) return null;
+  const minutes = Math.round(Math.abs(left) / 60_000);
+  const span = minutes < 60 ? `${minutes} min` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} días`;
+  const overdue = left <= 0;
+  const title = `La IA le prometió al cliente que una persona lo contactaría en ${promise.label} (vence el ${new Date(promise.dueAt).toLocaleString("es-CL")}).`;
+  return (
+    <span className={`classification-tag classification-tag--promise${overdue ? " is-overdue" : ""}`} title={title}>
+      {overdue ? `Plazo prometido vencido hace ${span}` : `Contacto prometido · vence en ${span}`}
+    </span>
+  );
+}
+
+export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"] } }) {
   if (interaction.direction === "outbound") return null;
   const theme = interaction.theme ? THEME_LABEL[interaction.theme] : null;
   const tags = [
+    interaction.aiPromise ? <PromiseTag key="promise" promise={interaction.aiPromise} /> : null,
     interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title={interaction.criticalReason ? `Crítico: el mensaje menciona «${interaction.criticalReason}»` : "Crítico: el mensaje tiene una palabra de alerta (demanda, ley, funa, incumplimiento…)"}>Crítico{interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}</span> : null,
     // «Crítico» ya es lo urgente: no se repite «Urgente».
     !interaction.critical && interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,

@@ -83,11 +83,11 @@ export function NotificationsMenu({ items, unreadCount, moreUnread = false, pend
           </header>
           {items.length ? (
             <ol className="notifications-popover__list">
-              {items.map(({ interaction, at, unread }) => (
-                <li key={interaction.contactKey ?? interaction.id}>
+              {items.map(({ interaction, at, unread, kind }) => (
+                <li key={`${kind ?? "message"}:${interaction.contactKey ?? interaction.id}`}>
                   <button
                     type="button"
-                    className={`notification-item${unread ? " is-unread" : ""}`}
+                    className={`notification-item${unread ? " is-unread" : ""}${kind === "promise" ? " is-overdue" : ""}`}
                     onClick={() => {
                       setOpen(false);
                       onOpen(interaction);
@@ -101,11 +101,15 @@ export function NotificationsMenu({ items, unreadCount, moreUnread = false, pend
                     </span>
                     <span className="notification-item__body">
                       <span className="notification-item__title">
-                        <strong>{notificationTitle(interaction.kind)}</strong>
+                        <strong>{kind === "promise" ? "Venció el plazo prometido" : notificationTitle(interaction.kind)}</strong>
                         <span> · {platformLabel(interaction.platform)}</span>
                       </span>
                       <span className="notification-item__who">{interaction.customerName} · {interaction.brandName}</span>
-                      <span className="notification-item__text">{interaction.preview}</span>
+                      <span className="notification-item__text">
+                        {kind === "promise" && interaction.aiPromise
+                          ? `La IA prometió que una persona lo contactaría en ${interaction.aiPromise.label} y nadie ha respondido.`
+                          : interaction.preview}
+                      </span>
                     </span>
                     <span className="notification-item__meta">
                       <time dateTime={at} title={new Date(at).toLocaleString("es-CL")}>{notificationAge(at, now)}</time>

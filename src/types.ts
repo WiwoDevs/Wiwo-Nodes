@@ -342,6 +342,8 @@ export interface Interaction {
   respondedBy?: string;
   /** Comentario respondido por privado por la IA (o lo que habría enviado en práctica). */
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
+  /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
+  aiPromise?: { at: string; dueAt: string; label: string };
 }
 
 export interface ManualPostSummary {

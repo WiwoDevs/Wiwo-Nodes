@@ -63,6 +63,15 @@ export interface AppConfig {
     /** blogIds que nunca se vinculan automáticamente (SAC_FLOW_METRICOOL_EXCLUDED_BLOG_IDS). */
     excludedBlogIds: string[];
   };
+  /**
+   * Correo saliente (avisos al equipo, p. ej. plazo prometido por la IA vencido). Apagado si no hay
+   * SMTP. `appUrl` arma los enlaces a wiwo.sac en los correos.
+   */
+  mail: {
+    smtpUrl?: string;
+    from?: string;
+    appUrl?: string;
+  };
   operations: {
     inboxSyncEnabled: boolean;
     outboundSendsDisabled: boolean;
@@ -372,6 +381,12 @@ export function loadConfig(
   if (authMode === "google" && (!googleClientId || !googleClientSecret || !googleRedirectUri)) {
     throw new Error("SAC_FLOW_AUTH_MODE=google requiere GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET y, en producción, GOOGLE_OAUTH_REDIRECT_URI.");
   }
+  // Correo saliente (opcional): smtp(s)://usuario:clave@servidor:puerto. Sin él no se envían correos.
+  const smtpUrl = env.SAC_FLOW_SMTP_URL?.trim() || undefined;
+  if (smtpUrl && !/^smtps?:\/\//i.test(smtpUrl)) throw new Error("SAC_FLOW_SMTP_URL debe empezar con smtp:// o smtps://.");
+  const mailFrom = env.SAC_FLOW_MAIL_FROM?.trim() || undefined;
+  if (smtpUrl && !mailFrom) throw new Error("SAC_FLOW_SMTP_URL requiere SAC_FLOW_MAIL_FROM (remitente, p. ej. \"wiwo.sac <avisos@dominio>\").");
+  const appUrl = (env.SAC_FLOW_PUBLIC_URL?.trim() || (googleRedirectUri ? new URL(googleRedirectUri).origin : "")).replace(/\/$/, "") || undefined;
   const sessionSecret = env.SAC_FLOW_AUTH_SESSION_SECRET?.trim() || undefined;
   if (sessionSecret && sessionSecret.length < 32) {
     throw new Error("SAC_FLOW_AUTH_SESSION_SECRET debe tener al menos 32 caracteres.");
@@ -492,6 +507,11 @@ export function loadConfig(
       defaultInstagramProvider: fallbackInstagramProvider,
       autoLink: parseBoolean(env.SAC_FLOW_METRICOOL_AUTO_LINK, !demoMode),
       excludedBlogIds: [...new Set((env.SAC_FLOW_METRICOOL_EXCLUDED_BLOG_IDS || "").split(",").map((id) => id.trim()).filter(Boolean))],
+    },
+    mail: {
+      ...(smtpUrl ? { smtpUrl } : {}),
+      ...(mailFrom ? { from: mailFrom } : {}),
+      ...(appUrl ? { appUrl } : {}),
     },
     operations: {
       inboxSyncEnabled,

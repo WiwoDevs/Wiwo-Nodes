@@ -114,6 +114,14 @@ Detalle completo, riesgos y tabla de síntomas: [WHATSAPP.md](WHATSAPP.md#operac
 - Si una vista falla al dibujarse, wiwo.sac muestra una pantalla de recuperación (Recargar / Reintentar) en vez de dejar la página en blanco, y el navegador informa el error: buscar `event: "client_error"` en los registros de la API (mensaje, pila, sección y ruta; sin datos de clientes).
 - Si el error es por un archivo de la versión anterior (alguien tenía la página abierta durante un despliegue y abrió Flujo SAC o Automatización), la web recarga sola una vez; si se repite, muestra "Hay una versión nueva de wiwo.sac" con el botón Recargar.
 
+## Plazo prometido por la IA (correo)
+
+- **Qué es:** si el Asistente IA le promete al cliente un plazo concreto («en 30 minutos», «en 2 horas»…), el caso guarda ese plazo y, si vence sin respuesta, avisa en la campana y la Bandeja y por correo al responsable y a los supervisores.
+- **Encender el correo:** `SAC_FLOW_SMTP_URL=smtps://usuario:clave@servidor:465` y `SAC_FLOW_MAIL_FROM="wiwo.sac <avisos@dominio>"` en el archivo de entorno del servidor (nunca en archivos versionados); `SAC_FLOW_PUBLIC_URL` si la dirección pública no es el origen de `GOOGLE_OAUTH_REDIRECT_URI`. Reiniciar la API.
+- **Señales:** `promised_contact_overdue` (destinatarios y enviados) y `promised_contact_email_failed` (solo el tipo de error). Nunca registra textos ni direcciones.
+- **No llega el correo al responsable:** se reconoce por su nombre o correo en Usuarios y roles; si dos personas tienen el mismo nombre, solo escriben los supervisores.
+- **No hay aviso:** el mensaje decía «a la brevedad» u otro plazo no concreto; revisar el mensaje de traspaso en Asistente IA.
+
 ## Asistente de wiwo.sac (orbe de ayuda)
 
 - **Qué es:** el orbe de la barra superior abre un asistente que responde cómo se usa wiwo.sac según el rol de cada persona. Solo orienta: no hace cambios ni ve casos.
