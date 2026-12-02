@@ -2731,7 +2731,7 @@ export function App({ onSignOut, sessionActor }: {
         ) : null}
         {view === "ai-agent" && (navIsAdmin || navActor?.role === "supervisor") ? (
           <div className="content-page">
-            <AiAgentView onToast={showPlatformToast} isAdmin={visibleData.actor.role === "admin"} />
+            <AiAgentView onToast={showPlatformToast} onOpenCommentDm={() => void navigateToView("comment-dm")} />
           </div>
         ) : null}
         {view === "comment-dm" && (navIsAdmin || navActor?.role === "supervisor") ? (
