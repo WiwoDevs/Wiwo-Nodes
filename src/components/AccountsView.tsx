@@ -95,7 +95,9 @@ export interface AccountsViewProps {
   /** Admin principal: marca qué redes de cada cuenta se usan hoy en SAC (solo etiqueta y filtro). */
   onSetSacUsage?: (account: BrandAccount, channels: SocialPlatform[]) => Promise<void>;
   /** Importa marcas del catálogo de Metricool (solo admin). */
-  onImportMetricoolBrands?: (blogIds: string[], instagramProvider: MetricoolInstagramProvider) => Promise<MetricoolImportResult>;
+  onImportMetricoolBrands?: (blogIds: string[], instagramProvider: MetricoolInstagramProvider, addToSac: boolean) => Promise<MetricoolImportResult>;
+  /** Admin o supervisor: puede marcar y pasar cuentas a «En SAC» (los agentes solo ven esas). */
+  canEditSac?: boolean;
   /** Oculta varias marcas de una vez (p. ej. las de ejemplo sin referencia a Metricool). */
   onDeactivateBrands?: (accounts: BrandAccount[]) => Promise<void>;
   onSyncAccount?: (account: BrandAccount) => void | Promise<void>;
@@ -224,6 +226,7 @@ export function AccountsView({
   canHide = false,
   onSetBrandHidden,
   onSetSacUsage,
+  canEditSac = false,
   onSyncAccount,
   onSaveMetricoolAccount,
   onDisconnectMetricoolAccount,
@@ -654,9 +657,20 @@ export function AccountsView({
                               })}
                             </span>
                           ) : (
-                            <span className="sac-usage-cell__none">No se usa</span>
+                            onSetSacUsage && canEditSac && account.channels.length ? (
+                              <button
+                                type="button"
+                                className="row-action sac-usage-cell__move"
+                                onClick={() => void onSetSacUsage(account, [...new Set(account.channels.map((channel) => channel.platform))] as SocialPlatform[]).catch(() => undefined)}
+                                title="Marca todas sus redes En SAC: los agentes empiezan a verla"
+                              >
+                                <Plus size={13} weight="bold" aria-hidden="true" /> Pasar a En SAC
+                              </button>
+                            ) : (
+                              <span className="sac-usage-cell__none">No se usa</span>
+                            )
                           )}
-                          {onSetSacUsage && canHide ? (
+                          {onSetSacUsage && canEditSac ? (
                             <button
                               type="button"
                               className="icon-button sac-usage-cell__edit"

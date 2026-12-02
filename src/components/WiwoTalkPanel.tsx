@@ -81,6 +81,7 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState("");
   const [locationId, setLocationId] = useState("");
+  const [addToSac, setAddToSac] = useState(false);
   const [token, setToken] = useState("");
   // Desde el listado de la agencia: el formulario llega con nombre y Location ID; falta el token.
   const tokenFieldRef = useRef<HTMLInputElement>(null);
@@ -140,13 +141,14 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
     if (label.trim().length < 2 || !locationId.trim() || !token.trim()) return;
     setCreating(true);
     try {
-      const next = await createWiwoTalkConnection({ label: label.trim(), locationId: locationId.trim(), token: token.trim() });
+      const next = await createWiwoTalkConnection({ label: label.trim(), locationId: locationId.trim(), token: token.trim(), addToSac });
       setConnections(next);
       const created = next.find((connection) => connection.locationId === locationId.trim());
       setShowForm(false);
       setLabel("");
       setLocationId("");
       setToken("");
+      setAddToSac(false);
       if (created) setShownWebhook(created.id);
       onChanged?.();
       onNotify("success", "Subcuenta conectada", demo
@@ -402,6 +404,10 @@ export function WiwoTalkPanel({ onClose, onChanged, onNotify }: WiwoTalkPanelPro
                 disabled={creating}
               />
               <small>Se guarda cifrado y no se vuelve a mostrar. Se comprueba contra WiWO Talk antes de guardarlo.</small>
+            </label>
+            <label className="sac-add-check">
+              <input type="checkbox" checked={addToSac} onChange={(event) => setAddToSac(event.target.checked)} disabled={creating} />
+              <span><strong>Agregar a «En SAC»</strong><small>Los agentes solo ven las cuentas En SAC. Se puede cambiar después en Clientes.</small></span>
             </label>
             <div className="metricool-import__actions">
               <button className="button button--secondary" type="button" onClick={() => setShowForm(false)} disabled={creating}>Cancelar</button>

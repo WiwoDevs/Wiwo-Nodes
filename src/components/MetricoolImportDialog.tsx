@@ -35,7 +35,7 @@ const SKIP_REASON: Record<string, string> = {
 type MetricoolImportDialogProps = {
   accounts: BrandAccount[];
   onClose: () => void;
-  onImport: (blogIds: string[], instagramProvider: MetricoolInstagramProvider) => Promise<MetricoolImportResult>;
+  onImport: (blogIds: string[], instagramProvider: MetricoolInstagramProvider, addToSac: boolean) => Promise<MetricoolImportResult>;
   /** Solo para un admin: ocultar marcas sin conexión (p. ej. las de ejemplo). */
   onDeactivate?: (accounts: BrandAccount[]) => Promise<void>;
 };
@@ -45,6 +45,7 @@ export function MetricoolImportDialog({ accounts, onClose, onImport, onDeactivat
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [provider, setProvider] = useState<MetricoolInstagramProvider>("INSTAGRAMBUSINESS");
+  const [addToSac, setAddToSac] = useState(false);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<MetricoolImportResult | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -97,7 +98,7 @@ export function MetricoolImportDialog({ accounts, onClose, onImport, onDeactivat
     setImporting(true);
     setImportError(null);
     try {
-      const imported = await onImport([...selected], provider);
+      const imported = await onImport([...selected], provider, addToSac);
       setResult(imported);
       await loadCatalog();
     } catch (error) {
@@ -209,6 +210,11 @@ export function MetricoolImportDialog({ accounts, onClose, onImport, onDeactivat
                 <option value="INSTAGRAM">Conectada con credenciales de Instagram (INSTAGRAM)</option>
               </select>
               <small>Si una bandeja queda vacía, la sincronización prueba también la otra opción.</small>
+            </label>
+
+            <label className="sac-add-check">
+              <input type="checkbox" checked={addToSac} onChange={(event) => setAddToSac(event.target.checked)} disabled={importing} />
+              <span><strong>Agregar a «En SAC»</strong><small>Los agentes solo ven las cuentas En SAC. Se puede cambiar después en Clientes.</small></span>
             </label>
 
             {importError ? (

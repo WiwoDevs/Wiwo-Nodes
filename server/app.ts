@@ -1789,6 +1789,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // En live, las marcas de ejemplo no deben verse ni contar como cuentas sin conectar.
   const retiredDemoBrands = await retireDemoSeedBrands(config, repository);
   const sacUsageSeed = await seedSacUsage(repository);
+  // Cuentas «En SAC» para acotar a los agentes: en memoria (60 s) para no sumar una lectura del
+  // almacén a cada pedido; se refresca al marcar, importar o conectar cuentas.
+  let sacScopeCache: { at: number; all: string[]; inSac: Set<string> } | undefined;
+  const rememberSacScope = (brands: Brand[]) => {
+    sacScopeCache = {
+      at: Date.now(),
+      all: brands.map((brand) => brand.id),
+      inSac: new Set(brands.filter((brand) => brand.account.sacChannels?.length).map((brand) => brand.id)),
+    };
+    return sacScopeCache;
+  };
+  const sacScope = async () => (sacScopeCache && Date.now() - sacScopeCache.at < 60_000
+    ? sacScopeCache
+    : rememberSacScope((await repository.snapshotCatalog()).brands));
+  await sacScope();
 
   const metricoolClient = options.metricoolClient
     || (!config.demoMode && config.metricool.token
@@ -2120,6 +2135,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           ? (await repository.snapshotCatalog()).brands.map((brand) => brand.id)
           : actor.brandIds;
         actor = { ...actor, brandIds: base.filter((brandId) => !blocked.has(brandId)) };
+      }
+    }
+    // Agentes: solo ven las cuentas marcadas «En SAC» (pedido del usuario, diciembre 2026). Si
+    // ninguna cuenta está marcada, ven todas, como el alcance de trabajo de Inicio.
+    if (actor.role === "agent") {
+      const { all, inSac } = await sacScope();
+      if (inSac.size) {
+        const base = actor.brandIds === "all" ? all : actor.brandIds;
+        actor = { ...actor, brandIds: base.filter((brandId) => inSac.has(brandId)) };
       }
     }
     // WhatsApp por persona (Usuarios y roles): activado salvo que un admin principal lo apague.
@@ -3133,6 +3157,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       color: body.color,
       active: body.active,
     });
+    // «Agregar a En SAC» al importar: las marcas nuevas quedan En SAC con todas sus redes.
+    if (body.addToSac && created.length) {
+      const createdIds = new Set(created.map((item) => item.brandId));
+      await repository.mutateCatalog((store) => {
+        for (const brand of store.brands) {
+          if (createdIds.has(brand.id)) brand.account.sacChannels = [...new Set(brand.account.channels)];
+        }
+        sacScopeCache = undefined;
+        return undefined;
+      });
+    }
 
     return {
       data: { created, skipped },
@@ -3228,9 +3263,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * visibilidad, la edita solo un admin principal.
    */
   app.put("/api/brands/:brandId/sac-usage", async (request) => {
-    const actor = requireRole(config, request, "admin");
-    if (!canHideBrands(actor)) {
-      throw new ApiError(403, "MASTER_ADMIN_REQUIRED", "Solo un admin puede marcar qué cuentas se usan en SAC.");
+    // Admins y supervisores (pedido del usuario, diciembre 2026): los agentes solo ven las cuentas
+    // En SAC, así que quien coordina al equipo decide cuáles entran.
+    const actor = requireRole(config, request, "supervisor");
+    if (actor.role !== "supervisor" && !canHideBrands(actor)) {
+      throw new ApiError(403, "SAC_USAGE_FORBIDDEN", "Solo un admin o un supervisor puede marcar qué cuentas se usan en SAC.");
     }
     const { brandId } = brandParamsSchema.parse(request.params);
     assertBrandAccess(actor, brandId);
@@ -3240,6 +3277,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       if (!brand) throw new ApiError(404, "BRAND_NOT_FOUND", "La marca no existe.");
       // Se puede marcar una red aún no conectada en Metricool: queda pendiente y vale sola al conectarse.
       brand.account.sacChannels = CHANNELS.filter((channel) => (body.channels as Channel[]).includes(channel));
+      rememberSacScope(store.brands);
       return brand;
     });
     return {
@@ -6282,7 +6320,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     requireActor: (request) => requestActor(config, request),
     isMasterAdmin: (actor) => actor.role === "admin",
     // Cada conexión de WiWO Talk trae su propia cuenta en wiwo.sac, con el nombre que se escribió.
-    createBrand: async (name) => repository.mutateCatalog((store) => {
+    createBrand: async (name, options) => repository.mutateCatalog((store) => {
       const usedBrandIds = new Set(store.brands.map((brand) => brand.id));
       const usedAccountIds = new Set(store.brands.map((brand) => brand.account.id));
       const usedHandles = new Set(store.brands.map((brand) => brand.account.handle.toLowerCase()));
@@ -6297,8 +6335,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         color: "#3bff00",
         active: true,
         resources: [],
-        account: { id: accountId, brandId, name, handle, channels: ["whatsapp"], active: true },
+        account: { id: accountId, brandId, name, handle, channels: ["whatsapp"], active: true, ...(options?.addToSac ? { sacChannels: ["whatsapp" as const] } : {}) },
       });
+      if (options?.addToSac) sacScopeCache = undefined;
       store.workflow.updatedAt = new Date().toISOString();
       return brandId;
     }),
