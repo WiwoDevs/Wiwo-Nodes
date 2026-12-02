@@ -144,10 +144,6 @@ function HealthIcon({ health }: { health: AccountHealth }) {
   return <XCircle {...props} />;
 }
 
-function PlatformIcon({ platform }: { platform: SocialPlatform }) {
-  return <SocialPlatformIcon platform={platform} size={16} weight="fill" aria-hidden="true" />;
-}
-
 function channelStatusLabel(channel: ChannelConnection) {
   if (channel.status === "connected") return "Conectado";
   if (channel.status === "degraded") return "Con retraso";
@@ -598,17 +594,16 @@ export function AccountsView({
       <article className="panel accounts-panel">
         {visibleAccounts.length > 0 ? (
           <div className="table-scroll" tabIndex={0} aria-label="Listado de cuentas conectadas">
-            <table className="data-table accounts-table">
+            <table className="data-table accounts-table clients-table">
               <caption className="sr-only">Estado de las cuentas y plataformas conectadas</caption>
               <thead>
                 <tr>
                   <th scope="col">Marca</th>
                   <th scope="col">En SAC</th>
-                  <th scope="col">Canales</th>
+                  <th scope="col">Redes</th>
                   <th scope="col">Estado</th>
-                  <th scope="col">Interacciones en 30 días</th>
-                  <th scope="col">Responsable</th>
-                  <th scope="col">Automatización</th>
+                  <th scope="col" title="Mensajes, comentarios y reseñas de los últimos 30 días">30 días</th>
+                  <th scope="col" title="Envío automático de respuestas para esta cuenta">Envío auto</th>
                   <th scope="col"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
@@ -684,40 +679,45 @@ export function AccountsView({
                         </div>
                       </td>
                       <td>
-                        <div className="channel-stack">
+                        <div className="clients-networks">
                           {account.channels.map((channel) => (
                             <span
-                              className={`channel-connection channel-connection--${channel.status}`}
+                              className={`clients-network clients-network--${channel.status}`}
                               key={`${account.id}-${channel.platform}`}
+                              role="img"
                               aria-label={`${platformLabel(channel.platform)}: ${channel.username}, ${channelStatusLabel(channel)}`}
+                              title={`${platformLabel(channel.platform)} · ${channel.username} · ${channelStatusLabel(channel)}`}
                             >
-                              <PlatformIcon platform={channel.platform} />
-                              <span>{channel.username}</span>
-                              <small>{channelStatusLabel(channel)}</small>
+                              <SocialPlatformIcon platform={channel.platform} size={15} weight="fill" aria-hidden="true" />
                             </span>
                           ))}
                         </div>
+                        {(() => {
+                          const handles = [...new Set(account.channels.map((channel) => channel.username))];
+                          return handles.length ? (
+                            <small className="cell-detail clients-networks__handle" title={handles.join(", ")}>
+                              {handles.length === 1 ? handles[0] : `${handles[0]} y ${handles.length - 1} más`}
+                            </small>
+                          ) : null;
+                        })()}
                       </td>
                       <td>
                         <span className={`health-status health-status--${account.health}`}>
                           <HealthIcon health={account.health} />
                           {healthLabel(account.health)}
                         </span>
-                        <small className="cell-detail">{account.healthDetail}</small>
-                        <small className="cell-detail">Última sincronización {account.lastSyncLabel}</small>
+                        <small
+                          className="cell-detail"
+                          title={`${account.healthDetail}. ${account.metricoolSource && account.metricoolSource !== "none" ? "Vinculada a Metricool" : "Sin vincular a Metricool"} (${metricoolSourceLabel(account)}).`}
+                        >
+                          Sincronizado {account.lastSyncLabel}
+                        </small>
                       </td>
                       <td>
                         <strong className="numeric-value">
                           {formatInteger.format(account.interactions30d)}
                         </strong>
-                        <small className="cell-detail">mensajes, comentarios y reseñas</small>
                         <small className="cell-detail">{account.unread} sin responder</small>
-                      </td>
-                      <td>
-                        <span className="manager-cell">{account.manager}</span>
-                        <small className="cell-detail" title={`Referencia Metricool: ${metricoolSourceLabel(account)}`}>
-                          {account.metricoolSource && account.metricoolSource !== "none" ? "Vinculada a Metricool" : "Sin vincular a Metricool"}
-                        </small>
                       </td>
                       <td>
                         <button
@@ -740,70 +740,70 @@ export function AccountsView({
                       <td className="actions-cell">
                         <div className="row-action-group">
                           <button
-                            className="row-action"
+                            className="row-action row-action--icon"
                             type="button"
                             onClick={() => openBrandDialog("edit", account)}
                             disabled={!canAdmin}
-                            title={!canAdmin ? "Requiere rol administrador" : undefined}
+                            aria-label={`Editar ${account.name}`}
+                            title={!canAdmin ? "Requiere rol administrador" : "Editar"}
                           >
-                            <PencilSimple size={15} weight="bold" aria-hidden="true" />
-                            Editar
+                            <PencilSimple size={16} weight="bold" aria-hidden="true" />
                           </button>
                           <button
-                            className={`row-action${account.workbook || account.qaWorkbook ? " row-action--primary" : ""}`}
+                            className={`row-action row-action--icon${account.workbook || account.qaWorkbook ? " row-action--primary" : ""}`}
                             type="button"
                             onClick={() => openWorkbookDialog(account)}
                             disabled={!canAdmin}
-                            title={`${account.resources.length} archivos · registros y QA por marca`}
+                            aria-label={`Archivos de ${account.name}`}
+                            title={`Archivos: ${account.resources.length} · registros y QA por marca`}
                           >
-                            <FolderOpen size={15} weight="bold" aria-hidden="true" />
-                            Archivos
+                            <FolderOpen size={16} weight="bold" aria-hidden="true" />
                           </button>
                           {!account.metricoolLiveReady ? (
                             <button
-                              className="row-action row-action--primary"
+                              className="row-action row-action--icon row-action--primary"
                               type="button"
                               onClick={() => openCredentialDialog(account)}
                               disabled={!canAdmin}
-                              title={!canAdmin ? "Requiere rol administrador" : undefined}
+                              aria-label={`${account.metricoolReferenceStored ? "Actualizar" : "Conectar"} Metricool de ${account.name}`}
+                              title={!canAdmin ? "Requiere rol administrador" : account.metricoolReferenceStored ? "Actualizar conexión con Metricool" : "Conectar con Metricool"}
                             >
-                              <LinkSimple size={15} weight="bold" aria-hidden="true" />
-                              {account.metricoolReferenceStored ? "Actualizar" : "Conectar"}
+                              <LinkSimple size={16} weight="bold" aria-hidden="true" />
                             </button>
                           ) : (
                             <button
-                              className="row-action"
+                              className="row-action row-action--icon"
                               type="button"
                               onClick={() => onSyncAccount?.(account)}
                               disabled={!canSync}
-                              title={!canSync ? "Requiere rol agente o superior" : undefined}
+                              aria-label={`Sincronizar ${account.name}`}
+                              title={!canSync ? "Requiere rol agente o superior" : "Sincronizar ahora"}
                             >
-                              <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
-                              Sincronizar
+                              <ArrowClockwise size={16} weight="bold" aria-hidden="true" />
                             </button>
                           )}
                           {canHide && onSetBrandHidden ? (
                             isInactiveAccount(account) ? (
                               <button
-                                className="row-action row-action--primary"
+                                className="row-action row-action--icon row-action--primary"
                                 type="button"
                                 onClick={() => void confirmVisibility(account, false)}
                                 disabled={isSavingBrand}
-                                title="Vuelve a sincronizar y a aparecer en la operación, Reportes y MetriQ"
+                                aria-label={`Mostrar ${account.name}`}
+                                title="Mostrar: vuelve a sincronizar y a aparecer en la operación, Reportes y MetriQ"
                               >
-                                <Eye size={15} weight="bold" aria-hidden="true" />
-                                Mostrar
+                                <Eye size={16} weight="bold" aria-hidden="true" />
                               </button>
                             ) : (
                               <button
-                                className="row-action"
+                                className="row-action row-action--icon"
                                 type="button"
                                 onClick={() => void confirmVisibility(account, true)}
                                 disabled={isSavingBrand}
-                                title="Deja de sincronizar y desaparece para el equipo; no borra nada"
+                                aria-label={`Ocultar ${account.name}`}
+                                title="Ocultar: deja de sincronizar y desaparece para el equipo; no borra nada"
                               >
-                                <EyeSlash size={15} weight="bold" aria-hidden="true" />
-                                Ocultar
+                                <EyeSlash size={16} weight="bold" aria-hidden="true" />
                               </button>
                             )
                           ) : null}

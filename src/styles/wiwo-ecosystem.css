@@ -1696,6 +1696,24 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 .clients-list-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; }
 
 .sac-usage-cell { display: flex; align-items: center; gap: 6px; }
+/* Clientes cabe sin desplazar a la derecha (pedido del usuario, diciembre 2026): redes como íconos,
+   un solo dato de estado, sin la columna Responsable y acciones de ícono. */
+.clients-table { min-width: 0; width: 100%; }
+.clients-table th, .clients-table td { padding-left: 10px; padding-right: 10px; }
+.clients-table th:first-child, .clients-table td:first-child { padding-left: 16px; }
+.clients-table .brand-cell { min-width: 140px; }
+.clients-table .brand-cell__copy strong { overflow-wrap: break-word; }
+.clients-table .sac-usage-cell__networks { display: flex; flex-wrap: wrap; gap: 4px; max-width: 104px; }
+.clients-networks { display: flex; flex-wrap: wrap; gap: 6px; max-width: 132px; }
+.clients-network { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: var(--neo-hover); color: var(--neo-icon-fg); }
+.clients-network--disconnected { opacity: .45; }
+.clients-network--degraded { color: #F5A524; }
+.clients-networks__handle { display: block; max-width: 150px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clients-table .health-status { white-space: nowrap; }
+.clients-table .cell-detail { max-width: 180px; }
+.clients-table .actions-cell { width: 1%; }
+.row-action--icon { width: 34px; min-height: 34px; padding: 0; border-radius: 999px; }
+.clients-table .row-action-group { gap: 4px; }
 .sac-usage-cell__networks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .sac-usage-chip {
   display: inline-grid;
