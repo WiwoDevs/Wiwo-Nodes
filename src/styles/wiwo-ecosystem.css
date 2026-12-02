@@ -3649,6 +3649,70 @@ input[type="search"]::-ms-clear { display: none; }
 }
 
 .ai-agent-section input.search-field__input:not([type="checkbox"]), .comment-dm-connections input.search-field__input { padding-left: 37px; }
+.cdm-toggle.is-disabled { opacity: .5; cursor: not-allowed; }
+.cdm-toggle.is-disabled input { cursor: not-allowed; }
+
+/* Operación SAC → Asistente IA, con el mismo rediseño «clean» que Comentarios a DM (pedido del
+   usuario, diciembre 2026): selector de marca, interruptor principal con las redes, los ajustes en
+   acordeón con su resumen, la prueba en un teléfono de ejemplo y la barra de guardado fija. */
+.aia-master__channels { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.aia-master__channels > span { color: var(--neo-muted-fg); font-size: 12px; font-weight: 600; }
+.aia-master__channels > small { color: var(--neo-muted-fg); font-size: 11.5px; }
+.aia-section__toggle {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-width: 0;
+  padding: 12px 14px 12px 12px; border: 0; border-radius: 12px; color: var(--neo-fg); background: transparent;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.aia-section__toggle:hover .aia-section__icon { color: var(--neo-fg); }
+.aia-section__toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.aia-section__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--neo-icon-fg); background: var(--neo-hover); }
+.aia-section.is-open .aia-section__icon { color: var(--neo-link); }
+.aia-section .cdm-post__copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aia-section__body { gap: 14px; }
+.aia-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.aia-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+.cdm-field > .cdm-segmented, .cdm-field > .ai-agent-improve { justify-self: start; }
+.aia-chips { gap: 4px; }
+.aia .cdm-segmented button[aria-pressed="false"] { color: var(--neo-muted-fg); font-weight: 500; }
+.aia .cdm-segmented button[aria-pressed="true"] svg:first-child { color: var(--neo-link); }
+.aia-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--neo-border); border-radius: 10px; }
+.aia-switch-row > span { display: grid; gap: 2px; min-width: 0; }
+.aia-switch-row strong { color: var(--neo-fg); font-size: 13px; }
+.aia-switch-row small { color: var(--neo-muted-fg); font-size: 12px; line-height: 1.4; }
+.aia-learn { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.aia-default { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--neo-border); border-radius: 10px; }
+.aia-default__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aia-default__actions .button { min-height: 32px; font-size: 12.5px; }
+.aia-add { justify-self: start; }
+.aia-moved { align-items: center; flex-wrap: wrap; background: var(--neo-card); }
+.aia-moved > span { flex: 1 1 260px; }
+.aia-try .comment-dm-phone__screen { min-height: 200px; max-height: min(300px, calc(100vh - 430px)); overflow-y: auto; }
+.aia-try .comment-dm-phone__bubble { white-space: pre-wrap; }
+.aia-bubble--in { justify-self: start; border-bottom-left-radius: 6px; background: #f0f0ee; color: #1a1a1a; }
+.aia-phone__empty { display: grid; justify-items: center; gap: 8px; margin: 0; padding: 48px 12px; color: #8a8a85; font-size: 12px; text-align: center; }
+.aia-phone__status { display: flex; align-items: center; gap: 8px; margin: 0; color: #8a8a85; font-size: 11.5px; }
+.aia-phone__handoff { margin: 0; color: #5a5a55; font-size: 11.5px; line-height: 1.4; text-align: center; }
+.aia-try__composer { display: grid; gap: 8px; width: 100%; max-width: 290px; }
+.aia-try__composer textarea {
+  width: 100%; box-sizing: border-box; min-height: 60px; padding: 9px 12px; border: 1px solid var(--neo-input); border-radius: 10px;
+  color: var(--neo-fg); background: var(--neo-canvas); font: inherit; font-size: 13px; line-height: 1.45; resize: vertical;
+}
+.aia-try__composer textarea:focus-visible { border-color: var(--neo-blue); outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.aia-try__composer .button { justify-self: end; }
+@media (max-width: 1199px) {
+  .aia-try { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .aia-try > .eyebrow { grid-column: auto; justify-self: start; }
+  .aia-try__composer { max-width: 420px; }
+  .aia-try .cdm-preview__note { text-align: center; }
+}
+@media (max-width: 760px) {
+  .aia-grid, .aia-grid--three, .aia-learn { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .aia-master__channels { grid-column: 1 / -1; }
+  .aia-section__toggle { grid-template-columns: 34px minmax(0, 1fr) 14px; gap: 10px; padding: 10px 10px 10px 8px; }
+  .aia-section__icon { width: 34px; height: 34px; }
+}
 .ai-agent-hint--moved { margin: 0; padding: 10px 12px; border: 1px dashed var(--neo-border); border-radius: 10px; }
 
 
