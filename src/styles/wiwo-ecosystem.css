@@ -3372,77 +3372,150 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-dm__result { color: var(--neo-muted-fg); font-size: 12px; }
 .comment-dm__result--sent { color: var(--neo-fg); }
 
-/* Operación SAC → Comentarios a DM (pedido del usuario, diciembre 2026): pasos numerados, galería
-   de publicaciones con miniaturas y un teléfono de ejemplo, como Vistasocial. Superficies neutras;
-   el azul solo marca lo elegido y el foco. */
-.comment-dm-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; min-width: 0; }
-.comment-dm-editor { min-width: 0; }
-.comment-dm-step { display: grid; gap: 14px; }
-.comment-dm-step__header { display: flex; align-items: flex-start; gap: 12px; }
-.comment-dm-step__header .panel__description { margin: 2px 0 0; }
-.comment-dm-step__number {
-  display: inline-grid; flex: 0 0 auto; place-items: center; width: 26px; height: 26px;
-  border-radius: 50%; background: var(--neo-fg); color: var(--neo-canvas); font-size: 13px; font-weight: 700;
-}
-.comment-dm-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.comment-dm-scope__option {
-  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; cursor: pointer;
-  border: 1px solid var(--neo-border); border-radius: 12px; background: var(--neo-canvas);
-  transition: border-color .15s ease, box-shadow .15s ease;
-}
-.comment-dm-scope__option:hover { border-color: var(--neo-muted-fg); }
-.comment-dm-scope__option.is-active { border-color: var(--neo-blue); box-shadow: 0 0 0 3px var(--neo-focus-glow); }
-.comment-dm-scope__option input { margin-top: 3px; accent-color: var(--neo-blue); }
-.comment-dm-scope__option span { display: grid; gap: 4px; }
-.comment-dm-scope__option strong { color: var(--neo-fg); font-size: 13.5px; }
-.comment-dm-scope__option small { color: var(--neo-muted-fg); font-size: 12px; line-height: 1.4; }
+/* Operación SAC → Comentarios a DM, rediseño «clean» (pedido del usuario, diciembre 2026) con el
+   lenguaje de MetriQ/Lab/Creators: selector de marca como el de Mensajes directos, un interruptor
+   principal, la conexión en una línea, el control segmentado de Lab, una galería de miniaturas, las
+   publicaciones elegidas en acordeón, un teléfono de ejemplo sin pestañas y una barra de guardado
+   fija. Tarjetas Neo sólidas; el azul solo marca lo elegido y el foco; el verde, lo encendido.
+   Responde de 360 px a 1920 px sin zoom: dos columnas desde 1200 px, una sola debajo. */
+.cdm.app-view { display: flex; flex-direction: column; gap: 14px; }
+.cdm > * { min-width: 0; }
+.cdm .view-header { margin-bottom: 4px; }
+.cdm .view-header__description { max-width: 64ch; }
+.cdm .view-header__actions { align-items: center; }
+.cdm .view-header__actions .button { flex: 0 0 auto; }
+.cdm .view-header__actions .icon-button { width: 40px; height: 40px; color: var(--neo-icon-fg); }
 
-.comment-dm-gallery { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--neo-border); border-radius: 12px; }
-.comment-dm-gallery__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.comment-dm-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--neo-hover); }
-.comment-dm-tabs button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 0;
-  border-radius: 999px; background: transparent; color: var(--neo-muted-fg); font: inherit; font-size: 12.5px; cursor: pointer;
+.cdm-notice {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--neo-border); border-radius: 10px; color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45;
 }
-.comment-dm-tabs button small { color: inherit; font-size: 11px; opacity: .75; }
-.comment-dm-tabs button.is-active { background: var(--neo-card); color: var(--neo-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
-.comment-dm-tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
-.comment-dm-gallery__search { flex: 0 1 240px; min-width: 160px; }
-/* El estilo general de campos del editor pisaba el espacio de la lupa. */
-.ai-agent-section input.search-field__input:not([type="checkbox"]), .comment-dm-connections input.search-field__input { padding-left: 37px; }
-.comment-dm-gallery__hint { margin: 0; color: var(--neo-muted-fg); font-size: 12px; }
-.comment-dm-gallery__hint strong { color: var(--neo-fg); }
-.comment-dm-gallery__grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px;
+.cdm-notice svg { flex: 0 0 auto; margin-top: 1px; }
+.cdm-notice--warn { border-color: rgba(245, 165, 36, .45); color: var(--neo-fg); }
+.cdm-notice--warn svg { color: #f5a524; }
+.cdm-empty { margin: 0; padding: 18px 12px; border: 1px dashed var(--neo-border); border-radius: 12px; color: var(--neo-muted-fg); font-size: 13px; text-align: center; }
+.cdm-hint { margin: 0; color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45; }
+
+/* Selector de marca + resumen */
+.cdm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.cdm-brand-picker { flex: 0 1 380px; min-width: min(100%, 260px); }
+.cdm-brand-picker .account-filter__trigger {
+  height: 52px; gap: 10px; padding: 0 12px 0 10px; border-color: var(--neo-border); border-radius: 12px;
+  color: var(--neo-fg); background: var(--neo-card); font-size: 14px; font-weight: 650;
+}
+.cdm-brand-picker .account-filter__trigger .ai-agent-state { flex: 0 0 auto; }
+.cdm-brand-picker .account-filter__popover {
+  display: flex; flex-direction: column; width: min(420px, calc(100vw - 32px)); max-height: min(520px, 70vh);
+}
+.cdm-brand-picker .account-filter__option { grid-template-columns: 32px minmax(0, 1fr) auto 16px; min-height: 48px; }
+.cdm-brand-picker .account-filter__search input,
+.cdm-brand-picker .account-filter__search input:focus { height: auto; padding: 2px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.cdm-toolbar__summary { margin: 0; color: var(--neo-muted-fg); font-size: 12.5px; }
+.cdm-toolbar__summary strong { color: var(--neo-fg); }
+
+/* Dos columnas: trabajo y teléfono de ejemplo. */
+.cdm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.cdm-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.cdm-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; padding: 18px 20px; }
+.cdm-card > * { min-width: 0; }
+.cdm-card__header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
+.cdm-card__header > div:first-child { display: grid; gap: 4px; }
+.cdm-card__header > .cdm-segmented { flex: 0 0 auto; flex-wrap: nowrap; }
+.cdm-card__title { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--neo-fg); font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.cdm-card__title small { color: var(--neo-muted-fg); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.cdm .eyebrow { color: var(--neo-muted-fg); }
+
+/* Interruptor principal */
+.cdm-master { grid-template-columns: 44px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; }
+.cdm-master__icon {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px;
+  color: var(--neo-icon-fg); background: var(--neo-hover);
+}
+.cdm-master--on .cdm-master__icon { color: #1a1a1a; background: var(--neo-green); }
+.cdm-master__copy { display: grid; gap: 3px; }
+.cdm-master__copy strong { color: var(--neo-fg); font-size: 15px; }
+.cdm-master__copy small { color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45; }
+.cdm-master__notice { grid-column: 1 / -1; }
+
+.cdm-toggle { position: relative; display: inline-flex; flex: 0 0 auto; cursor: pointer; }
+.cdm-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cdm-toggle__track {
+  position: relative; display: block; width: 46px; height: 26px; border-radius: 999px;
+  background: var(--neo-input); transition: background-color .18s ease;
+}
+.cdm-toggle__knob {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .18s cubic-bezier(.2, 0, 0, 1);
+}
+.cdm-toggle input:checked + .cdm-toggle__track { background: var(--neo-green); }
+.cdm-toggle input:checked + .cdm-toggle__track .cdm-toggle__knob { transform: translateX(20px); background: #1a1a1a; }
+.cdm-toggle input:focus-visible + .cdm-toggle__track { box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.cdm-toggle--sm .cdm-toggle__track { width: 38px; height: 22px; }
+.cdm-toggle--sm .cdm-toggle__knob { width: 16px; height: 16px; }
+.cdm-toggle--sm input:checked + .cdm-toggle__track .cdm-toggle__knob { transform: translateX(16px); }
+
+/* Aviso de conexión: la conexión con WiWO Talk se administra en Configuración (pedido del usuario,
+   diciembre 2026); aquí solo una línea cuando falta o falló. */
+.cdm-connection-note { align-items: center; flex-wrap: wrap; background: var(--neo-card); }
+.cdm-connection-note > span { flex: 1 1 260px; }
+.cdm-connection-note__action { min-height: 34px; padding: 0 14px; font-size: 12.5px; }
+
+/* Campos */
+.cdm-field { display: grid; gap: 6px; min-width: 0; }
+.cdm-field > span { color: var(--neo-fg); font-size: 12.5px; font-weight: 600; }
+.cdm-field > span small { color: var(--neo-muted-fg); font-weight: 400; }
+.cdm-field input, .cdm-field textarea {
+  width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 9px 12px;
+  border-width: 1px; border-style: solid; border-radius: 10px; font: inherit; font-size: 13px;
+}
+.cdm-field textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+.cdm-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+/* Control segmentado de Lab (neo.wiwo.me · connected group) */
+.cdm-segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--neo-hover); }
+.cdm-segmented button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px;
+  color: var(--neo-muted-fg); background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background-color .16s cubic-bezier(.2, 0, 0, 1), color .16s ease;
+}
+.cdm-segmented button:hover { color: var(--neo-fg); }
+.cdm-segmented button.is-active { color: var(--neo-fg); background: var(--neo-card); box-shadow: 0 1px 3px rgba(0, 0, 0, .22); }
+.cdm-segmented button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.cdm-segmented button small { color: inherit; font-size: 11px; font-weight: 500; opacity: .7; }
+.cdm-segmented--small button { min-height: 30px; padding: 0 12px; }
+
+/* Galería */
+.cdm-gallery__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.cdm-gallery__search { flex: 0 1 260px; min-width: 180px; }
+.cdm-gallery__search .search-field__input { height: 38px; padding-left: 37px; border-color: var(--neo-input); border-radius: 999px; background: var(--neo-canvas); font-size: 13px; }
+.cdm-gallery {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px;
   margin: 0; padding: 0; list-style: none;
 }
+.cdm-gallery__more { justify-self: center; }
 .comment-dm-tile {
   position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; padding: 0; overflow: hidden;
-  border: 2px solid transparent; border-radius: 10px; background: var(--neo-hover); cursor: pointer;
-  transition: border-color .15s ease, transform .15s ease;
+  border: 0; border-radius: 12px; background: var(--neo-hover); cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--neo-border); transition: box-shadow .15s ease, transform .15s ease;
 }
-.comment-dm-tile:hover { transform: translateY(-1px); }
+.comment-dm-tile:hover { transform: translateY(-2px); }
 .comment-dm-tile:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
-.comment-dm-tile.is-chosen { border-color: var(--neo-blue); }
+.comment-dm-tile.is-chosen { box-shadow: 0 0 0 2px var(--neo-blue), 0 0 0 5px var(--neo-focus-glow); }
 .comment-dm-tile .comment-dm-thumb { width: 100%; height: 100%; border-radius: 0; }
 .comment-dm-tile__check {
-  position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 20px; height: 20px;
-  border: 1.5px solid rgba(255, 255, 255, .9); border-radius: 50%; background: rgba(0, 0, 0, .28); color: #fff;
+  position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 22px; height: 22px;
+  border: 1.5px solid rgba(255, 255, 255, .9); border-radius: 50%; background: rgba(0, 0, 0, .3); color: #fff;
 }
 .comment-dm-tile.is-chosen .comment-dm-tile__check { border-color: var(--neo-blue); background: var(--neo-blue); }
 .comment-dm-tile__network {
-  position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px;
+  position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px;
   border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff;
 }
 .comment-dm-tile__meta {
-  position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; gap: 6px; padding: 16px 7px 6px;
+  position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; gap: 6px; padding: 20px 8px 7px;
   background: linear-gradient(transparent, rgba(0, 0, 0, .72)); color: #fff; font-size: 11px;
 }
 .comment-dm-tile__meta span { display: inline-flex; align-items: center; gap: 3px; }
-.comment-dm-gallery__more {
-  justify-self: center; padding: 6px 12px; border: 0; background: transparent; color: var(--neo-link);
-  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
-}
 .comment-dm-thumb { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--neo-hover); }
 .comment-dm-thumb--empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -3452,85 +3525,132 @@ input[type="search"]::-ms-clear { display: none; }
   display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
   color: var(--neo-fg); font-size: 11px; line-height: 1.35; text-align: center; overflow-wrap: anywhere;
 }
-.comment-dm-offer__media .comment-dm-thumb__text { -webkit-line-clamp: 3; font-size: 10px; }
-.comment-dm-tile video.comment-dm-thumb, .comment-dm-offer__media video.comment-dm-thumb { pointer-events: none; }
+.comment-dm-tile video.comment-dm-thumb, .cdm-post__thumb video.comment-dm-thumb { pointer-events: none; }
 
-.comment-dm-offer {
-  display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 12px;
-  border: 1px solid var(--neo-border); border-radius: 12px; transition: border-color .15s ease;
+/* Publicaciones elegidas (acordeón) */
+.cdm-posts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cdm-post { border: 1px solid var(--neo-border); border-radius: 12px; transition: border-color .15s ease; }
+.cdm-post.is-open { border-color: var(--neo-muted-fg); }
+.cdm-post__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-right: 14px; }
+.cdm-post__toggle {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-width: 0;
+  padding: 10px 4px 10px 10px; border: 0; border-radius: 12px; color: var(--neo-fg); background: transparent;
+  font: inherit; text-align: left; cursor: pointer;
 }
-.comment-dm-offer.is-focused { border-color: var(--neo-muted-fg); }
-.comment-dm-offer.is-paused .comment-dm-offer__media { opacity: .45; }
-.comment-dm-offer__media { width: 92px; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 8px; }
-.comment-dm-offer__body { display: grid; gap: 10px; min-width: 0; }
-.comment-dm-offer__body > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.comment-dm-offer__title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 180px; color: var(--neo-icon-fg); }
-.comment-dm-offer__title strong { overflow: hidden; color: var(--neo-fg); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.comment-dm-offer__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.comment-dm-offer__actions a { display: inline-flex; align-items: center; gap: 4px; color: var(--neo-link); font-size: 12px; }
-.comment-dm-offer__paused { color: #f5a524; font-size: 12px; }
-.comment-dm-offer__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.comment-dm-offer__grid > .form-field:first-child { grid-column: 1 / -1; }
-.comment-dm-offer__grid .form-field span { display: inline-flex; align-items: center; gap: 4px; }
-/* Nada se sale de la tarjeta: los hijos de grilla no imponen su ancho mínimo (los campos de fecha
-   del navegador son anchos) y el encabezado baja las acciones a otra línea cuando no caben. */
-.comment-dm-step, .comment-dm-editor { grid-template-columns: minmax(0, 1fr); }
-.comment-dm-step > *, .comment-dm-editor > *, .comment-dm-offer > *, .comment-dm-offer__body > * { min-width: 0; }
-.comment-dm-offer input, .comment-dm-offer textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
-.comment-dm-offer__body { container-type: inline-size; }
-.comment-dm-offer__title strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-@container (max-width: 520px) {
-  .comment-dm-offer__body > header { flex-direction: column; align-items: stretch; }
-  .comment-dm-offer__actions { justify-content: flex-start; }
-}
-@media (max-width: 1500px) {
-  .comment-dm-offer { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
-  .comment-dm-offer__media { width: 72px; }
-}
-@container (max-width: 340px) {
-  .comment-dm-offer__grid { grid-template-columns: minmax(0, 1fr); }
-}
+.cdm-post__toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.cdm-post__thumb { display: block; width: 48px; height: 60px; overflow: hidden; border-radius: 8px; }
+.cdm-post__thumb .comment-dm-thumb--empty { padding: 4px; }
+.cdm-post.is-paused .cdm-post__thumb { opacity: .45; }
+.cdm-post__copy { display: grid; gap: 4px; min-width: 0; }
+.cdm-post__copy strong { overflow: hidden; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.cdm-post__copy small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--neo-muted-fg); font-size: 11.5px; }
+.cdm-post__copy small svg { color: var(--neo-icon-fg); }
+.cdm-post__paused { color: #f5a524; font-weight: 600; }
+.cdm-post__caret { color: var(--neo-muted-fg); transition: transform .15s ease; }
+.cdm-post.is-open .cdm-post__caret { transform: rotate(180deg); }
+.cdm-post__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 14px 14px; }
+.cdm-post__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cdm-post__actions .button { min-height: 36px; font-size: 12.5px; text-decoration: none; }
+.cdm-post__actions a.button { color: var(--neo-fg); }
+.cdm-post__remove { border: 1px solid transparent; color: var(--neo-muted-fg); background: transparent; }
+.cdm-post__remove:hover { color: var(--lab-danger, #e5484d); background: var(--neo-hover); }
 
-/* Teléfono de ejemplo (pantalla clara en ambos temas, como el de Vistasocial). */
-.comment-dm-phone-wrap { position: sticky; top: 92px; display: grid; justify-items: center; gap: 12px; }
+/* Teléfono de ejemplo (pantalla clara en ambos temas), sin pestañas: publicación, comentario y DM. */
+.cdm-preview { position: sticky; top: 92px; display: grid; justify-items: center; gap: 10px; }
+.cdm-preview > .eyebrow { justify-self: start; }
+.cdm-preview__note { color: var(--neo-muted-fg); font-size: 11.5px; line-height: 1.45; }
 .comment-dm-phone {
-  width: 100%; max-width: 290px; padding: 10px; border-radius: 36px; background: #1a1a1a;
+  width: 100%; max-width: 290px; padding: 9px; border-radius: 34px; background: #1a1a1a;
   box-shadow: 0 0 0 1px var(--neo-border), 0 18px 40px rgba(0, 0, 0, .28);
 }
 .comment-dm-phone__bar, .comment-dm-phone__screen { background: #fff; color: #1a1a1a; }
 .comment-dm-phone__bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 16px 10px;
-  border-radius: 28px 28px 0 0; border-bottom: 1px solid #ececec; font-size: 13px;
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) 16px; align-items: center; gap: 8px; padding: 16px 14px 10px;
+  border-radius: 26px 26px 0 0; border-bottom: 1px solid #ececec; font-size: 13px;
 }
 .comment-dm-phone__bar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comment-dm-phone__screen { display: grid; min-height: 430px; padding: 12px; border-radius: 0 0 28px 28px; font-size: 12.5px; }
-.comment-dm-phone__empty { align-self: center; margin: 0; padding: 0 12px; text-align: center; font-weight: 600; line-height: 1.45; }
-.comment-dm-phone__post { display: grid; align-content: start; gap: 8px; }
-.comment-dm-phone__post .comment-dm-thumb { aspect-ratio: 4 / 5; height: auto; border-radius: 6px; }
-.comment-dm-phone__post p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.4; }
-.comment-dm-phone__author { display: flex; align-items: center; gap: 8px; }
+.comment-dm-phone__screen { display: grid; align-content: start; gap: 12px; min-height: 340px; padding: 14px 12px 18px; border-radius: 0 0 26px 26px; font-size: 12.5px; }
 .comment-dm-phone__avatar { display: inline-grid; flex: 0 0 auto; place-items: center; width: 26px; height: 26px; overflow: hidden; border-radius: 50%; background: #1a1a1a; color: #fff; font-size: 11px; font-weight: 700; }
+.comment-dm-phone__avatar .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; }
 .comment-dm-phone__avatar--user { background: #8d7cff; }
-.comment-dm-phone__comments, .comment-dm-phone__chat { display: grid; align-content: start; gap: 10px; }
-.comment-dm-phone__comments > .comment-dm-thumb { height: 150px; border-radius: 6px; }
+.cdm-phone__post { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #f4f4f2; }
+.cdm-phone__post-thumb { display: block; width: 52px; height: 64px; overflow: hidden; border-radius: 8px; }
+.cdm-phone__post-thumb .comment-dm-thumb { background: #e7e7e3; color: #8a8a85; }
+.cdm-phone__post-thumb .comment-dm-thumb--empty { padding: 4px; }
+.cdm-phone__post p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 11.5px; line-height: 1.4; }
 .comment-dm-phone__comment { display: flex; align-items: flex-start; gap: 8px; }
 .comment-dm-phone__comment p { margin: 3px 0 0; }
-.comment-dm-phone__bubble { max-width: 86%; padding: 8px 11px; border-radius: 16px; line-height: 1.4; overflow-wrap: anywhere; }
-.comment-dm-phone__bubble small { display: block; margin-top: 3px; color: #8a8a85; font-size: 10.5px; }
-.comment-dm-phone__bubble--in { justify-self: start; background: #efefef; }
-.comment-dm-phone__bubble--out { justify-self: end; background: #4242ff; color: #fff; }
+.cdm-phone__divider { display: flex; align-items: center; gap: 8px; color: #8a8a85; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.cdm-phone__divider::before, .cdm-phone__divider::after { content: ""; flex: 1; height: 1px; background: #ececec; }
+.comment-dm-phone__bubble { max-width: 88%; padding: 9px 12px; border-radius: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.comment-dm-phone__bubble--out { justify-self: end; border-bottom-right-radius: 6px; background: #4242ff; color: #fff; }
 .comment-dm-phone__bubble--out em { font-style: normal; opacity: .9; }
 .comment-dm-phone__links { display: grid; gap: 3px; margin-top: 6px; }
 .comment-dm-phone__links span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; text-decoration: underline; }
-.comment-dm-phone__note { color: #8a8a85; font-size: 11px; line-height: 1.4; }
-.comment-dm-phone__tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--neo-hover); }
-.comment-dm-phone__tabs button {
-  min-height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent;
-  color: var(--neo-muted-fg); font: inherit; font-size: 12.5px; cursor: pointer;
+
+/* Barra de guardado fija (botones a la izquierda: la esquina derecha es del orbe de ayuda). */
+.cdm-savebar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin: 0 -4px; padding: 12px 4px; border-top: 1px solid transparent; background: var(--neo-canvas);
 }
-.comment-dm-phone__tabs button.is-active { background: var(--neo-card); color: var(--neo-fg); font-weight: 600; }
-.comment-dm-phone__tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.cdm-savebar.is-dirty { border-top-color: var(--neo-border); }
+.cdm-savebar small { color: var(--neo-muted-fg); font-size: 12px; }
+.cdm-savebar.is-dirty small { color: var(--neo-fg); font-weight: 600; }
+.cdm-savebar.is-dirty small::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #f5a524; vertical-align: 1px; }
+
+/* Responsivo */
+@media (max-width: 1199px) {
+  /* Una columna: el ejemplo pasa al final, junto a lo que se escribe. */
+  .cdm-layout { grid-template-columns: minmax(0, 1fr); }
+  .cdm-preview { position: static; grid-template-columns: minmax(0, 290px) minmax(0, 1fr); align-items: center; justify-items: start; gap: 12px 20px; }
+  .cdm-preview > .eyebrow { grid-column: 1 / -1; }
+  .cdm-preview__note { max-width: 40ch; }
+}
+@media (max-width: 860px) {
+  .cdm-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cdm-fields .cdm-field--wide { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .cdm .view-header { flex-wrap: wrap; gap: 12px; }
+  .cdm-brand-picker { flex: 1 1 100%; }
+  .cdm-card { padding: 14px; gap: 12px; }
+  .cdm-master { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px 12px; }
+  .cdm-master__icon { width: 40px; height: 40px; }
+  .cdm-master > .ai-agent-state { display: none; }
+  .cdm-master__copy strong { font-size: 14px; }
+  .cdm-card__header .cdm-segmented { width: 100%; }
+  .cdm-card__header .cdm-segmented button { flex: 1; justify-content: center; }
+  .cdm-gallery__toolbar .cdm-segmented { width: 100%; justify-content: space-between; }
+  .cdm-gallery__toolbar .cdm-segmented button { flex: 1; justify-content: center; padding: 0 8px; }
+  .cdm-gallery__search { flex: 1 1 100%; }
+  .cdm-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .comment-dm-tile__meta { padding: 16px 6px 5px; font-size: 10.5px; }
+  .cdm-fields { grid-template-columns: minmax(0, 1fr); }
+  .cdm-post__row { padding-right: 10px; }
+  .cdm-post__toggle { grid-template-columns: 40px minmax(0, 1fr) 14px; gap: 10px; padding: 8px 2px 8px 8px; }
+  .cdm-post__thumb { width: 40px; height: 50px; }
+  .cdm-post__body { padding: 4px 10px 12px; }
+  .cdm-preview { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .cdm-preview > .eyebrow { justify-self: start; }
+  .cdm-savebar { margin: 0 -2px; }
+}
+@media (max-width: 780px) {
+  /* En teléfonos la página la desplaza el documento y el menú es la barra inferior fija: con
+     cambios sin guardar, la barra de guardado queda fija justo encima de ese menú. */
+  .cdm-savebar.is-dirty {
+    position: fixed; right: 0; bottom: 65px; left: 0; z-index: 39; margin: 0; padding: 10px 76px 10px 16px;
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); background: var(--neo-topbar);
+  }
+  .cdm:has(.cdm-savebar.is-dirty) { padding-bottom: 80px; }
+}
+@media (max-width: 420px) {
+  .cdm-segmented__label { display: none; }
+  .cdm-gallery__toolbar .cdm-segmented button:first-child .cdm-segmented__label { display: inline; }
+}
+
+.ai-agent-section input.search-field__input:not([type="checkbox"]), .comment-dm-connections input.search-field__input { padding-left: 37px; }
 .ai-agent-hint--moved { margin: 0; padding: 10px 12px; border: 1px dashed var(--neo-border); border-radius: 10px; }
+
 
 /* Configuración → Instagram · Respuesta privada */
 .integration-row__icon--instagram { color: var(--neo-fg); background: var(--neo-hover); }
@@ -3550,28 +3670,6 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-dm-connections__status--ok { background: #3bff00; color: #1a1a1a; font-weight: 600; }
 .comment-dm-connections__status--warn { color: #f5a524; }
 .comment-dm-connections__body { display: grid; gap: 10px; padding: 0 14px 14px; }
-
-/* En laptops (1366 px) el editor necesita el ancho: lista de marcas y teléfono más angostos. */
-.comment-dm-view .ai-agent-layout { grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); }
-@media (max-width: 1500px) {
-  .comment-dm-workspace { grid-template-columns: minmax(0, 1fr) 240px; }
-  .comment-dm-phone { max-width: 240px; }
-  .comment-dm-phone__screen { min-height: 360px; }
-}
-@media (max-width: 1180px) {
-  .comment-dm-workspace { grid-template-columns: minmax(0, 1fr); }
-  .comment-dm-phone-wrap { position: static; }
-}
-@media (max-width: 900px) {
-  .comment-dm-view .ai-agent-layout { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 720px) {
-  .comment-dm-scope { grid-template-columns: minmax(0, 1fr); }
-  .comment-dm-offer { grid-template-columns: minmax(0, 1fr); }
-  .comment-dm-offer__media { width: 72px; }
-  .comment-dm-offer__grid { grid-template-columns: minmax(0, 1fr); }
-  .comment-dm-gallery__grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-}
 
 /* ── Chats más grandes (pedido del usuario, diciembre 2026) ──────────────────────────────────────
    Mensajes directos, Comentarios y DM WhatsApp: una sola fila arriba con el selector de cuenta
@@ -3846,18 +3944,3 @@ input[type="search"]::-ms-clear { display: none; }
 .inbox-feed .inbox-feed__check:focus-visible,
 .inbox-feed.has-selection .inbox-feed__check { opacity: 1; }
 @media (hover: none) { .inbox-feed .inbox-feed__check { opacity: 1; } }
-
-/* Comentarios a DM: la conexión se administra en Configuración; aquí solo un aviso si falta. */
-.comment-dm__connection-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--neo-border);
-  border-radius: 12px;
-  color: var(--neo-muted-fg);
-  background: var(--neo-card);
-  font-size: 13px;
-}
