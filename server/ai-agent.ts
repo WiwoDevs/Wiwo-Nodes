@@ -36,6 +36,7 @@ import { conversationKey, greetingName } from "./sac-automation.js";
 import { requiresHumanReview } from "./safety-policy.js";
 import { isComplaintText, themeOf } from "./smart-display.js";
 import { currentDateText } from "./brand-time.js";
+import { parsePromisedContact } from "./promised-contact.js";
 export { currentDateText } from "./brand-time.js";
 import type { SacFlowRepository } from "./repository-contract.js";
 import type { AgentDataField, Brand, BrandAiAgent, BrandAiAgentTiming, Channel, Interaction, Workflow } from "./types.js";
@@ -601,12 +602,38 @@ export class AiAgentRunner {
     if (decision.action === "reply") {
       const sent = await this.options.send(interaction, decision.text);
       if (!sent) return this.handOff(interaction, agent, personaName, "No se pudo enviar la respuesta de la IA.", at, false);
-      await this.options.repository.updateMessageDetail(interaction.id, (item) => {
-        if (!item.metricoolRef) item.metricoolRef = {};
-        item.metricoolRef.aiAgent = { ...item.metricoolRef.aiAgent, repliedAt: at, personaName };
-        return true;
-      });
-      this.log("ai_agent_replied", { brandId: brand.id });
+      const promise = parsePromisedContact(decision.text, Date.parse(at));
+      if (promise) {
+        // Prometió que una persona lo contactará: el caso vuelve al equipo con su plazo.
+        await this.options.repository.updateInteraction(interaction.id, (item) => {
+          if (!item.metricoolRef) item.metricoolRef = {};
+          // También queda «pasada a una persona»: la IA no vuelve a responder esta conversación.
+          item.metricoolRef.aiAgent = {
+            ...item.metricoolRef.aiAgent,
+            repliedAt: at,
+            personaName,
+            handoffAt: at,
+            handoffReason: `Prometió que una persona lo contactará en ${promise.label}.`,
+            promise: { at, ...promise },
+          };
+          item.status = "escalated";
+          item.statusReason = {
+            code: "ai_promised_contact",
+            label: "La IA prometió contacto de una persona",
+            note: `Plazo: ${promise.label}`,
+            changedAt: at,
+            changedBy: { userId: "ai_agent", displayName: personaName },
+          };
+          item.audit.push({ id: randomUUID(), at, action: "escalated", actor: "workflow", detail: `Asistente IA: prometió que una persona contactará al cliente en ${promise.label}.`, metadata: { aiAgent: true, promisedDueAt: promise.dueAt } });
+        });
+      } else {
+        await this.options.repository.updateMessageDetail(interaction.id, (item) => {
+          if (!item.metricoolRef) item.metricoolRef = {};
+          item.metricoolRef.aiAgent = { ...item.metricoolRef.aiAgent, repliedAt: at, personaName };
+          return true;
+        });
+      }
+      this.log("ai_agent_replied", { brandId: brand.id, promised: Boolean(promise) });
       return "replied";
     }
     return this.handOff(interaction, agent, personaName, decision.reason, at, true, decision.notice, decision.askedData);
@@ -631,6 +658,7 @@ export class AiAgentRunner {
     if (notify && text) {
       notified = await this.options.send(interaction, text, { notice: true }).catch(() => false);
     }
+    const promise = notified ? parsePromisedContact(text, Date.parse(at)) : undefined;
     await this.options.repository.updateInteraction(interaction.id, (item) => {
       item.status = "escalated";
       item.statusReason = {
@@ -647,6 +675,8 @@ export class AiAgentRunner {
         handoffReason: reason.slice(0, 300),
         personaName,
         ...(askedData && notified ? { askedData: true } : {}),
+        // El mensaje de traspaso promete un plazo («te contactaremos en 30 minutos»).
+        ...(notified && promise ? { promise: { at, ...promise } } : {}),
       };
       const told = !notified ? "" : askedData ? " Le pidió sus datos al cliente para revisar el caso." : " Avisó al cliente que lo atenderá una persona.";
       item.audit.push({

@@ -3166,6 +3166,13 @@ input[type="search"]::-ms-clear { display: none; }
 .classification-tag--social { border-color: #e5484d; color: #e5484d; }
 .classification-tag--reclamo { color: #b4740a; }
 .classification-tag--sensible { color: var(--neo-fg); }
+/* Plazo de contacto prometido por la IA: ámbar mientras corre, rojo al vencer. */
+.classification-tag--promise { border-color: #f5a524; color: #b4740a; background: transparent; }
+:root[data-theme="dark"] .classification-tag--promise { color: #f5a524; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .classification-tag--promise { color: #f5a524; } }
+.classification-tag--promise.is-overdue { border-color: #e5484d; color: #fff; background: #e5484d; }
+.status-badge + .classification-tag--promise { display: inline-flex; margin-top: 4px; }
+.notification-item.is-overdue .notification-item__title strong { color: #e5484d; }
 
 /* ── Responder comentarios (rediseño, pedido del usuario, noviembre 2026) ─────────────────────
    Los comentarios se ven como en la red social: foto, nombre y el texto en una burbuja; el que se
