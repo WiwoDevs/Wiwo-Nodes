@@ -2590,6 +2590,7 @@ export function App({ onSignOut, sessionActor }: {
           <div className="content-page content-page--manual-inbox">
             <ManualManagementView
               surfaceKind={view === "manual-comments" ? "comment" : "dm"}
+              filtersScope={view}
               // Solo cuentas operativas: una marca desactivada no debe poder seleccionarse
               // para responder. Sigue apareciendo en Clientes para poder reactivarla.
               accounts={view === "manual-whatsapp" ? whatsappAccounts : socialAccounts}

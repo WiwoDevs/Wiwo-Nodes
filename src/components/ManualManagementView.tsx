@@ -10,7 +10,6 @@ import {
   ChatCenteredText,
   ChatCircleDots,
   CheckCircle,
-  FunnelSimple,
   ImageSquare,
   MagnifyingGlass,
   NotePencil,
@@ -46,6 +45,8 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { AccountFilter } from "./AccountFilter";
 import { confirmAction } from "../lib/confirm";
 import { lowValueRank } from "../lib/low-value";
+import { activeChatFilterCount, readChatFilters, saveChatFilters, sortChatEntries, type ChatFilters } from "../lib/chat-filters";
+import { ChatFiltersMenu } from "./ChatFiltersMenu";
 import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
@@ -98,6 +99,8 @@ export interface ManualManagementViewProps {
   heading?: { title: string; description: string };
   /** Controles extra junto al selector de cuenta (p. ej. Números de WhatsApp). */
   headerActions?: ReactNode;
+  /** Dónde se recuerdan los filtros de la lista (uno por vista: `manual-dms`, `manual-whatsapp`…). */
+  filtersScope?: string;
   /** Mensaje cuando no hay ninguna cuenta para elegir. */
   emptyAccounts?: { title: string; detail: string };
   /** WhatsApp: pedir al teléfono los mensajes anteriores del chat abierto. */
@@ -485,6 +488,7 @@ export function ManualManagementView({
   surfaceKind,
   heading,
   headerActions,
+  filtersScope,
   emptyAccounts,
   onLoadOlderMessages,
   isLoadingOlderMessages = false,
@@ -493,7 +497,6 @@ export function ManualManagementView({
   onLoadPresence,
   onTyping,
 }: ManualManagementViewProps) {
-  const [onlyUnread, setOnlyUnread] = useState(false);
   const [customerPresence, setCustomerPresence] = useState<"composing" | "recording" | null>(null);
   // "Escribiendo…" del equipo: cuándo se avisó por última vez y a qué chat.
   const typingSent = useRef<{ detail: InteractionDetail; at: number } | null>(null);
@@ -503,9 +506,12 @@ export function ManualManagementView({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [quoteCustomer, setQuoteCustomer] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [activeSurfaceId, setActiveSurfaceId] = useState<ManualSurfaceId>("all");
+  // Filtros de la lista (menú «Filtros»): estado, red y orden, recordados por navegador y vista.
+  // Lo predeterminado sigue siendo «Solo pendientes».
+  const scopeKey = filtersScope ?? surfaceKind ?? "manual";
+  const [filters, setFilters] = useState<ChatFilters>(() => readChatFilters(scopeKey));
+  const [activeSurfaceId, setActiveSurfaceId] = useState<ManualSurfaceId>(() => filters.surface as ManualSurfaceId);
   const [query, setQuery] = useState("");
-  const [onlyPending, setOnlyPending] = useState(true);
   // Lista de chats oculta para dar todo el ancho a la conversación (pedido del usuario, diciembre
   // 2026). Se recuerda por navegador y solo aplica con un chat abierto.
   const [listHidden, setListHidden] = useState(() => {
@@ -592,12 +598,13 @@ export function ManualManagementView({
     ];
   }, [accountInteractions, allowedKinds, postSummaries, selectedAccount, surfaceKind]);
 
+  // Al cambiar de vista o de cuenta se vuelve a lo recordado (la red cae en "Todos" si la cuenta no la tiene).
   useEffect(() => {
-    setActiveSurfaceId("all");
+    const remembered = readChatFilters(scopeKey);
+    setFilters(remembered);
+    setActiveSurfaceId(remembered.surface as ManualSurfaceId);
     setQuery("");
-    setOnlyPending(true);
-    setOnlyUnread(false);
-  }, [selectedAccountId]);
+  }, [scopeKey, selectedAccountId]);
 
   useEffect(() => {
     if (!surfaceTabs.some((tab) => tab.id === activeSurfaceId)) setActiveSurfaceId("all");
@@ -607,6 +614,10 @@ export function ManualManagementView({
   // Con la vista fijada en comentarios, incluso "Todos" agrupa por publicación.
   const isCommentSurface = surfaceKind === "comment" || activeTab.kind === "comment";
   const hasWhatsAppChats = accountInteractions.some((interaction) => interaction.platform === "whatsapp");
+  const effectiveStatus = filters.status === "unread" && !hasWhatsAppChats ? "pending" : filters.status;
+  // WhatsApp no tiene plazo de Meta: ahí "plazo que vence antes" no ordena nada.
+  const hasMetaWindow = accountInteractions.some((interaction) => interaction.platform !== "whatsapp");
+  const sortOrder = filters.sort === "deadline" && !hasMetaWindow ? "recent" : filters.sort;
   const unreadChats = useMemo(() => new Set(accountInteractions
     .filter((interaction) => (interaction.conversationSummary?.unreadCount ?? 0) > 0)
     .map((interaction) => interaction.contactKey || interaction.id)).size, [accountInteractions]);
@@ -624,9 +635,9 @@ export function ManualManagementView({
         postCommentsPostKey === selectedPostKey ? postComments : [],
       )
       : buildEntries(accountInteractions, activeTab);
-    return sourceEntries.filter((entry) => {
-      if (onlyPending && entry.pendingCount === 0) return false;
-      if (onlyUnread && !entry.unreadCount) return false;
+    const filtered = sourceEntries.filter((entry) => {
+      if (effectiveStatus === "pending" && entry.pendingCount === 0) return false;
+      if (effectiveStatus === "unread" && !entry.unreadCount) return false;
       if (!normalizedQuery) return true;
       const searchable = normalizeSearch(entry.items.map((interaction) => [
         interaction.customerName,
@@ -637,12 +648,23 @@ export function ManualManagementView({
       ].join(" ")).join(" ") + ` ${entry.postSummary?.postContext.caption ?? ""}`);
       return searchable.includes(normalizedQuery);
     });
+    // Orden elegido; lo de poco valor y el posible spam quedan al final en cualquier orden.
+    return sortChatEntries(filtered.map((entry) => ({
+      entry,
+      target: entry.target,
+      latest: entry.latest,
+      items: entry.items,
+      pendingCount: entry.pendingCount,
+      isPost: Boolean(entry.postId),
+      sortAt: entry.postId ? entry.postSortAt ?? entry.latest.receivedAt : entry.latest.receivedAt,
+      noisePendingCount: entry.postSummary?.noisePendingCount,
+    })), sortOrder).map((item) => item.entry);
   }, [
     accountInteractions,
     activeTab,
+    effectiveStatus,
     isCommentSurface,
-    onlyPending,
-    onlyUnread,
+    sortOrder,
     postComments,
     postCommentsPostKey,
     postSummaries,
@@ -870,10 +892,26 @@ export function ManualManagementView({
     void onSelectInteraction(entry.target);
   };
 
+  const rememberFilters = (next: ChatFilters) => {
+    setFilters(next);
+    saveChatFilters(scopeKey, next);
+  };
+
   const requestSurfaceChange = async (surfaceId: ManualSurfaceId) => {
     if (surfaceId === activeSurfaceId || !(await confirmDiscardDraft())) return;
     setDirty(false);
     setActiveSurfaceId(surfaceId);
+    rememberFilters({ ...filters, surface: surfaceId });
+  };
+
+  /** Cambios del menú «Filtros»: cambiar de red puede ocultar el chat abierto, así que pide confirmar el borrador. */
+  const requestFiltersChange = async (next: ChatFilters) => {
+    if (next.surface !== activeSurfaceId) {
+      if (!(await confirmDiscardDraft())) return;
+      setDirty(false);
+      setActiveSurfaceId(next.surface as ManualSurfaceId);
+    }
+    rememberFilters(next);
   };
 
   const requestClearSelection = async () => {
@@ -1157,26 +1195,15 @@ export function ManualManagementView({
                     aria-label={activeTab.kind === "comment" ? "Buscar publicaciones" : "Buscar persona o mensaje"}
                   />
                 </label>
-                <button
-                  className={`manual-inbox-pending-filter${onlyPending ? " is-active" : ""}`}
-                  type="button"
-                  aria-pressed={onlyPending}
-                  onClick={() => setOnlyPending((current) => !current)}
-                >
-                  <FunnelSimple size={15} weight="bold" aria-hidden="true" />
-                  Solo pendientes
-                </button>
-                {hasWhatsAppChats ? (
-                  <button
-                    className={`manual-inbox-pending-filter${onlyUnread ? " is-active" : ""}`}
-                    type="button"
-                    aria-pressed={onlyUnread}
-                    onClick={() => setOnlyUnread((current) => !current)}
-                    title="Chats con mensajes del cliente que nadie del equipo abrió todavía"
-                  >
-                    No leídos{unreadChats ? ` (${unreadChats})` : ""}
-                  </button>
-                ) : null}
+                <ChatFiltersMenu
+                  value={{ status: effectiveStatus, surface: activeSurfaceId, sort: sortOrder }}
+                  onChange={(next) => void requestFiltersChange(next)}
+                  networks={surfaceTabs.map((tab) => ({ id: tab.id, label: tab.label, platform: tab.platform, count: tab.count }))}
+                  showUnread={hasWhatsAppChats}
+                  unreadCount={unreadChats}
+                  posts={isCommentSurface}
+                  showDeadline={hasMetaWindow}
+                />
               </div>
 
               <div className="manual-inbox-contact-list" aria-busy={isLoadingPosts && isCommentSurface}>
@@ -1278,8 +1305,17 @@ export function ManualManagementView({
                     <CheckCircle size={28} weight="duotone" aria-hidden="true" />
                     <strong>{isCommentSurface ? "No hay publicaciones para este filtro" : "No hay conversaciones para este filtro"}</strong>
                     <p>{isCommentSurface
-                      ? "Prueba otra cuenta, búsqueda o muestra también los posts sin pendientes."
-                      : "Prueba otra superficie, búsqueda o muestra también las respondidas."}</p>
+                      ? "Prueba otra cuenta, otra búsqueda o cambia los filtros para ver también los posts sin pendientes."
+                      : "Prueba otra búsqueda o cambia los filtros para ver también las respondidas."}</p>
+                    {activeChatFilterCount({ status: effectiveStatus, surface: activeSurfaceId, sort: sortOrder }) ? (
+                      <button
+                        type="button"
+                        className="manual-inbox-empty__clear"
+                        onClick={() => void requestFiltersChange({ status: "all", surface: "all", sort: "recent" })}
+                      >
+                        Limpiar filtros
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
