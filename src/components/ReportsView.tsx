@@ -400,13 +400,6 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
         </dl>
       </details>
 
-      {!selected && report && totals.reglas ? (
-        <p className="reports-info" role="note">
-          <Info size={16} weight="fill" aria-hidden="true" />
-          <span>{clasificacionTexto(totals)}</span>
-        </p>
-      ) : null}
-
       {selected ? (
         <BrandDetail brand={selected} label={report?.label ?? ""} volumen={volumen} onBack={() => setSelectedBrandId(null)} />
       ) : (

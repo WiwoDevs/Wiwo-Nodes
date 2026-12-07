@@ -208,9 +208,6 @@ export function ClientsDashboard({
         <div>
           <span className="panel-kicker">Mensajes recibidos</span>
           <h2 id="clients-dashboard-title">{range ? periodTitle(mode, range.from, range.to) : "Elige un período"}</h2>
-          <p>
-            Entrantes sincronizados desde Metricool, por día UTC. {scope === "sac" ? "Solo las redes marcadas «En SAC»." : "Todas las redes de las cuentas visibles."}
-          </p>
         </div>
         <div className="clients-period" role="group" aria-label="Período">
           <div className="clients-period__modes" role="radiogroup" aria-label="Tipo de período">
