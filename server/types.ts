@@ -199,6 +199,8 @@ export interface ActorContext {
   email?: string;
   /** Ajuste individual de WhatsApp (`user_access.whatsapp_enabled`); ausente = activado. */
   whatsappEnabled?: boolean;
+  /** Foto de la cuenta de Google de la sesión; solo la usa `GET /api/me/picture`. */
+  pictureUrl?: string;
 }
 
 /**

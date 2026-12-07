@@ -1649,6 +1649,7 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 .brand-avatar,
 .manual-inbox-contact__avatar,
 .manual-inbox-conversation-header__avatar { overflow: hidden; }
+.profile-avatar.has-picture { overflow: hidden; padding: 0; background: var(--neo-muted); }
 .profile-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .manual-inbox-conversation-header__avatar.has-media { overflow: hidden; border-radius: 10px; background: var(--neo-muted); }
 .manual-inbox-conversation-header__avatar.has-media img { width: 100%; height: 100%; object-fit: cover; }
@@ -2580,10 +2581,13 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   .critical-alert__button span { display: none; }
   .critical-alert__popover { position: fixed; top: 64px; right: 12px; left: 12px; width: auto; }
 }
+/* El contador va sobre la esquina del botón, no sobre la campana: con «30+» la tapaba
+   (reporte del usuario, diciembre 2026). */
 .notification-button__count {
   position: absolute;
-  top: 3px;
-  right: 1px;
+  z-index: 1;
+  top: -5px;
+  left: 20px;
   display: grid;
   min-width: 17px;
   height: 17px;

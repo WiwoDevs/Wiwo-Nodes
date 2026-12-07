@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { SignOut } from "@phosphor-icons/react";
 import type { SessionActor } from "../types";
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
+
 const ROLE_LABEL: Record<SessionActor["role"], string> = {
   admin: "Admin",
   supervisor: "Supervisor",
@@ -31,6 +33,10 @@ export function ProfileMenu({ actor, onSignOut }: ProfileMenuProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const initial = (actor.displayName.trim().charAt(0) || "?").toLocaleUpperCase("es");
+  // Foto de la cuenta de Google (la sirve la API); si no hay o no carga, queda la inicial.
+  const [pictureFailed, setPictureFailed] = useState(false);
+  const pictureUrl = actor.hasPicture && !pictureFailed ? `${API_BASE}/me/picture?u=${encodeURIComponent(actor.userId)}` : undefined;
+  useEffect(() => setPictureFailed(false), [actor.userId, actor.hasPicture]);
 
   useEffect(() => {
     if (!open) return;
@@ -66,14 +72,16 @@ export function ProfileMenu({ actor, onSignOut }: ProfileMenuProps) {
       <button
         ref={buttonRef}
         type="button"
-        className="profile-avatar"
+        className={`profile-avatar${pictureUrl ? " has-picture" : ""}`}
         aria-label={`Perfil de ${actor.displayName}`}
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
       >
-        {initial}
+        {pictureUrl ? (
+          <img className="profile-avatar-img" src={pictureUrl} alt="" referrerPolicy="no-referrer" onError={() => setPictureFailed(true)} />
+        ) : initial}
       </button>
       {open ? (
         <div className="profile-popover" id={menuId} role="dialog" aria-label="Perfil">

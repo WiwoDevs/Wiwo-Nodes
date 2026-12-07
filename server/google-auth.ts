@@ -22,6 +22,7 @@ import {
   type IdentityService,
   type SessionUser,
 } from "./identity.js";
+import { isGooglePictureUrl } from "./google-picture.js";
 
 const FLOW_TTL_MS = 10 * 60 * 1_000;
 
@@ -44,7 +45,7 @@ export function createGoogleIdentity(config: IdentityConfig, client?: GoogleOAut
   const signer = createSigner(config.sessionSecret);
 
   function sessionCookie(user: SessionUser): string {
-    return signer.seal({ uid: user.uid, email: user.email, name: user.name, exp: Date.now() + config.sessionTtlMs });
+    return signer.seal({ uid: user.uid, email: user.email, name: user.name, ...(user.picture ? { picture: user.picture } : {}), exp: Date.now() + config.sessionTtlMs });
   }
 
   return {
@@ -97,6 +98,7 @@ export function createGoogleIdentity(config: IdentityConfig, client?: GoogleOAut
           uid: `google:${String(payload.sub ?? payload.email)}`,
           email: normalizeEmail(payload.email),
           name: typeof payload.name === "string" ? payload.name : null,
+          picture: isGooglePictureUrl(payload.picture) ? payload.picture : null,
         };
         const allowed = await findAllowedUser(config, user.email, user.name);
         const actor = resolveActorFromAllowedUser(allowed, user, config, "google");
@@ -105,11 +107,16 @@ export function createGoogleIdentity(config: IdentityConfig, client?: GoogleOAut
     },
 
     async resolveActor(cookieValue) {
-      const session = signer.open<{ uid: string; email: string; name: string | null }>(cookieValue);
+      const session = signer.open<{ uid: string; email: string; name: string | null; picture?: string }>(cookieValue);
       if (!session || typeof session.email !== "string" || typeof session.uid !== "string") {
         throw new IdentityError(401, "SESSION_INVALID", "La sesión expiró o fue revocada. Inicia sesión de nuevo.");
       }
-      const user: SessionUser = { uid: session.uid, email: session.email, name: session.name ?? null };
+      const user: SessionUser = {
+        uid: session.uid,
+        email: session.email,
+        name: session.name ?? null,
+        picture: isGooglePictureUrl(session.picture) ? session.picture : null,
+      };
       // Se relee la allowlist en cada solicitud: quitar a alguien corta su sesión de inmediato.
       const allowed = await findAllowedUser(config, user.email, user.name);
       return resolveActorFromAllowedUser(allowed, user, config, "google");
