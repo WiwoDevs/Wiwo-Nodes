@@ -40,6 +40,7 @@ import { TeamClientsView } from "./components/TeamClientsView";
 import { AiAgentView } from "./components/AiAgentView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
 import { NotificationsMenu } from "./components/NotificationsMenu";
+import { CriticalAlert } from "./components/CriticalAlert";
 import { buildNotifications } from "./lib/notifications";
 import { readChatFilters, sortPostComments } from "./lib/chat-filters";
 import { SettingsView } from "./components/SettingsView";
@@ -2296,7 +2297,7 @@ export function App({ onSignOut, sessionActor }: {
    * publicación o DM WhatsApp), con la cuenta elegida y el chat abierto, en vez del panel de detalle
    * (pedido del usuario, diciembre 2026). Si la persona no puede abrir esa sección, usa el panel.
    */
-  async function openInteractionInChat(interaction: Interaction) {
+  async function openInteractionInChat(interaction: Pick<Interaction, "id" | "platform" | "kind" | "accountId">) {
     const destination: ViewId = interaction.platform === "whatsapp"
       ? "manual-whatsapp"
       : interaction.kind === "dm" ? "manual-dms" : "manual-comments";
@@ -2412,6 +2413,7 @@ export function App({ onSignOut, sessionActor }: {
             <SoundToggle />
             <button className="icon-button theme-toggle" aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} title={theme === "dark" ? "Modo claro" : "Modo oscuro"} onClick={toggleTheme}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>
             <button className="icon-button" aria-label="Buscar conversaciones" onClick={() => navigateToView("interactions")}><MagnifyingGlass size={19} /></button>
+            <CriticalAlert onOpen={(item) => { void openInteractionInChat(item); }} />
             <NotificationsMenu
               items={notifications.items}
               unreadCount={notifications.unreadCount}

@@ -129,6 +129,56 @@ export interface SmartDisplayData {
 
 const emptyThemes = (): Record<SmartTheme, number> => ({ social: 0, reclamo: 0, sensible: 0, general: 0, positivo: 0, menciones: 0, otros: 0 });
 
+/** Un caso crítico abierto para la alerta de la barra superior (sin el texto del mensaje). */
+export interface OpenCriticalCase {
+  id: string;
+  brandId: string;
+  brandName: string;
+  accountId: string;
+  channel: Interaction["channel"];
+  type: Interaction["type"];
+  customerName: string;
+  /** Palabra gatillo que lo hizo crítico. */
+  trigger: string;
+  createdAt: string;
+}
+
+/**
+ * Alerta de críticos (pedido del usuario, diciembre 2026: «una alerta que parpadee y que no se vaya
+ * hasta que los mensajes se hayan respondido», para todos y todas las cuentas): los mismos críticos
+ * abiertos del Smart Display (palabra gatillo, últimos 7 días, uno por conversación, el más
+ * reciente), de las cuentas visibles y activas, sin registros a mano ni historial importado. Un
+ * caso deja de estar aquí en cuanto alguien lo responde o lo resuelve. Del más reciente al más antiguo.
+ */
+export function openCriticalCases(input: { brands: Brand[]; interactions: Interaction[]; now?: Date }): OpenCriticalCase[] {
+  const now = input.now ?? new Date();
+  const brands = new Map(input.brands.filter((brand) => brand.active && brand.account.active).map((brand) => [brand.id, brand]));
+  const since = now.getTime() - 7 * 24 * 60 * 60_000;
+  const latest = new Map<string, { item: Interaction; trigger: string }>();
+  for (const item of input.interactions) {
+    if (!brands.has(item.brandId) || item.source === "planilla" || isImportedHistory(item)) continue;
+    if (Date.parse(item.createdAt) < since) continue;
+    const trigger = criticalReasonOf(item);
+    if (!trigger) continue;
+    const key = `${item.accountId}:${conversationKey(item)}`;
+    const current = latest.get(key);
+    if (!current || Date.parse(item.createdAt) > Date.parse(current.item.createdAt)) latest.set(key, { item, trigger });
+  }
+  return [...latest.values()]
+    .sort((left, right) => Date.parse(right.item.createdAt) - Date.parse(left.item.createdAt) || right.item.id.localeCompare(left.item.id))
+    .map(({ item, trigger }) => ({
+      id: item.id,
+      brandId: item.brandId,
+      brandName: brands.get(item.brandId)?.name ?? item.brandId,
+      accountId: item.accountId,
+      channel: item.channel,
+      type: item.type,
+      customerName: item.customerName,
+      trigger,
+      createdAt: item.createdAt,
+    }));
+}
+
 /**
  * Cifras del Smart Display. `brands` son las cuentas visibles del alcance (ya filtradas por En SAC
  * si corresponde); `interactions` las de esas cuentas. Los temas cuentan lo recibido en el período;

@@ -1034,6 +1034,27 @@ export async function loadInboxChanges(since: string): Promise<InboxChanges> {
 /** URL de los avisos en vivo de la bandeja (Server-Sent Events). */
 export const INBOX_STREAM_URL = `${API_BASE}/inbox/stream`;
 
+/** Caso crítico abierto de la alerta de la barra superior (GET /api/inbox/critical). */
+export interface OpenCriticalCase {
+  id: string;
+  brandId: string;
+  brandName: string;
+  accountId: string;
+  platform: Interaction["platform"];
+  kind: Interaction["kind"];
+  customerName: string;
+  trigger: string;
+  createdAt: string;
+}
+
+export async function getOpenCriticalCases(): Promise<OpenCriticalCase[]> {
+  const response = await fetchJson<{ data: Array<Omit<OpenCriticalCase, "platform" | "kind"> & { channel: Interaction["platform"]; type: Interaction["kind"] }> }>(
+    "/inbox/critical",
+    { cache: "no-store" },
+  );
+  return response.data.map(({ channel, type, ...item }) => ({ ...item, platform: channel, kind: type }));
+}
+
 export async function loadInboxData(): Promise<InboxData> {
   const noStore: RequestInit = { cache: "no-store" };
   const activityFrom = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
