@@ -19,6 +19,7 @@ import {
   Check,
   Clock,
   FacebookLogo,
+  WhatsappLogo,
   Globe,
   HandWaving,
   InstagramLogo,
@@ -143,7 +144,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
   const pickerOptions = useMemo(() => (overview?.agents ?? []).map((item) => ({
     id: item.agent.brandId,
     name: item.brandName,
-    state: stateLabel(item.agent, overview?.sendsAllowed ?? false),
+    state: stateLabel(item.agent, item.sendsAllowed ?? overview?.sendsAllowed ?? false),
   })), [overview]);
 
   const update = (change: (agent: BrandAiAgentConfig) => void) => setDraft((current) => {
@@ -163,7 +164,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
     if (!draft || !selected || !overview) return;
     if (draft.enabled && !selected.agent.enabled && !(await confirmAction({
       title: `¿Encender las respuestas automáticas de ${selected.brandName}?`,
-      message: overview.sendsAllowed
+      message: (selected.sendsAllowed ?? overview.sendsAllowed)
         ? "La IA responderá sola los mensajes directos nuevos con esta personalidad y pasará a una persona lo delicado o lo que no sepa. Cada respuesta queda registrada."
         : "El servidor no permite envíos automáticos: la IA quedará en modo práctica y dejará escrito en cada chat lo que habría respondido, sin enviar nada.",
       confirmLabel: "Encender",
@@ -176,7 +177,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
         sendsAllowed: result.sendsAllowed,
         agents: current.agents.map((item) => item.agent.brandId === result.agent.brandId ? { ...item, agent: result.agent } : item),
       });
-      onToast({ tone: "success", title: "Asistente guardado", detail: `${selected.brandName}: ${stateLabel(result.agent, result.sendsAllowed).text.toLocaleLowerCase("es")}.` });
+      onToast({ tone: "success", title: "Asistente guardado", detail: `${selected.brandName}: ${stateLabel(result.agent, selected.sendsAllowed ?? result.sendsAllowed).text.toLocaleLowerCase("es")}.` });
     } catch (error) {
       onToast({ tone: "warning", title: "No se pudo guardar", detail: error instanceof Error ? error.message : "Error desconocido." });
     } finally {
@@ -245,7 +246,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
   );
   const toggleSection = (id: SectionId) => setOpenSection((current) => (current === id ? null : id));
 
-  const sendsAllowed = overview?.sendsAllowed ?? false;
+  const sendsAllowed = selected?.sendsAllowed ?? overview?.sendsAllowed ?? false;
   const draftState = draft ? stateLabel(draft, sendsAllowed) : null;
   const timing = draft?.timing ?? TIMING_DEFAULTS;
   const request = draft?.dataRequest ?? DATA_REQUEST_DEFAULTS;
@@ -290,7 +291,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
         </div>
       ) : loading ? <p className="comment-dm__status"><BusyOrb /> Cargando marcas…</p> : null}
 
-      {overview && !overview.agents.length ? <p className="cdm-empty">No hay marcas con Instagram o Facebook.</p> : null}
+      {overview && !overview.agents.length ? <p className="cdm-empty">No hay marcas con Instagram, Facebook o WhatsApp.</p> : null}
 
       {draft && selected && draftState ? (
         <div className="cdm-layout">
@@ -318,7 +319,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
               <div className="aia-master__channels">
                 <span>Redes</span>
                 <div className="cdm-segmented cdm-segmented--small" role="group" aria-label="Redes en que responde">
-                  {(["instagram", "facebook"] as const).map((channel) => {
+                  {(selected.channels?.length ? selected.channels : (["instagram", "facebook"] as const)).map((channel) => {
                     const on = draft.channels.includes(channel);
                     return (
                       <button
@@ -329,13 +330,13 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
                         onClick={() => update((agent) => { agent.channels = on ? agent.channels.filter((item) => item !== channel) : [...new Set([...agent.channels, channel])]; })}
                       >
                         {on ? <Check size={12} weight="bold" aria-hidden="true" /> : null}
-                        {channel === "instagram" ? <InstagramLogo size={14} weight="fill" aria-hidden="true" /> : <FacebookLogo size={14} weight="fill" aria-hidden="true" />}
-                        {channel === "instagram" ? "Instagram" : "Facebook"}
+                        {channel === "instagram" ? <InstagramLogo size={14} weight="fill" aria-hidden="true" /> : channel === "facebook" ? <FacebookLogo size={14} weight="fill" aria-hidden="true" /> : <WhatsappLogo size={14} weight="fill" aria-hidden="true" />}
+                        {channel === "instagram" ? "Instagram" : channel === "facebook" ? "Facebook" : "WhatsApp"}
                       </button>
                     );
                   })}
                 </div>
-                <small>Nunca WhatsApp.</small>
+                {selected.channels?.includes("whatsapp") ? <small>WhatsApp: solo los chats de WiWO Talk.</small> : null}
               </div>
               {!selected.aiAllowed ? (
                 <p className="cdm-notice cdm-notice--warn cdm-master__notice" role="status">

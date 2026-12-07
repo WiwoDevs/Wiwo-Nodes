@@ -42,8 +42,19 @@ import type { SacFlowRepository } from "./repository-contract.js";
 import type { AgentDataField, Brand, BrandAiAgent, BrandAiAgentTiming, Channel, Interaction, Workflow } from "./types.js";
 
 export const AGENT_PROMPT_VERSION = "sac-agent-v1";
-/** Redes donde responde por ahora: mensajes directos de Meta (WhatsApp y comentarios, no). */
-export const AGENT_CHANNELS: Channel[] = ["instagram", "facebook"];
+/**
+ * Redes donde responde mensajes directos: Instagram, Facebook y WhatsApp (pedido del usuario,
+ * diciembre 2026). En WhatsApp, solo las conversaciones de WiWO Talk: el número vinculado
+ * directamente (Baileys) nunca envía solo, porque WhatsApp puede bloquearlo.
+ */
+export const AGENT_CHANNELS: Channel[] = ["instagram", "facebook", "whatsapp"];
+/** Redes de Meta (respuesta privada a comentarios). */
+export const AGENT_META_CHANNELS: Channel[] = ["instagram", "facebook"];
+
+/** El asistente puede responder esta conversación de WhatsApp: solo si llega por WiWO Talk. */
+export function agentWhatsAppAllowed(interaction: Pick<Interaction, "channel" | "metricoolRef">): boolean {
+  return interaction.channel !== "whatsapp" || interaction.metricoolRef?.whatsapp?.provider === "wiwo_talk";
+}
 /** Nunca contesta algo más viejo que esto, aunque siga en el plazo de Meta. */
 const MAX_AGE_MS = 24 * 60 * 60_000;
 /** Casos que mira por pasada y marca (los demás quedan para la siguiente). */
@@ -477,6 +488,9 @@ export function agentCandidates(
     const ordered = [...items].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
     const latest = ordered.at(-1);
     if (!latest || latest.direction !== "inbound" || latest.type !== "dm" || !channels.has(latest.channel)) continue;
+    if (!agentWhatsAppAllowed(latest)) continue;
+    // El historial antiguo de WhatsApp que se importa nunca se contesta.
+    if (latest.metricoolRef?.whatsapp?.history) continue;
     if (!["new", "pending", "drafted"].includes(latest.status)) continue;
     if (latest.assignedTo && !assignedFallbackReached(latest, agent, now, workflow)) continue;
     if (latest.metricoolRef?.aiAgent) continue;
@@ -497,8 +511,11 @@ export function agentCandidates(
 export interface AgentRunnerOptions {
   repository: SacFlowRepository;
   provider: () => AiProvider | undefined;
-  /** El servidor permite envíos automáticos por Metricool (si no, modo práctica). */
-  canSend: () => boolean;
+  /**
+   * El servidor permite envíos automáticos para esta conversación (si no, modo práctica): por
+   * Metricool en Instagram/Facebook, por WiWO Talk en WhatsApp.
+   */
+  canSend: (interaction: Interaction) => boolean;
   /**
    * Envía por la ruta de respuesta (actor de servicio). Devuelve si salió. `notice`: es el aviso fijo
    * al pasar el caso al equipo (traspaso o pedido de datos), que puede salir aunque el caso sea delicado.
@@ -583,7 +600,7 @@ export class AiAgentRunner {
     const personaName = agent.persona.name || brand.name;
 
     // Modo práctica: el servidor no permite envíos automáticos. Se deja escrito, sin tocar el caso.
-    if (!this.options.canSend()) {
+    if (!this.options.canSend(interaction)) {
       await this.options.repository.updateMessageDetail(interaction.id, (item) => {
         if (!item.metricoolRef || item.metricoolRef.aiAgent) return false;
         item.metricoolRef.aiAgent = decision.action === "reply"

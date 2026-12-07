@@ -479,7 +479,7 @@ export const userPermissionsSchema = z.object({
 /** Asistente IA de una marca (personalidad, mensajes por defecto y si responde solo). */
 export const brandAiAgentSchema = z.object({
   enabled: z.boolean(),
-  channels: z.array(z.enum(["instagram", "facebook"])).max(2).default(["instagram", "facebook"]),
+  channels: z.array(z.enum(["instagram", "facebook", "whatsapp"])).max(3).default(["instagram", "facebook", "whatsapp"]),
   persona: z.object({
     name: z.string().trim().max(60).default(""),
     tone: z.string().trim().max(300).default(""),
