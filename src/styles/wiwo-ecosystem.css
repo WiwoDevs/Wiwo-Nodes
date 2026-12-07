@@ -2504,6 +2504,11 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 
 /* ── Campana de notificaciones: mensajes, comentarios y reseñas nuevas ───────────────── */
 .notifications-menu { position: relative; display: flex; }
+/* Los contenedores de la campana y del perfil no son vidrio: la regla genérica [class*="menu"]
+   de styles.css les ponía un desenfoque que, con Navidad, dibujaba un cuadrado oscuro sobre la
+   guirnalda (reporte del usuario, diciembre 2026). El vidrio queda en sus paneles. */
+.notifications-menu,
+.profile-menu { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* Alerta de críticos (pedido del usuario, diciembre 2026): roja, parpadea mientras haya mensajes
    críticos sin responder y no se puede cerrar; quieta con movimiento reducido. */
