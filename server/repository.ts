@@ -40,6 +40,7 @@ import {
   shouldReplaceMetricoolContent,
 } from "./metricool-content.js";
 import { summarizeResponseTimes } from "./response-time.js";
+import { buildInteractionStats } from "./figures.js";
 import { assertCatalogBrandsPreserved } from "./catalog-store.js";
 
 const persistedStoreSchema = z.object({
@@ -1165,81 +1166,8 @@ export class JsonRepository implements SacFlowRepository {
 
   async stats(filters: InteractionFilters = {}): Promise<InteractionStats> {
     const store = await this.snapshot();
-    const items = fromActiveBrands(store.interactions, store)
-      .filter((interaction) => matchesInteraction(interaction, filters))
-      // El historial importado de WhatsApp es contexto, no trabajo: no infla el Resumen SAC.
-      .filter((interaction) => !isImportedHistory(interaction));
-    const inboundItems = items.filter((item) => item.direction === "inbound");
-    const pendingStatuses = new Set(["new", "pending", "drafted"]);
-    const replied = inboundItems.filter((item) => item.status === "replied").length;
-    const responseTimes = summarizeResponseTimes(inboundItems);
-
-    const byBrand = store.brands
-      // Una marca desactivada no debe ocupar una fila con ceros en el rendimiento.
-      .filter((brand) => brand.active && brand.account.active)
-      .filter((brand) => !filters.brandId || brand.id === filters.brandId)
-      .filter((brand) => !filters.brandIds || filters.brandIds.includes(brand.id))
-      .map((brand) => {
-        const brandItems = items.filter((item) => item.brandId === brand.id);
-        return {
-          brandId: brand.id,
-          brandName: brand.name,
-          total: brandItems.length,
-          dms: brandItems.filter((item) => item.type === "dm").length,
-          comments: brandItems.filter((item) => item.type === "comment").length,
-          reviews: brandItems.filter((item) => item.type === "review").length,
-          pending: brandItems.filter((item) => pendingStatuses.has(item.status)).length,
-          replied: brandItems.filter((item) => item.direction === "inbound" && item.status === "replied").length,
-          // Cada marca reporta su propio tiempo: antes la vista repetía el valor global en todas las filas.
-          ...(({ medianMinutes, averageMinutes, sampleSize }) => ({
-            medianResponseMinutes: medianMinutes,
-            averageResponseMinutes: averageMinutes,
-            responseSampleSize: sampleSize,
-          }))(summarizeResponseTimes(brandItems)),
-        };
-      })
-      .sort((left, right) => right.total - left.total || left.brandName.localeCompare(right.brandName));
-
-    return {
-      generatedAt: new Date().toISOString(),
-      total: items.length,
-      dms: items.filter((item) => item.type === "dm").length,
-      comments: items.filter((item) => item.type === "comment").length,
-      reviews: items.filter((item) => item.type === "review").length,
-      pending: items.filter((item) => pendingStatuses.has(item.status)).length,
-      replied,
-      escalated: items.filter((item) => item.status === "escalated").length,
-      automatedResponses: items.filter((item) =>
-        item.audit.some((entry) => entry.action === "reply_sent" && entry.actor === "workflow"),
-      ).length,
-      automationEvaluated: items.filter((item) => Boolean(item.automation)).length,
-      automationScope: items.filter((item) =>
-        Boolean(item.automation)
-        || (item.direction === "inbound" && ["new", "pending", "drafted", "escalated"].includes(item.status)),
-      ).length,
-      autoReplyCandidates: items.filter((item) => item.automation?.recommendedRoute === "auto_reply").length,
-      humanReviewRequired: items.filter((item) => item.automation?.effectiveRoute === "human_review").length,
-      knowledgeBlocked: items.filter((item) =>
-        item.automation?.knowledge.status === "missing"
-        || item.automation?.knowledge.status === "live_source_required",
-      ).length,
-      responseRate: inboundItems.length ? Math.round((replied / inboundItems.length) * 1000) / 10 : 0,
-      averageResponseMinutes: responseTimes.averageMinutes,
-      medianResponseMinutes: responseTimes.medianMinutes,
-      responseSampleSize: responseTimes.sampleSize,
-      byChannel: Object.fromEntries(
-        CHANNELS.map((channel) => [channel, items.filter((item) => item.channel === channel).length]),
-      ) as InteractionStats["byChannel"],
-      byStatus: {
-        new: items.filter((item) => item.status === "new").length,
-        pending: items.filter((item) => item.status === "pending").length,
-        drafted: items.filter((item) => item.status === "drafted").length,
-        replied: items.filter((item) => item.status === "replied").length,
-        escalated: items.filter((item) => item.status === "escalated").length,
-        resolved: items.filter((item) => item.status === "resolved").length,
-      },
-      byBrand,
-    };
+    const items = fromActiveBrands(store.interactions, store).filter((interaction) => matchesInteraction(interaction, filters));
+    return buildInteractionStats(store.brands, items, filters);
   }
 }
 

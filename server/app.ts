@@ -162,6 +162,7 @@ import {
 } from "./ai-agent.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { buildSmartDisplay, criticalReasonOf, openCriticalCases } from "./smart-display.js";
+import { santiagoDayStart, sacNetworkScope } from "./figures.js";
 
 /** La alerta de críticos permite archivar los de más de 7 días. */
 const CRITICAL_ARCHIVE_AFTER_MS = 7 * 24 * 60 * 60_000;
@@ -636,6 +637,14 @@ const XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreads
 
 function operationalInteractionFilters(actor: ActorContext, brands: Brand[], filters: InteractionFilters): InteractionFilters {
   return { ...scopedInteractionFilters(actor, brands, filters), excludeSources: OPERATIONAL_EXCLUDED_SOURCES };
+}
+
+/**
+ * Quien tiene WhatsApp apagado (Usuarios y roles) no ve DM WhatsApp: sus chats tampoco cuentan en
+ * su Inicio, el menú, la Bandeja ni la campana, igual que en la alerta de críticos.
+ */
+function withoutDisabledWhatsApp<T extends { channel: Interaction["channel"] }>(actor: ActorContext, rows: T[]): T[] {
+  return actor.whatsappEnabled === false ? rows.filter((row) => row.channel !== "whatsapp") : rows;
 }
 
 function filterBrandsForActor(actor: ActorContext, brands: Brand[]): Brand[] {
@@ -3691,9 +3700,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       if (item) keys.add(contactKeyFor(item));
     }
     // El ruido se mide sobre toda la bandeja visible: la repetición y la coordinación cruzan personas.
-    const contacts = keys.size
+    const contacts = withoutDisabledWhatsApp(actor, keys.size
       ? groupInboxContacts(visible.filter((item) => keys.has(contactKeyFor(item))), detectNoise(visible))
-      : [];
+      : []);
     return {
       data: { revision: changes.revision, full: false, contacts },
       meta: apiMeta(config),
@@ -3824,7 +3833,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     assertDateRange(filters.from, filters.to);
     const snapshot = await repository.snapshotCatalog();
     const scopedFilters = operationalInteractionFilters(actor, snapshot.brands, filters);
-    const contacts = await cachedInboxContacts(scopedFilters);
+    const contacts = withoutDisabledWhatsApp(actor, await cachedInboxContacts(scopedFilters));
     const total = contacts.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const offset = (page - 1) * pageSize;
@@ -4818,14 +4827,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const marked = visible.filter((brand) => brand.account.sacChannels?.length);
     const brands = query.scope === "sac" && marked.length ? marked : visible;
     const now = new Date();
-    const santiagoMidnight = (() => {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
-        .formatToParts(now).map((part) => [part.type, part.value]));
-      const localAsUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour) % 24, Number(parts.minute), Number(parts.second));
-      const offset = localAsUtc - now.getTime();
-      return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) - offset);
-    })();
-    const from = query.period === "today" ? santiagoMidnight
+    const from = query.period === "today" ? santiagoDayStart(now)
       : new Date(now.getTime() - (query.period === "24h" ? 24 : 7 * 24) * 60 * 60_000);
     const since = new Date(Math.min(from.getTime(), now.getTime() - 7 * 24 * 60 * 60_000));
     const interactions = await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {
@@ -4839,7 +4841,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       contacts: await cachedInboxContacts(operationalInteractionFilters(actor, snapshot.brands, {})),
     });
     return {
-      data: buildSmartDisplay({ brands, allBrands: visible, interactions, criticalCases, from, to: now, now }),
+      data: buildSmartDisplay({
+        brands,
+        allBrands: visible,
+        interactions,
+        criticalCases,
+        // En SAC: solo las redes marcadas, como el tablero de Mensajes recibidos que rota con él.
+        ...(query.scope === "sac" && marked.length ? { networkScope: sacNetworkScope(marked) } : {}),
+        from,
+        to: now,
+        now,
+      }),
       meta: { ...apiMeta(config), scope: query.scope, period: query.period },
     };
   });

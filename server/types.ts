@@ -956,10 +956,17 @@ export interface InteractionFilters {
 
 export interface InteractionStats {
   generatedAt: string;
+  /** Todas las interacciones del filtro, también lo que envió la cuenta. */
   total: number;
+  /**
+   * Mensajes recibidos (regla única de server/figures.ts). dms, comments, reviews, pending,
+   * replied, escalated, byChannel y los tiempos de respuesta son de este conjunto.
+   */
+  received: number;
   dms: number;
   comments: number;
   reviews: number;
+  /** Recibidos abiertos (sin responder ni resolver, también en revisión humana y fuera de plazo). */
   pending: number;
   replied: number;
   escalated: number;
@@ -981,6 +988,8 @@ export interface InteractionStats {
     brandId: string;
     brandName: string;
     total: number;
+    /** Mensajes recibidos de la marca; dms, comments, reviews, pending y replied son de este conjunto. */
+    received: number;
     dms: number;
     comments: number;
     reviews: number;

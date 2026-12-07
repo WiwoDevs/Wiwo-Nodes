@@ -92,7 +92,7 @@ describe("Smart Display de SAC", () => {
     ];
     const data = buildSmartDisplay({ brands: brands.slice(0, 2), allBrands: brands, interactions, from: FROM, to: NOW, now: NOW });
     expect(data.accounts).toEqual({ active: 2, inSac: 2, total: 3 });
-    expect(data.totals).toEqual({ messages: 4, dms: 2, comments: 2 });
+    expect(data.totals).toEqual({ messages: 4, dms: 2, comments: 2, reviews: 0 });
     expect(data.themes.comments.general).toBe(1);
     expect(data.themes.comments.sensible).toBe(1);
     expect(data.themes.dms.social).toBe(2);

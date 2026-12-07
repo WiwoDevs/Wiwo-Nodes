@@ -234,6 +234,8 @@ type ApiConversationMessage = {
 
 type ApiStats = {
   total: number;
+  /** Mensajes recibidos (regla única de server/figures.ts); dms, comments, reviews, pending y replied son de este conjunto. */
+  received: number;
   dms: number;
   comments: number;
   reviews: number;
@@ -254,6 +256,7 @@ type ApiStats = {
     brandId: string;
     brandName: string;
     total: number;
+    received: number;
     dms: number;
     comments: number;
     reviews: number;
@@ -654,8 +657,8 @@ function mapAccounts(
       lastSyncAt,
       lastSyncLabel,
       syncDelaySeconds,
-      interactions30d: brandStats?.total ?? 0,
-      unread: brandStats?.pending ?? 0,
+      // Mensajes recibidos de los últimos 30 días (sin lo que envió la cuenta), como el tablero.
+      interactions30d: brandStats?.received ?? 0,
       automationEnabled: workflow.autoReplyEnabled && allowed.has(brand.account.id),
       workbook: brand.workbook,
       qaWorkbook: brand.qaWorkbook,
@@ -838,8 +841,8 @@ function mapKpis(stats: ApiStats): DashboardKpi[] {
   return [
     {
       id: "interactions",
-      label: "Interacciones registradas",
-      value: new Intl.NumberFormat("es-CL").format(stats.total),
+      label: "Mensajes recibidos (todo el historial)",
+      value: new Intl.NumberFormat("es-CL").format(stats.received),
       detail: `${stats.dms} DMs · ${stats.comments} comentarios · ${stats.reviews} reseñas`,
       change: "",
       trend: "neutral",
@@ -848,9 +851,10 @@ function mapKpis(stats: ApiStats): DashboardKpi[] {
       id: "pending",
       // Todo el historial: incluye lo que ya salió del plazo de Meta. El Inicio y la Bandeja
       // cuentan solo lo que sigue en plazo, por eso las cifras se nombran distinto.
-      label: "Pendientes (todo el historial)",
+      // Cuenta mensajes, no conversaciones: una persona con tres mensajes sin responder suma tres.
+      label: "Mensajes sin responder (todo el historial)",
       value: new Intl.NumberFormat("es-CL").format(stats.pending),
-      detail: `Incluye los fuera de plazo · ${new Intl.NumberFormat("es-CL").format(stats.escalated)} en revisión humana`,
+      detail: `Incluye los fuera de plazo y ${new Intl.NumberFormat("es-CL").format(stats.escalated)} en revisión humana`,
       change: "",
       trend: stats.pending ? "down" : "neutral",
     },
@@ -858,8 +862,8 @@ function mapKpis(stats: ApiStats): DashboardKpi[] {
       id: "automation",
       // El envío automático está apagado: lo que se mide es cuánto respondió el equipo.
       label: "Respondidas por el equipo",
-      value: stats.total ? `${stats.responseRate}%` : "Sin datos",
-      detail: "Mensajes con respuesta registrada sobre el total",
+      value: stats.received ? `${stats.responseRate}%` : "Sin datos",
+      detail: "Mensajes recibidos que ya tienen respuesta",
       change: "",
       trend: "neutral",
     },
@@ -889,12 +893,14 @@ function mapBrandPerformance(brands: ApiBrand[], stats: ApiStats): BrandPerforma
       // Una cuenta de WiWO Talk no tiene usuario de red: su handle interno (wiwo-talk-…) no dice nada.
       handle: account?.channels.length && account.channels.every((channel) => channel === "whatsapp") ? "WhatsApp · WiWO Talk" : account?.handle ?? brand.brandId,
       initials: initials(brand.brandName),
-      totalInteractions: brand.total,
+      // Recibidos: sin lo que envió la cuenta (antes las respuestas del equipo inflaban el total y
+      // bajaban el porcentaje de respondidas).
+      totalInteractions: brand.received,
       directMessages: brand.dms,
       comments: brand.comments,
       reviews: brand.reviews,
       pending: brand.pending,
-      automaticResponseRate: brand.total ? Math.round((brand.replied / brand.total) * 100) : 0,
+      automaticResponseRate: brand.received ? Math.round((brand.replied / brand.received) * 100) : 0,
       medianResponseMinutes: brand.medianResponseMinutes,
       responseSampleSize: brand.responseSampleSize,
       // Sin histórico almacenado no hay con qué comparar: mostrar 0% simularía una medición.
@@ -2432,7 +2438,8 @@ export interface SmartDisplayData {
   accounts: { active: number; inSac: number; total: number };
   /** Mensajes recibidos en el período que ya están respondidos. */
   answered: { total: number; dms: number; comments: number };
-  totals: { messages: number; dms: number; comments: number };
+  /** `comments` incluye las reseñas; `reviews` las cuenta aparte. */
+  totals: { messages: number; dms: number; comments: number; reviews?: number };
   themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
   critical: {
     total: number;

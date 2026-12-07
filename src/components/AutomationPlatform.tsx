@@ -86,7 +86,8 @@ import type { BrandAccount, InboxSyncStatus, Interaction } from "../types";
 import { interactionKindLabel, SocialPlatformIcon } from "./SocialPlatformIcon";
 import { ContentContext } from "./ContentContext";
 import { greetingNameOf, salutationFor } from "../lib/greeting";
-import { deadlineLabel, isExpired, needsAction, replyDeadline } from "../lib/reply-window";
+import { deadlineLabel, isExpired, replyDeadline } from "../lib/reply-window";
+import { isOpenWork } from "../lib/work-counts";
 import { lowValueRank } from "../lib/low-value";
 import { confirmAction } from "../lib/confirm";
 import type { WorkScope } from "../lib/work-scope";
@@ -752,7 +753,8 @@ export function AutomationPlatform({
     const formatCount = (value: number) => new Intl.NumberFormat("es-CL").format(value);
     // "Por atender" cuenta solo lo que sigue dentro del plazo de Meta (7 d DMs, 24 h
     // comentarios); lo vencido se informa aparte porque ya no es trabajo del día.
-    const allAttention = interactions.filter(needsAction);
+    // Regla única (src/lib/work-counts.ts): sin el posible spam por reglas, igual que la Bandeja.
+    const allAttention = interactions.filter(isOpenWork);
     const attention = allAttention.filter((interaction) => !isExpired(interaction, now));
     const expiredCount = allAttention.length - attention.length;
     const unassigned = attention.filter((interaction) => !interaction.assignee && !interaction.assignedTo);
