@@ -907,6 +907,16 @@ Respuesta: `{ data: InboxContact[], pagination: { page, pageSize, total, totalPa
 
 La ruta por mensaje `/api/interactions` se mantiene para protocolo, exportación y compatibilidad. Las mutaciones continúan dirigiéndose a `replyTarget.id`, nunca a `contactKey`.
 
+### `GET /api/inbox/critical`
+
+Alerta de críticos de la barra superior. Cualquier rol con sesión; aplica el alcance de marcas del actor (no el selector «Cuentas En SAC / Todas») y omite WhatsApp para quien no lo tiene activado. Devuelve los casos críticos abiertos (palabra gatillo de `server/critical-triggers.ts`, mensajes entrantes `new`/`pending`/`drafted`/`escalated` de los últimos 7 días, uno por conversación, el más reciente; sin `planilla` ni historial importado ni cuentas ocultas), del más reciente al más antiguo, sin el texto del mensaje:
+
+```ts
+type OpenCriticalCase = { id: string; brandId: string; brandName: string; accountId: string; channel: Channel; type: "dm" | "comment" | "review"; customerName: string; trigger: string; createdAt: string };
+```
+
+Respuesta: `{ data: OpenCriticalCase[], meta: { total, ... } }`. Un caso sale de la lista apenas se responde o resuelve; la web la vuelve a pedir con cada revisión de `/api/inbox/stream`.
+
 ### `GET /api/inbox/posts`
 
 Lista publicaciones para Gestión manual. Requiere `accountId`; acepta `channel`, `pendingOnly`, `page` y `pageSize`. El scope de marca se aplica antes de agrupar. `postKey` es una clave SHA-256 opaca derivada de marca, cuenta, canal y publicación; no se usa para mutar interacciones.

@@ -3,7 +3,7 @@
  * abiertos por cuenta (uno por conversación) y cuentas activas. Datos ficticios.
  */
 import { describe, expect, it } from "vitest";
-import { buildSmartDisplay, isCritical, isSocialText, themeOf } from "../../server/smart-display.js";
+import { buildSmartDisplay, isCritical, openCriticalCases, isSocialText, themeOf } from "../../server/smart-display.js";
 import type { Brand, Interaction } from "../../server/types.js";
 
 const NOW = new Date("2026-11-30T15:00:00.000Z");
@@ -138,5 +138,25 @@ describe("clasificación en las listas", () => {
     expect(general.theme).toBe("general");
     expect(general.critical).toBeUndefined();
     expect(publicInboxInteraction(message("a", "Hola", { direction: "outbound" })).theme).toBeUndefined();
+  });
+});
+
+describe("openCriticalCases (alerta de la barra superior)", () => {
+  it("lista los críticos abiertos de todas las cuentas visibles, sin los respondidos, viejos ni de cuentas ocultas", () => {
+    const hidden = { ...brand("c", false), active: false } as Brand;
+    const cases = openCriticalCases({
+      brands: [brand("a", true), brand("b", false), hidden],
+      interactions: [
+        message("a", "Voy a poner una demanda", { customerName: "Ana Ficticia" }),
+        message("b", "Esto es una funa", { type: "dm", createdAt: "2026-11-30T14:00:00.000Z" }),
+        message("a", "Llamaré a mi abogado", { status: "replied" }),
+        message("a", "Me estafaron", { createdAt: "2026-11-20T12:00:00.000Z" }),
+        message("c", "Demanda colectiva"),
+        message("a", "Hola, ¿tienen talla 40?"),
+      ],
+      now: NOW,
+    });
+    expect(cases.map((item) => [item.brandId, item.type, item.trigger])).toEqual([["b", "dm", "funa"], ["a", "comment", "demanda"]]);
+    expect(cases[1]).toMatchObject({ brandName: "Marca a", customerName: "Ana Ficticia", accountId: "acc-a" });
   });
 });

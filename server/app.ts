@@ -157,7 +157,7 @@ import {
   wantsHuman,
 } from "./ai-agent.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
-import { buildSmartDisplay } from "./smart-display.js";
+import { buildSmartDisplay, openCriticalCases } from "./smart-display.js";
 import { InboxChangeLog, MAX_LIVE_CLIENTS, trackInteractionChanges } from "./inbox-live.js";
 import type {
   ActorContext,
@@ -3734,6 +3734,27 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     for (const client of liveClients) client.end();
     liveClients.clear();
     inboxChanges.close();
+  });
+
+  /**
+   * Alerta de críticos de la barra superior: los casos críticos abiertos de todas las cuentas que la
+   * persona puede ver (no depende de «Cuentas En SAC / Todas»). Cualquier rol con sesión; WhatsApp
+   * solo para quien lo tiene activado. Ver openCriticalCases en server/smart-display.ts.
+   */
+  app.get("/api/inbox/critical", async (request) => {
+    const actor = requireRole(config, request, "viewer");
+    const snapshot = await repository.snapshotCatalog();
+    const now = new Date();
+    const interactions = await repository.listInteractions(operationalInteractionFilters(actor, snapshot.brands, {
+      from: new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString(),
+      to: now.toISOString(),
+    }));
+    const cases = openCriticalCases({
+      brands: filterBrandsForActor(actor, snapshot.brands),
+      interactions: actor.whatsappEnabled === false ? interactions.filter((item) => item.channel !== "whatsapp") : interactions,
+      now,
+    });
+    return { data: cases, meta: { ...apiMeta(config), total: cases.length } };
   });
 
   app.get("/api/inbox/contacts", async (request) => {
