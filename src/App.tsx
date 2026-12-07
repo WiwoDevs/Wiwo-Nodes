@@ -41,6 +41,7 @@ import { AiAgentView } from "./components/AiAgentView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
 import { NotificationsMenu } from "./components/NotificationsMenu";
 import { buildNotifications } from "./lib/notifications";
+import { readChatFilters, sortPostComments } from "./lib/chat-filters";
 import { SettingsView } from "./components/SettingsView";
 import { UsersRolesView } from "./components/UsersRolesView";
 import { can, type Permission } from "./lib/permissions";
@@ -1103,8 +1104,10 @@ export function App({ onSignOut, sessionActor }: {
 
         const activeInteractionId = selectedInteractionIdRef.current;
         const activeStillPending = comments.some((comment) => comment.id === activeInteractionId);
-        if (!manualDraftDirty && !activeStillPending && comments[0]) {
-          void openInteractionDetail(comments[0], "embedded");
+        // El primero de la cola según el orden elegido en Filtros (con «Prioridad», el crítico).
+        const first = sortPostComments(comments, readChatFilters("manual-comments").sort)[0];
+        if (!manualDraftDirty && !activeStillPending && first) {
+          void openInteractionDetail(first, "embedded");
         }
       })
       .catch((error) => {

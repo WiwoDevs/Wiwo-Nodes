@@ -365,6 +365,10 @@ export interface ManualPostSummary {
   replyTarget?: Interaction;
   /** Comentarios abiertos señalados como posible spam o ruido. */
   noisePendingCount?: number;
+  /** Comentarios abiertos críticos (palabra gatillo) y sus palabras; alta = reclamo o tono negativo. */
+  criticalPendingCount?: number;
+  criticalReasons?: string[];
+  highPendingCount?: number;
 }
 
 export type InteractionAuditAction =

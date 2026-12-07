@@ -133,6 +133,20 @@ export interface InboxPostSummary {
   replyTarget?: PublicInboxInteraction;
   /** Comentarios abiertos señalados como posible spam o ruido (no son el siguiente a responder). */
   noisePendingCount: number;
+  /**
+   * Criticidad de los comentarios abiertos, con las mismas reglas que los mensajes: crítico por
+   * palabra gatillo (server/critical-triggers.ts), alta por reclamo o tono negativo. Así la lista
+   * de Comentarios marca y ordena por prioridad sin abrir cada publicación.
+   */
+  criticalPendingCount: number;
+  /** Palabras gatillo de los críticos abiertos (funa, demanda…), sin repetir. */
+  criticalReasons: string[];
+  highPendingCount: number;
+}
+
+/** Alta prioridad, igual que en la web (mapPriority): tema reclamo, tono negativo o categoría reclamo. */
+function isHighPriority(interaction: Interaction): boolean {
+  return themeOf(interaction) === "reclamo" || interaction.sentiment === "negative" || interaction.category === "reclamo";
 }
 
 function safePublicUrl(value: string | undefined): string | undefined {
@@ -388,6 +402,14 @@ export function groupInboxPosts(
           })()
         : undefined,
       noisePendingCount: pending.length - realPending.length,
+      ...(() => {
+        const reasons = pending.map((interaction) => criticalReasonOf(interaction)).filter((reason): reason is string => Boolean(reason));
+        return {
+          criticalPendingCount: reasons.length,
+          criticalReasons: [...new Set(reasons)],
+          highPendingCount: pending.filter((interaction) => !criticalReasonOf(interaction) && isHighPriority(interaction)).length,
+        };
+      })(),
     }];
   }).sort((left, right) =>
     Date.parse(right.sortAt) - Date.parse(left.sortAt)

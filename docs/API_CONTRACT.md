@@ -928,8 +928,14 @@ type InboxPost = {
   participantCount: number;
   latestComment: PublicInboxInteraction;
   replyTarget?: PublicInboxInteraction;
+  noisePendingCount: number;     // abiertos con posible spam o ruido
+  criticalPendingCount: number;  // abiertos con palabra gatillo (server/critical-triggers.ts)
+  criticalReasons: string[];     // esas palabras, sin repetir
+  highPendingCount: number;      // abiertos no críticos con reclamo o tono negativo
 };
 ```
+
+La criticidad usa las mismas reglas que los mensajes (`critical`/`criticalReason` y prioridad alta de cada interacción), así Comentarios marca y ordena cada publicación por «Prioridad» sin cargar sus comentarios.
 
 Orden: `sortAt DESC`, usando `publishedAt` cuando existe. Si Metricool no entrega la fecha del post, `sortAt=latestCommentAt` y `sortSource="latest_comment_at"`; el cliente debe mostrarlo como actividad reciente, no como fecha de publicación.
 

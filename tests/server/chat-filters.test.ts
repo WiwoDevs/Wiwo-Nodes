@@ -7,7 +7,9 @@ import {
   activeChatFilterCount,
   DEFAULT_CHAT_FILTERS,
   parseChatFilters,
+  postPriorityRank,
   sortChatEntries,
+  sortPostComments,
   type SortableChatEntry,
 } from "../../src/lib/chat-filters.js";
 import type { Interaction } from "../../src/types.js";
@@ -106,5 +108,29 @@ describe("filtros de la lista de chats", () => {
       post("antigua", 1, 0, hoursAgo(10)),
     ], "recent", NOW);
     expect(ids(sorted)).toEqual(["mixta", "antigua", "todo-spam"]);
+  });
+
+  it("ordena publicaciones por la criticidad de todos sus comentarios abiertos, aunque no estén cargados", () => {
+    const post = (id: string, rank: number, sortAt: string): SortableChatEntry => {
+      const comment = row(id, { kind: "comment", receivedAt: sortAt });
+      return { target: comment, latest: comment, items: [comment], pendingCount: 1, isPost: true, sortAt, priorityRank: rank };
+    };
+    const sorted = sortChatEntries([
+      post("normal", postPriorityRank({}), hoursAgo(1)),
+      post("alta", postPriorityRank({ highPendingCount: 2 }), hoursAgo(3)),
+      post("critica", postPriorityRank({ criticalPendingCount: 1, highPendingCount: 4 }), hoursAgo(9)),
+    ], "priority", NOW);
+    expect(ids(sorted)).toEqual(["critica", "alta", "normal"]);
+  });
+
+  it("dentro de una publicación, «Prioridad» pone crítico, urgente y alta primero; lo de siempre es el más antiguo", () => {
+    const comments = [
+      row("antiguo", { kind: "comment", receivedAt: hoursAgo(9) }),
+      row("alta", { kind: "comment", receivedAt: hoursAgo(5), priority: "high" }),
+      row("spam", { kind: "comment", receivedAt: hoursAgo(10), critical: true, noise: { kind: "spam", label: "Spam", origen: "reglas" } as never }),
+      row("critico", { kind: "comment", receivedAt: hoursAgo(1), critical: true, priority: "urgent" }),
+    ];
+    expect(sortPostComments(comments, "recent").map((item) => item.id)).toEqual(["antiguo", "alta", "critico", "spam"]);
+    expect(sortPostComments(comments, "priority").map((item) => item.id)).toEqual(["critico", "alta", "antiguo", "spam"]);
   });
 });

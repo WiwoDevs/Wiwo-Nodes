@@ -201,6 +201,9 @@ type ApiInboxPost = {
   latestComment: ApiInteraction;
   replyTarget?: ApiInteraction;
   noisePendingCount?: number;
+  criticalPendingCount?: number;
+  criticalReasons?: string[];
+  highPendingCount?: number;
 };
 
 type ApiReplyDelivery = ReplyDelivery & {
@@ -984,6 +987,9 @@ export async function loadManualAccountPosts(accountId: string, brandName: strin
       ? mapRawInteractions([post.replyTarget], brandName)[0]
       : undefined,
     noisePendingCount: post.noisePendingCount ?? 0,
+    criticalPendingCount: post.criticalPendingCount ?? 0,
+    criticalReasons: post.criticalReasons ?? [],
+    highPendingCount: post.highPendingCount ?? 0,
   })).sort((left, right) =>
     Date.parse(right.sortAt) - Date.parse(left.sortAt)
     || Date.parse(right.latestCommentAt) - Date.parse(left.latestCommentAt)
