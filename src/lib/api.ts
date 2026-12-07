@@ -151,6 +151,8 @@ type ApiInteraction = {
 
 type ApiInboxContact = {
   contactKey: string;
+  /** Su crítico abierto más reciente (la regla única de críticos; ver server/inbox-contacts.ts). */
+  critical?: { id: string; reason: string; at: string; type: "dm" | "comment" | "review" };
   brandId: string;
   accountId: string;
   channel: SocialPlatform;
@@ -711,7 +713,10 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       contentContext: contact.latest.contentContext,
       noise: replyTarget?.noise,
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
-      ...(replyTarget?.critical ? { critical: true, ...(replyTarget.criticalReason ? { criticalReason: replyTarget.criticalReason } : {}) } : {}),
+      // Crítico si la persona tiene cualquier crítico abierto, aunque no sea el caso a responder.
+      ...(contact.critical
+        ? { critical: true, criticalReason: contact.critical.reason }
+        : replyTarget?.critical ? { critical: true, ...(replyTarget.criticalReason ? { criticalReason: replyTarget.criticalReason } : {}) } : {}),
       ...(replyTarget?.respondedBy ? { respondedBy: replyTarget.respondedBy } : {}),
       ...(replyTarget?.aiPromise ? { aiPromise: replyTarget.aiPromise } : {}),
       conversationSummary: {
@@ -1053,6 +1058,16 @@ export async function getOpenCriticalCases(): Promise<OpenCriticalCase[]> {
     { cache: "no-store" },
   );
   return response.data.map(({ channel, type, ...item }) => ({ ...item, platform: channel, kind: type }));
+}
+
+/** Archiva los críticos abiertos de más de 7 días (con dryRun solo cuenta cuántos). */
+export async function archiveOldCriticalCases(dryRun: boolean): Promise<{ archived: number; eligible: number }> {
+  const response = await fetchJson<{ data: { archived: number; eligible: number } }>("/inbox/critical/archive", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dryRun }),
+  });
+  return response.data;
 }
 
 export async function loadInboxData(): Promise<InboxData> {

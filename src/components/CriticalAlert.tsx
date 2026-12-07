@@ -7,19 +7,28 @@
  * servidor, que solo trae la revisión) y cada 30 s como respaldo. Nunca suena.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { WarningOctagon } from "@phosphor-icons/react";
-import { getOpenCriticalCases, INBOX_STREAM_URL, type OpenCriticalCase } from "../lib/api";
+import { Archive, WarningOctagon } from "@phosphor-icons/react";
+import { archiveOldCriticalCases, getOpenCriticalCases, INBOX_STREAM_URL, type OpenCriticalCase } from "../lib/api";
+import { confirmAction } from "../lib/confirm";
+import { BusyOrb } from "./ThinkingOrb";
 import { notificationAge } from "../lib/notifications";
 import { platformLabel, SocialPlatformIcon } from "./SocialPlatformIcon";
 
 type CriticalAlertProps = {
   /** Abre el mensaje en su chat (Mensajes directos, Comentarios o DM WhatsApp). */
   onOpen: (item: OpenCriticalCase) => void;
+  /** Puede archivar los de más de 7 días (permiso de archivar vencidos). */
+  canArchive?: boolean;
+  /** Resultado del archivado para el aviso de la app. */
+  onArchived?: (message: string, tone: "success" | "error") => void;
 };
+
+const OLD_AFTER_MS = 7 * 24 * 60 * 60_000;
 
 const KIND_LABEL: Record<OpenCriticalCase["kind"], string> = { dm: "Mensaje directo", comment: "Comentario", review: "Reseña" };
 
-export function CriticalAlert({ onOpen }: CriticalAlertProps) {
+export function CriticalAlert({ onOpen, canArchive = false, onArchived }: CriticalAlertProps) {
+  const [archiving, setArchiving] = useState(false);
   const [cases, setCases] = useState<OpenCriticalCase[]>([]);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -96,7 +105,32 @@ export function CriticalAlert({ onOpen }: CriticalAlertProps) {
     };
   }, [open]);
 
+  const archiveOld = async () => {
+    setArchiving(true);
+    try {
+      const preview = await archiveOldCriticalCases(true);
+      if (!preview.eligible) {
+        onArchived?.("No hay críticos de más de 7 días por archivar.", "success");
+        return;
+      }
+      const confirmed = await confirmAction({
+        title: "Archivar críticos de más de 7 días",
+        message: `Se archivarán ${preview.eligible === 1 ? "1 mensaje crítico" : `${preview.eligible} mensajes críticos`} sin responder de hace más de 7 días. Quedan como resueltos («Crítico de más de 7 días archivado»), dejan la alerta y la Bandeja y se pueden reabrir. No se envía nada al cliente.`,
+        confirmLabel: "Archivar",
+      });
+      if (!confirmed) return;
+      const result = await archiveOldCriticalCases(false);
+      onArchived?.(`${result.archived === 1 ? "Se archivó 1 crítico" : `Se archivaron ${result.archived} críticos`} de más de 7 días.`, "success");
+      await load();
+    } catch (caught) {
+      onArchived?.(caught instanceof Error ? `No se pudieron archivar: ${caught.message}` : "No se pudieron archivar los críticos.", "error");
+    } finally {
+      setArchiving(false);
+    }
+  };
+
   if (!cases.length) return null;
+  const oldCount = cases.filter((item) => now - Date.parse(item.createdAt) > OLD_AFTER_MS).length;
   const label = cases.length === 1 ? "1 crítico" : `${cases.length} críticos`;
   const accounts = new Set(cases.map((item) => item.accountId)).size;
 
@@ -125,7 +159,7 @@ export function CriticalAlert({ onOpen }: CriticalAlertProps) {
           </header>
           <ol className="notifications-popover__list">
             {cases.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} className={now - Date.parse(item.createdAt) > OLD_AFTER_MS ? "is-old" : undefined}>
                 <button
                   type="button"
                   className="notification-item critical-alert__item"
@@ -154,8 +188,17 @@ export function CriticalAlert({ onOpen }: CriticalAlertProps) {
               </li>
             ))}
           </ol>
-          <footer className="notifications-popover__foot">
-            <span>Se quita sola cuando se responden o resuelven.</span>
+          <footer className="notifications-popover__foot critical-alert__foot">
+            {oldCount ? (
+              <span>{oldCount === 1 ? "1 es" : `${oldCount} son`} de hace más de 7 días.</span>
+            ) : (
+              <span>Se quita sola cuando se responden o resuelven.</span>
+            )}
+            {oldCount && canArchive ? (
+              <button type="button" onClick={() => void archiveOld()} disabled={archiving}>
+                {archiving ? <BusyOrb /> : <Archive size={15} weight="bold" aria-hidden="true" />} Archivar los de más de 7 días
+              </button>
+            ) : null}
           </footer>
         </div>
       ) : null}

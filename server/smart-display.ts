@@ -143,38 +143,40 @@ export interface OpenCriticalCase {
   createdAt: string;
 }
 
+/** Lo que necesita openCriticalCases de cada fila de la bandeja (InboxContactSummary). */
+interface CriticalContact {
+  brandId: string;
+  accountId: string;
+  channel: Interaction["channel"];
+  customerName: string;
+  critical?: { id: string; reason: string; at: string; type: Interaction["type"] };
+}
+
 /**
  * Alerta de críticos (pedido del usuario, diciembre 2026: «una alerta que parpadee y que no se vaya
- * hasta que los mensajes se hayan respondido», para todos y todas las cuentas): los mismos críticos
- * abiertos del Smart Display (palabra gatillo, uno por conversación, el más reciente), de las
- * cuentas visibles y activas, sin registros a mano ni historial importado. Sin límite de antigüedad
- * (pedido del usuario, diciembre 2026: «que siga hasta que alguien lo responda»): un caso deja de
- * estar aquí solo cuando alguien lo responde o lo resuelve. Del más reciente al más antiguo.
+ * hasta que los mensajes se hayan respondido», para todos y todas las cuentas). Una persona por fila
+ * de la Bandeja con un crítico abierto (`critical` de groupInboxContacts: palabra gatillo, el más
+ * reciente, sin el spam detectado por reglas), de las cuentas visibles y activas. Es la misma regla
+ * de la pestaña Críticos de la Bandeja y del Smart Display, para que los números coincidan. Sin
+ * límite de antigüedad: un caso deja de estar aquí solo cuando alguien lo responde, lo resuelve o
+ * lo archiva. Del más reciente al más antiguo.
  */
-export function openCriticalCases(input: { brands: Brand[]; interactions: Interaction[] }): OpenCriticalCase[] {
+export function openCriticalCases(input: { brands: Brand[]; contacts: CriticalContact[] }): OpenCriticalCase[] {
   const brands = new Map(input.brands.filter((brand) => brand.active && brand.account.active).map((brand) => [brand.id, brand]));
-  const latest = new Map<string, { item: Interaction; trigger: string }>();
-  for (const item of input.interactions) {
-    if (!brands.has(item.brandId) || item.source === "planilla" || isImportedHistory(item)) continue;
-    const trigger = criticalReasonOf(item);
-    if (!trigger) continue;
-    const key = `${item.accountId}:${conversationKey(item)}`;
-    const current = latest.get(key);
-    if (!current || Date.parse(item.createdAt) > Date.parse(current.item.createdAt)) latest.set(key, { item, trigger });
-  }
-  return [...latest.values()]
-    .sort((left, right) => Date.parse(right.item.createdAt) - Date.parse(left.item.createdAt) || right.item.id.localeCompare(left.item.id))
-    .map(({ item, trigger }) => ({
-      id: item.id,
-      brandId: item.brandId,
-      brandName: brands.get(item.brandId)?.name ?? item.brandId,
-      accountId: item.accountId,
-      channel: item.channel,
-      type: item.type,
-      customerName: item.customerName,
-      trigger,
-      createdAt: item.createdAt,
-    }));
+  return input.contacts
+    .filter((contact) => contact.critical && brands.has(contact.brandId))
+    .map((contact) => ({
+      id: contact.critical!.id,
+      brandId: contact.brandId,
+      brandName: brands.get(contact.brandId)?.name ?? contact.brandId,
+      accountId: contact.accountId,
+      channel: contact.channel,
+      type: contact.critical!.type,
+      customerName: contact.customerName,
+      trigger: contact.critical!.reason,
+      createdAt: contact.critical!.at,
+    }))
+    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.id.localeCompare(left.id));
 }
 
 /**
@@ -187,8 +189,11 @@ export function buildSmartDisplay(input: {
   brands: Brand[];
   allBrands: Brand[];
   interactions: Interaction[];
-  /** Historial completo para los críticos abiertos (sin límite de antigüedad). */
-  criticalInteractions?: Interaction[];
+  /**
+   * Críticos abiertos ya calculados con la regla de la Bandeja (openCriticalCases). Sin ellos se
+   * detectan sobre `interactions`, uno por conversación.
+   */
+  criticalCases?: OpenCriticalCase[];
   from: Date;
   to: Date;
   now?: Date;
@@ -210,19 +215,19 @@ export function buildSmartDisplay(input: {
 
   // Críticos abiertos, sin límite de antigüedad: uno por conversación (el más reciente). Lo
   // respondido o resuelto no se muestra.
-  const criticalInbound = input.criticalInteractions
-    ? input.criticalInteractions.filter((item) => brandIds.has(item.brandId)
-      && item.direction === "inbound"
-      && item.source !== "planilla"
-      && !isImportedHistory(item))
-    : inbound;
-  const detections = new Map<string, { item: Interaction; trigger: string }>();
-  for (const item of criticalInbound) {
-    const trigger = criticalReasonOf(item);
-    if (!trigger) continue;
-    const key = `${item.accountId}:${conversationKey(item)}`;
-    const current = detections.get(key);
-    if (!current || Date.parse(item.createdAt) > Date.parse(current.item.createdAt)) detections.set(key, { item, trigger });
+  const detections = new Map<string, { item: Pick<Interaction, "brandId" | "accountId" | "type" | "createdAt">; trigger: string }>();
+  if (input.criticalCases) {
+    for (const item of input.criticalCases) {
+      if (brandIds.has(item.brandId)) detections.set(item.id, { item, trigger: item.trigger });
+    }
+  } else {
+    for (const item of inbound) {
+      const trigger = criticalReasonOf(item);
+      if (!trigger) continue;
+      const key = `${item.accountId}:${conversationKey(item)}`;
+      const current = detections.get(key);
+      if (!current || Date.parse(item.createdAt) > Date.parse(current.item.createdAt)) detections.set(key, { item, trigger });
+    }
   }
   const byAccount = new Map<string, SmartDisplayData["critical"]["accounts"][number]>();
   for (const { item, trigger } of detections.values()) {

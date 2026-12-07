@@ -102,6 +102,13 @@ export interface InboxContactSummary {
   noiseCount: number;
   /** WhatsApp: mensajes del cliente que nadie del equipo ha abierto desde la última respuesta. */
   unreadCount?: number;
+  /**
+   * Su mensaje crítico abierto más reciente (palabra gatillo), aunque no sea el caso a responder ni
+   * esté en plazo. Es la regla única de críticos: Bandeja (pestaña Críticos), alerta de la barra y
+   * Smart Display cuentan personas con este campo (pedido del usuario, diciembre 2026: los números
+   * no coincidían). El posible spam detectado por reglas no cuenta.
+   */
+  critical?: { id: string; reason: string; at: string; type: InteractionType };
 }
 
 /** No leídos de un chat de WhatsApp: lo del cliente después de lo último del equipo, sin abrir. */
@@ -438,6 +445,8 @@ export function groupInboxContacts(
     const replyTarget = [...(realOpen.length ? realOpen : openInbound)].sort(comparePriority)[0];
     const display = ordered.find((interaction) => interaction.direction === "inbound") ?? latest;
     const assignmentSource = openInbound.length ? openInbound : ordered;
+    const criticalItem = openInbound.find((interaction) =>
+      noise.get(interaction.id)?.origen !== "reglas" && criticalReasonOf(interaction));
     const assignmentStates = new Set(assignmentSource.map((interaction) => interaction.assignedTo?.userId ?? "unassigned"));
     const contactKey = contactKeyFor(latest);
     // Foto de perfil: se registran los enlaces de todos sus mensajes; gana el que vence después.
@@ -483,6 +492,9 @@ export function groupInboxContacts(
       assignmentConflict: assignmentStates.size > 1,
       noiseCount: openInbound.length - realOpen.length,
       ...(latest.channel === "whatsapp" ? { unreadCount: whatsappUnreadCount(ordered) } : {}),
+      ...(criticalItem ? {
+        critical: { id: criticalItem.id, reason: criticalReasonOf(criticalItem)!, at: criticalItem.createdAt, type: criticalItem.type },
+      } : {}),
     };
   }).sort((left, right) =>
     Date.parse(right.latest.createdAt) - Date.parse(left.latest.createdAt)
