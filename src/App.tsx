@@ -6,6 +6,7 @@ import {
   PresentationChart,
   Robot,
   PaperPlaneTilt,
+  MonitorPlay,
   ChatCircleDots,
   ChatCircleText,
   ChatsCircle,
@@ -41,6 +42,7 @@ import { AiAgentView } from "./components/AiAgentView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
 import { NotificationsMenu } from "./components/NotificationsMenu";
 import { CriticalAlert } from "./components/CriticalAlert";
+import { LiveDashboardView } from "./components/LiveDashboardView";
 import { buildNotifications } from "./lib/notifications";
 import { readChatFilters, sortPostComments } from "./lib/chat-filters";
 import { SettingsView } from "./components/SettingsView";
@@ -130,7 +132,7 @@ const AutomationPlatform = lazy(() =>
   import("./components/AutomationPlatform").then((module) => ({ default: module.AutomationPlatform })),
 );
 
-type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm";
+type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "live-dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm";
 type EditorTab = "editor" | "executions" | "evaluations";
 
 /**
@@ -207,6 +209,7 @@ const navigation: Array<{
   { id: "manual-dms", label: "Mensajes directos", railLabel: "Mensajes", icon: ChatsCircle, group: "Bandejas" },
   { id: "manual-whatsapp", label: "DM WhatsApp", railLabel: "DM Whats­App", icon: WhatsappLogo, group: "Bandejas" },
   { id: "manual-comments", label: "Comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas" },
+  { id: "live-dashboard", label: "Dashboard", railLabel: "Dash­board", icon: MonitorPlay, group: "Operación SAC" },
   { id: "dashboard", label: "Resumen SAC", icon: ChartLineUp, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
   { id: "ai-agent", label: "Asistente IA", railLabel: "Asis­tente IA", icon: Robot, group: "Operación SAC" },
@@ -224,6 +227,7 @@ const navigation: Array<{
  */
 const VIEW_PERMISSIONS: Partial<Record<ViewId, Permission[]>> = {
   dashboard: ["metrics.read"],
+  "live-dashboard": ["metrics.read"],
   reports: ["metrics.read"],
   workflow: ["workflow.edit", "workflow.publish"],
   accounts: ["brands.manage", "metrics.read"],
@@ -249,6 +253,10 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   workflow: {
     title: "SAC Multicuenta · Metricool",
     description: "Captura, registro y respuesta con guardrails",
+  },
+  "live-dashboard": {
+    title: "Dashboard",
+    description: "SAC en vivo y mensajes recibidos, rotando para una pantalla",
   },
   dashboard: {
     title: "Resumen SAC",
@@ -2572,7 +2580,14 @@ export function App({ onSignOut, sessionActor }: {
               onViewAllInteractions={() => setView("interactions")}
               onSelectBrand={() => { if (canSeeView("accounts")) setView("accounts"); }}
               onOpenInteraction={openInteractionDetail}
-              onOpenCriticalAccount={(accountId) => {
+            />
+          </div>
+        ) : null}
+        {view === "live-dashboard" ? (
+          <div className="content-page">
+            <LiveDashboardView
+              accounts={visibleData.accounts}
+              onOpenAccount={(accountId) => {
                 // Abre los mensajes directos de esa cuenta y la deja elegida (no se cambia sola).
                 manualAccountSettled.current = true;
                 setManualAccountId(accountId);

@@ -42,9 +42,20 @@ function age(at: string, now: number): string {
   return hours < 48 ? `hace ${hours} h` : `hace ${Math.round(hours / 24)} días`;
 }
 
-export function SmartDisplay({ onOpenAccount }: { onOpenAccount?: (accountId: string) => void }) {
+export function SmartDisplay({
+  onOpenAccount,
+  scope: scopeProp,
+  embedded = false,
+}: {
+  onOpenAccount?: (accountId: string) => void;
+  /** Alcance fijado desde fuera (Dashboard); sin valor, el panel muestra su propio selector. */
+  scope?: "sac" | "all";
+  /** Dentro del Dashboard: sin su propio botón de pantalla completa (lo tiene el Dashboard). */
+  embedded?: boolean;
+}) {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["id"]>("today");
-  const [scope, setScope] = useState<"sac" | "all">("sac");
+  const [scopeChoice, setScope] = useState<"sac" | "all">("sac");
+  const scope = scopeProp ?? scopeChoice;
   const [data, setData] = useState<SmartDisplayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -129,13 +140,13 @@ export function SmartDisplay({ onOpenAccount }: { onOpenAccount?: (accountId: st
               <button key={option.id} type="button" aria-pressed={period === option.id} onClick={() => setPeriod(option.id)}>{option.label}</button>
             ))}
           </div>
-          <div className="work-scope-toggle" role="group" aria-label="Cuentas">
+          {scopeProp ? null : <div className="work-scope-toggle" role="group" aria-label="Cuentas">
             <button type="button" aria-pressed={scope === "sac"} onClick={() => setScope("sac")}>En SAC</button>
             <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>Todas</button>
-          </div>
-          <button type="button" className="icon-button" onClick={toggleFullscreen} aria-label={fullscreen ? "Salir de pantalla completa" : "Pantalla completa"} title={fullscreen ? "Salir de pantalla completa" : "Pantalla completa (para un televisor)"}>
+          </div>}
+          {embedded ? null : <button type="button" className="icon-button" onClick={toggleFullscreen} aria-label={fullscreen ? "Salir de pantalla completa" : "Pantalla completa"} title={fullscreen ? "Salir de pantalla completa" : "Pantalla completa (para un televisor)"}>
             {fullscreen ? <ArrowsIn size={18} weight="bold" aria-hidden="true" /> : <ArrowsOut size={18} weight="bold" aria-hidden="true" />}
-          </button>
+          </button>}
         </div>
       </header>
 

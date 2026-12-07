@@ -142,7 +142,7 @@ describe("clasificación en las listas", () => {
 });
 
 describe("openCriticalCases (alerta de la barra superior)", () => {
-  it("lista los críticos abiertos de todas las cuentas visibles, sin los respondidos, viejos ni de cuentas ocultas", () => {
+  it("lista los críticos abiertos de todas las cuentas visibles, sin límite de antigüedad, sin los respondidos ni de cuentas ocultas", () => {
     const hidden = { ...brand("c", false), active: false } as Brand;
     const cases = openCriticalCases({
       brands: [brand("a", true), brand("b", false), hidden],
@@ -154,9 +154,8 @@ describe("openCriticalCases (alerta de la barra superior)", () => {
         message("c", "Demanda colectiva"),
         message("a", "Hola, ¿tienen talla 40?"),
       ],
-      now: NOW,
     });
-    expect(cases.map((item) => [item.brandId, item.type, item.trigger])).toEqual([["b", "dm", "funa"], ["a", "comment", "demanda"]]);
+    expect(cases.map((item) => [item.brandId, item.type, item.trigger])).toEqual([["b", "dm", "funa"], ["a", "comment", "demanda"], ["a", "comment", "estafa"]]);
     expect(cases[1]).toMatchObject({ brandName: "Marca a", customerName: "Ana Ficticia", accountId: "acc-a" });
   });
 });
