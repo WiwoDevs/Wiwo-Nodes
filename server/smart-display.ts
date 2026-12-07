@@ -17,6 +17,12 @@
  * por la categoría, el riesgo del protocolo ni la marca «sensible» de la IA (pedido del usuario,
  * diciembre 2026: salían críticos casos comunes).
  * Cuenta solo mensajes entrantes; nunca registros cargados a mano ni historial importado.
+ *
+ * En vivo (pedido del usuario, diciembre 2026: «que sea más persistente»): la web lo recalcula a los
+ * pocos segundos de cada cambio de la bandeja. Cada cuenta muestra las palabras que dispararon sus
+ * críticos abiertos; lo ya respondido o resuelto deja de verse (el usuario no lo quiere a la vista).
+ * El tema también usa las palabras gatillo: una funa siempre cae en Social y una demanda o estafa en
+ * Sensibles aunque el protocolo no las haya clasificado así.
  */
 import { conversationKey } from "./sac-automation.js";
 import { criticalTriggerOf } from "./critical-triggers.js";
@@ -69,8 +75,13 @@ const POSITIVE_PATTERNS = [
   /[❤😍🔥👏🙌💜💙💚🥰😊🤩✨💯]/u,
 ];
 
+/** Palabras gatillo que son de exposición pública (van a Social); las demás (legales, fraude…) a Sensibles. */
+const SOCIAL_TRIGGERS = new Set(["funa", "exponer", "boicot", "discriminación", "acoso", "denuncia"]);
+
 export function themeOf(interaction: Pick<Interaction, "text" | "category" | "sentiment" | "automation" | "metricoolRef">): SmartTheme {
   if (isSocialText(interaction.text)) return "social";
+  const trigger = criticalTriggerOf(interaction.text);
+  if (trigger) return SOCIAL_TRIGGERS.has(trigger) ? "social" : "sensible";
   const kind = interaction.metricoolRef?.contentContext?.kind;
   if (kind === "story_mention" || kind === "reaction" || kind === "unsupported" || kind === "unavailable") return "menciones";
   const category = interaction.automation?.intent || interaction.category || "";
@@ -106,10 +117,12 @@ export interface SmartDisplayData {
   answered: { total: number; dms: number; comments: number };
   themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
   critical: {
+    /** Conversaciones con un crítico abierto (últimos 7 días). */
     total: number;
     dms: number;
     comments: number;
-    accounts: Array<{ brandId: string; accountId: string; name: string; dms: number; comments: number; latestAt: string }>;
+    /** Cuentas con críticos abiertos y las palabras que los dispararon. */
+    accounts: Array<{ brandId: string; accountId: string; name: string; dms: number; comments: number; triggers: string[]; latestAt: string }>;
   };
   generatedAt: string;
 }
@@ -144,17 +157,20 @@ export function buildSmartDisplay(input: {
     themes[item.type === "dm" ? "dms" : "comments"][themeOf(item)] += 1;
   }
 
-  // Críticos abiertos de los últimos 7 días: uno por conversación (el más reciente).
+  // Críticos abiertos de los últimos 7 días: uno por conversación (el más reciente). Lo respondido o
+  // resuelto no se muestra.
   const since = now.getTime() - 7 * 24 * 60 * 60_000;
-  const latestByConversation = new Map<string, Interaction>();
+  const detections = new Map<string, { item: Interaction; trigger: string }>();
   for (const item of inbound) {
-    if (Date.parse(item.createdAt) < since || !isCritical(item)) continue;
+    if (Date.parse(item.createdAt) < since) continue;
+    const trigger = criticalReasonOf(item);
+    if (!trigger) continue;
     const key = `${item.accountId}:${conversationKey(item)}`;
-    const current = latestByConversation.get(key);
-    if (!current || Date.parse(item.createdAt) > Date.parse(current.createdAt)) latestByConversation.set(key, item);
+    const current = detections.get(key);
+    if (!current || Date.parse(item.createdAt) > Date.parse(current.item.createdAt)) detections.set(key, { item, trigger });
   }
   const byAccount = new Map<string, SmartDisplayData["critical"]["accounts"][number]>();
-  for (const item of latestByConversation.values()) {
+  for (const { item, trigger } of detections.values()) {
     const brand = input.brands.find((candidate) => candidate.id === item.brandId);
     const row = byAccount.get(item.accountId) ?? {
       brandId: item.brandId,
@@ -162,15 +178,19 @@ export function buildSmartDisplay(input: {
       name: brand?.name ?? item.brandId,
       dms: 0,
       comments: 0,
+      triggers: [],
       latestAt: item.createdAt,
     };
     if (item.type === "dm") row.dms += 1;
     else row.comments += 1;
+    if (!row.triggers.includes(trigger)) row.triggers.push(trigger);
     if (Date.parse(item.createdAt) > Date.parse(row.latestAt)) row.latestAt = item.createdAt;
     byAccount.set(item.accountId, row);
   }
   const criticalAccounts = [...byAccount.values()].sort((left, right) =>
-    (right.dms + right.comments) - (left.dms + left.comments) || Date.parse(right.latestAt) - Date.parse(left.latestAt));
+    (right.dms + right.comments) - (left.dms + left.comments)
+    || Date.parse(right.latestAt) - Date.parse(left.latestAt));
+
 
   const visible = input.allBrands.filter((brand) => brand.active && brand.account.active);
   return {
@@ -193,7 +213,7 @@ export function buildSmartDisplay(input: {
     })(),
     themes,
     critical: {
-      total: latestByConversation.size,
+      total: detections.size,
       dms: criticalAccounts.reduce((sum, row) => sum + row.dms, 0),
       comments: criticalAccounts.reduce((sum, row) => sum + row.comments, 0),
       accounts: criticalAccounts,

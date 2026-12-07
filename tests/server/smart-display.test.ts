@@ -100,6 +100,21 @@ describe("Smart Display de SAC", () => {
     expect(data.critical.accounts.map((row) => [row.brandId, row.dms, row.comments])).toEqual([["a", 1, 0], ["b", 0, 1]]);
   });
 
+  it("usa las palabras gatillo para el tema y muestra por qué; lo respondido deja de verse", () => {
+    expect(themeOf(message("a", "Voy a ir al Sernac"))).toBe("sensible");
+    expect(themeOf(message("a", "Esto es una estafa", { category: "precio" }))).toBe("sensible");
+    expect(themeOf(message("a", "Los voy a exponer en redes"))).toBe("social");
+    const brands = [brand("a", true)];
+    const interactions = [
+      message("a", "Los voy a funar", { type: "dm", metricoolRef: { conversationId: "c1" } }),
+      message("a", "Llamaré a mi abogado", { metricoolRef: { conversationId: "c2", threadId: "c2" } }),
+      message("a", "Voy a ir al Sernac", { status: "replied", metricoolRef: { conversationId: "c3", threadId: "c3" } }),
+    ];
+    const data = buildSmartDisplay({ brands, allBrands: brands, interactions, from: FROM, to: NOW, now: NOW });
+    expect(data.critical).toMatchObject({ total: 2, dms: 1, comments: 1 });
+    expect(data.critical.accounts[0]!.triggers.sort()).toEqual(["abogado", "funa"]);
+  });
+
   it("cuenta los mensajes respondidos del período", () => {
     const brands = [brand("a", true)];
     const interactions = [
