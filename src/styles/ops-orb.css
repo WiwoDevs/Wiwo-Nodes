@@ -1,0 +1,2402 @@
+/*
+ * Thinking Orb de WiWO Ops (src/estilos/thinking-orb.css de Ops, que lo porta de neo.wiwo.me),
+ * usado por el orbe de ayuda de wiwo.sac (OpsOrb.tsx). ARCHIVO GENERADO desde el de Ops con
+ * scripts/port-ops-orb.cjs: todo queda bajo .orbe-ops y los @keyframes llevan el prefijo
+ * ops-, para no mezclarse con el orbe del login (.orbe-wiwo, wiwo-orb.css) ni con el de Lab
+ * (.wiwo-orb-stage, thinking-orb.css), que usan los mismos nombres de capas. No editar a mano.
+ */
+/**
+ * Thinking Orb de Wiwo — portado de https://neo.wiwo.me
+ *
+ * ARCHIVO GENERADO. No editarlo a mano: se regenera con
+ * `node herramientas/construir-orbe-css.mjs <css-extraido>`, que reescribe las medidas fijas de neo
+ * a unidades de orbe. Lo que sí se escribe a mano es el bloque "Capa del producto" del final.
+ *
+ * ## Por que este orbe y no el anterior
+ *
+ * Una version anterior de este archivo portaba el orbe de ops.wiwo.me y dejaba escrito que se habia
+ * elegido POR ENCIMA del de neo.wiwo.me, al que llamaba "campo de luz difuso". **Esa decision quedo
+ * revertida por pedido explicito del usuario**: la mascota del producto es el orbe de neo. Queda
+ * anotado para que nadie la vuelva a revertir creyendo que corrige un descuido.
+ *
+ * ## Las dos reglas duras del proyecto
+ *
+ * 1. **Nada de animacion infinita en elementos siempre visibles** —la regla que existe desde que el
+ *    panel viejo se colgaba en pantallas Retina—. En neo el orbe respira siempre, pero alla es una
+ *    sola instancia a pantalla completa; aca el `chico` va en 31 botones y el `medio` se repite por
+ *    fila. Por eso: en reposo, `chico` y `medio` quedan quietos (clase `.orbe-quieto`, que pone la
+ *    decision en `Orbe.tsx`); `grande`, `marca` y cualquier `medida` libre respiran. Con un estado
+ *    activo animan todos, porque entonces el orbe dura lo que dura la operacion.
+ * 2. **Nada de `backdrop-filter` en superficies siempre visibles.** Este orbe no lo necesita: la
+ *    version final de neo lo apaga (`backdrop-filter: none`) y resuelve el vidrio sumando capas de
+ *    luz en `mix-blend-mode: screen`, que se suman entre ellas dentro de un grupo aislado. La
+ *    excepcion que documentaba el archivo anterior ya no aplica y **no hay que reponerla**.
+ * 3. `prefers-reduced-motion`: se congela la rotacion y las capas de estado, se conserva una
+ *    respiracion minima y el estado se comunica por el texto que acompaña al orbe.
+ *
+ * ## Tamaños
+ *
+ * La version final de neo abandono `--orb-size`: usa `--orb-w` y `--orb-h` con `!important`, porque
+ * el orbe es un blob apaisado (245x205) y no un circulo. Aca el tamaño entra por una sola
+ * variable, `--orbe-ancho`, y de ahi salen las otras dos y `--orbe-u`.
+ *
+ * Cada estado de neo redefine `--orb-w`/`--orb-h` con su propio `clamp()` —`idle` encoge,
+ * `listening` se estira—. **Esas medidas se anulan a proposito**: en un producto el indicador no
+ * puede cambiar de tamaño al cambiar de estado, porque corre el texto del boton que lo contiene. Los
+ * estados siguen diferenciandose por color, ritmo y capas; no por tamaño.
+ *
+ * ## Variables externas
+ *
+ * `--wiwo-blue`, `--wiwo-green` y `--wiwo-beige` salen de `tokens.css`. `--shape-full`,
+ * `--ease-expressive` y `--motion-medium` son nombres de neo y se mapean abajo a los tokens que el
+ * proyecto ya tiene, para no duplicar valores.
+ */
+
+/* -----------------------------------------------------------------------------
+   Puente con los tokens del proyecto. Los nombres de la izquierda son los que usa
+   el CSS de neo; los valores ya existen en tokens.css y no se repiten aca.
+   ----------------------------------------------------------------------------- */
+.orbe-ops {
+  --shape-full: 999px;
+  --ease-expressive: cubic-bezier(.2, .8, .2, 1);
+  --motion-medium: 280ms;
+
+  /* Sin estado, ninguna regla de neo define la opacidad de particulas y destellos. */
+  --spark-opacity: .55;
+
+  /*
+   * Los tres colores del halo. En neo viven en `.thinking-orb-showcase`, la tarjeta que envuelve al
+   * orbe, asi que la extraccion los descarto por cromo de la pagina — pero el orbe los usa: su
+   * `box-shadow` es `color-mix(..., var(--orb-light-blue), ...)`, y con la variable sin definir el
+   * `color-mix` es invalido y el navegador tira la declaracion ENTERA. Sin ellos el orbe se queda
+   * sin halo: la silueta se disuelve y queda una mancha. Solo el estado de error los redefine.
+   */
+  --orb-light-blue: rgba(66, 66, 255, .84);
+  --orb-light-lime: rgba(59, 255, 0, .78);
+  --orb-light-milk: rgba(248, 250, 215, .72);
+}
+
+/* =============================================================================
+   Wiwo Thinking Orb — CSS extraido de https://neo.wiwo.me
+   -----------------------------------------------------------------------------
+   Contiene SOLO el componente: .wiwo-thinking-orb, .orb-*, sus @keyframes y los
+   estados .orbe-wiwo[data-thinking-state="..."]. Se excluyo todo el
+   cromo de la pagina showcase (.thinking-orb-system/-head/-status/-grid/
+   -showcase/-guidelines/-stack/-stage/-rule, .thinking-state-card, .orb-size).
+
+   IMPORTANTE: el orbe se redefinio varias veces en neo.wiwo.me (v1 -> v3 -> v6).
+   Las reglas se conservan EN EL MISMO ORDEN de la hoja original: la cascada es
+   parte del diseño final. No reordenar ni "limpiar" duplicados sin probar.
+   Cada regla lleva un comentario "neo.html:NNNN" con su linea de origen.
+
+   -----------------------------------------------------------------------------
+   VARIABLES EXTERNAS REQUERIDAS (valores reales en neo.wiwo.me, :root linea 21235)
+   -----------------------------------------------------------------------------
+   Pegar esto en :root del proyecto para que el CSS funcione aislado:
+
+     :root {
+       --wiwo-blue:  #4242FF;
+       --wiwo-green: #3BFF00;
+       --wiwo-beige: #F8FAD7;
+       --shape-full: calc(999 * var(--orbe-u));
+       --ease-expressive: cubic-bezier(.2,.8,.2,1);
+       --motion-medium: 280ms;
+     }
+
+   (--wiwo-ink: #292929 no lo usa el orbe, pero es el color de texto de la marca.)
+
+   -----------------------------------------------------------------------------
+   VARIABLES QUE VIENEN DEL MARKUP (style inline en cada .orb-spark)
+   -----------------------------------------------------------------------------
+     --sx, --sy            posicion del spark (%)
+     --spark-size          px
+     --spark-color         rgba()
+     --spark-speed         ms
+     --spark-delay         ms (negativo para desfasar)
+   Ver orbe-markup.html: los 4 sparks ya traen sus valores.
+
+   -----------------------------------------------------------------------------
+   VARIABLES INTERNAS (definidas aqui mismo sobre .wiwo-thinking-orb)
+   -----------------------------------------------------------------------------
+     --orb-w / --orb-h     TAMAÑO REAL en la version final (v6, neo.html:19857).
+                           Valores en neo: --orb-w: clamp(calc(245 * var(--orbe-u)), calc(245.00 * var(--orbe-u)), calc(410 * var(--orbe-u)));
+                                           --orb-h: clamp(calc(205 * var(--orbe-u)), calc(192.50 * var(--orbe-u)), calc(315 * var(--orbe-u)));
+                           Se aplican con !important sobre width/height, asi que
+                           para redimensionar el orbe hay que tocar ESTAS, no
+                           --orb-size. El orbe no es un circulo: es un blob
+                           (border-radius 56% 44% 52% 48% / 45% 58% 42% 55%).
+     --orb-size            tamaño de las versiones viejas (v1/v3), quedo
+                           sobrescrito por --orb-w/--orb-h. En neo:
+                           clamp(calc(230 * var(--orbe-u)), calc(245.00 * var(--orbe-u)), calc(365 * var(--orbe-u))).
+     --orb-y               desplazamiento vertical (par de --orb-x)
+     --orb-brightness / --orb-saturation / --orb-alpha
+                           filtro y opacidad globales (v6: 1 / 1.82 / .94)
+     --orb-lumen-a/-b/-c   los tres colores de luz (azul / verde / beige)
+     --orb-aurora-opacity  --orb-core-glow  --orb-glint-alpha
+     --orb-liquid-opacity  --orb-light-opacity  --orb-caustic-opacity
+     --orb-speed           duracion del "respiro"
+     --orb-flow-speed      duracion del flujo de luz
+     --orb-scale-a/-b/-c   escalas del keyframe de respiracion
+     --orb-x               desplazamiento horizontal (estado generating)
+     --orbit               radio de orbita de .orb-particle
+   Los estados no cambian reglas: solo reescriben estas variables.
+   ============================================================================= */
+
+/* neo.html:8569 */
+.orbe-ops .wiwo-thinking-orb {
+      --orb-size: clamp(calc(190 * var(--orbe-u)), calc(192.50 * var(--orbe-u)), calc(304 * var(--orbe-u)));
+      --orb-glow: rgba(66, 66, 255, .38);
+      --orb-primary: rgba(66, 66, 255, .58);
+      --orb-secondary: rgba(59, 255, 0, .5);
+      --orb-milk: rgba(248, 250, 215, .48);
+      --orb-rim: rgba(248, 250, 215, .64);
+      --orb-liquid-opacity: .62;
+      --orb-caustic-opacity: .42;
+      --orb-light-opacity: .86;
+      --orb-alpha: .9;
+      --orb-speed: 4200ms;
+      --orb-flow-speed: 6200ms;
+      --orb-x: calc(0 * var(--orbe-u));
+      --orb-y: calc(0 * var(--orbe-u));
+      --orb-scale-a: 1;
+      --orb-scale-b: 1.055;
+      --orb-scale-c: .985;
+      --orb-rotate-a: 0deg;
+      --orb-rotate-b: 4deg;
+      --orb-rotate-c: -3deg;
+      position: relative;
+      z-index: 2;
+      width: var(--orb-size);
+      aspect-ratio: 1;
+      border-radius: 46% 54% 52% 48% / 48% 42% 58% 52%;
+      border: calc(1 * var(--orbe-u)) solid rgba(248, 250, 215, .46);
+      background:
+        radial-gradient(ellipse at 30% 22%, rgba(255, 255, 255, .74), rgba(255, 255, 255, .16) 28%, transparent 50%),
+        radial-gradient(circle at 66% 34%, rgba(248, 250, 215, .3), transparent 24%),
+        radial-gradient(circle at 74% 68%, rgba(59, 255, 0, .24), transparent 34%),
+        radial-gradient(circle at 30% 78%, var(--orb-primary), transparent 46%),
+        conic-gradient(from 140deg, rgba(59, 255, 0, .5), rgba(248, 250, 215, .36), var(--orb-primary), rgba(66, 66, 255, .42), rgba(59, 255, 0, .48)),
+        linear-gradient(145deg, rgba(255, 255, 255, .24), rgba(255, 255, 255, .05));
+      background-size: 128% 128%, 100% 100%, 118% 118%, 150% 150%, 220% 220%, 100% 100%;
+      opacity: var(--orb-alpha);
+      box-shadow:
+        0 calc(34 * var(--orbe-u)) calc(86 * var(--orbe-u)) rgba(66, 66, 255, .18),
+        0 0 calc(120 * var(--orbe-u)) var(--orb-glow),
+        0 0 calc(72 * var(--orbe-u)) rgba(59, 255, 0, .2),
+        inset 0 calc(2 * var(--orbe-u)) calc(28 * var(--orbe-u)) rgba(255, 255, 255, .58),
+        inset calc(-18 * var(--orbe-u)) calc(-24 * var(--orbe-u)) calc(48 * var(--orbe-u)) rgba(66, 66, 255, .14),
+        inset calc(18 * var(--orbe-u)) calc(22 * var(--orbe-u)) calc(54 * var(--orbe-u)) rgba(248, 250, 215, .24),
+        inset 0 0 0 calc(10 * var(--orbe-u)) rgba(248, 250, 215, .08);
+      transform: translateZ(0);
+      transition: transform var(--motion-medium) var(--ease-expressive), filter var(--motion-medium) var(--ease-expressive), opacity var(--motion-medium) var(--ease-expressive), border-radius var(--motion-medium) var(--ease-expressive), box-shadow var(--motion-medium) var(--ease-expressive);
+      animation: ops-thinking-orb-breathe var(--orb-speed) var(--ease-expressive) infinite, ops-thinking-orb-glass-flow var(--orb-flow-speed) linear infinite;
+    }
+
+/* neo.html:8662 */
+.orbe-ops .orb-liquid-veil {
+      inset: 7%;
+      z-index: 1;
+      background:
+        radial-gradient(ellipse at 28% 22%, rgba(255, 255, 255, .3), transparent 32%),
+        radial-gradient(ellipse at 68% 72%, rgba(59, 255, 0, .18), transparent 30%),
+        conic-gradient(from 220deg, transparent, rgba(248, 250, 215, .16), var(--orb-primary), transparent 60%, var(--orb-secondary), transparent);
+      filter: blur(calc(9 * var(--orbe-ub))) saturate(1.16);
+      mix-blend-mode: screen;
+      opacity: var(--orb-liquid-opacity);
+      animation: ops-thinking-orb-viscosity 7200ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:8675 */
+.orbe-ops .orb-light-field {
+      inset: 0;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at 24% 18%, rgba(255, 255, 255, .78), rgba(255, 255, 255, .2) 27%, transparent 50%),
+        radial-gradient(circle at 64% 46%, rgba(248, 250, 215, .2), transparent 20%),
+        radial-gradient(circle at 82% 68%, rgba(255, 255, 255, .1), transparent 24%);
+      mix-blend-mode: screen;
+      opacity: var(--orb-light-opacity);
+      animation: ops-thinking-orb-light-swim 5400ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:8687 */
+.orbe-ops .orb-caustic {
+      inset: 4%;
+      z-index: 2;
+      background:
+        repeating-conic-gradient(from 18deg, rgba(248, 250, 215, .2) 0deg 8deg, transparent 9deg 24deg),
+        radial-gradient(circle at 50% 50%, transparent 36%, rgba(255, 255, 255, .18), transparent 62%);
+      filter: blur(calc(7 * var(--orbe-ub)));
+      mix-blend-mode: screen;
+      opacity: var(--orb-caustic-opacity);
+      animation: ops-thinking-orb-caustic 7600ms linear infinite;
+    }
+
+/* neo.html:8699 */
+.orbe-ops .orb-rim {
+      inset: calc(-1 * var(--orbe-u));
+      z-index: 4;
+      background: conic-gradient(from 0deg, rgba(248, 250, 215, .08), rgba(248, 250, 215, .58), rgba(66, 66, 255, .28), rgba(59, 255, 0, .42), rgba(248, 250, 215, .08));
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - calc(8 * var(--orbe-u))), #000 calc(100% - calc(7 * var(--orbe-u))));
+      mask: radial-gradient(farthest-side, transparent calc(100% - calc(8 * var(--orbe-u))), #000 calc(100% - calc(7 * var(--orbe-u))));
+      opacity: .54;
+      filter: blur(calc(.8 * var(--orbe-ub)));
+      animation: ops-thinking-orb-rim 4200ms linear infinite;
+    }
+
+/* neo.html:8726 */
+.orbe-ops .orb-glint {
+      z-index: 6;
+      width: calc(10 * var(--orbe-u));
+      height: calc(10 * var(--orbe-u));
+      right: 21%;
+      top: 24%;
+      border-radius: 50%;
+      background: var(--wiwo-beige);
+      box-shadow: 0 0 calc(16 * var(--orbe-u)) rgba(248, 250, 215, .9), 0 0 calc(44 * var(--orbe-u)) rgba(66, 66, 255, .4);
+      opacity: .88;
+      animation: ops-thinking-orb-glint 2800ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:8739 */
+.orbe-ops .orb-pulse {
+      position: absolute;
+      inset: -18%;
+      z-index: -1;
+      border-radius: inherit;
+      border: calc(1 * var(--orbe-u)) solid rgba(59, 255, 0, .3);
+      background: radial-gradient(circle, rgba(255, 255, 255, .08), transparent 62%);
+      filter: blur(calc(.2 * var(--orbe-ub)));
+      animation: ops-thinking-orb-pulse 2200ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:8750 */
+.orbe-ops .orb-pulse:nth-child(2) {
+      animation-delay: 740ms;
+      border-color: rgba(66, 66, 255, .28);
+    }
+
+/* neo.html:8755 */
+.orbe-ops .orb-pulse:nth-child(3) {
+      animation-delay: 1480ms;
+      border-color: rgba(248, 250, 215, .22);
+    }
+
+/* neo.html:8760 */
+.orbe-ops .orb-particle {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      top: 50%;
+      width: calc(9 * var(--orbe-u));
+      height: calc(9 * var(--orbe-u));
+      border-radius: 50%;
+      background: var(--wiwo-green);
+      box-shadow: 0 0 calc(18 * var(--orbe-u)) rgba(59, 255, 0, .74);
+      opacity: var(--spark-opacity);
+      mix-blend-mode: screen;
+      transform-origin: calc(var(--orbit, calc(142 * var(--orbe-u))) * -1) 0;
+      animation: ops-thinking-orb-particle var(--speed, 5200ms) linear infinite;
+    }
+
+/* neo.html:8776 */
+.orbe-ops .orb-particle:nth-of-type(2) {
+      --orbit: calc(120 * var(--orbe-u));
+      --speed: 6400ms;
+      width: calc(6 * var(--orbe-u));
+      height: calc(6 * var(--orbe-u));
+      background: var(--wiwo-blue);
+      box-shadow: 0 0 calc(18 * var(--orbe-u)) rgba(66, 66, 255, .7);
+      animation-delay: -1900ms;
+    }
+
+/* neo.html:8786 */
+.orbe-ops .orb-particle:nth-of-type(3) {
+      --orbit: calc(158 * var(--orbe-u));
+      --speed: 7800ms;
+      width: calc(5 * var(--orbe-u));
+      height: calc(5 * var(--orbe-u));
+      background: var(--wiwo-beige);
+      box-shadow: 0 0 calc(16 * var(--orbe-u)) rgba(248, 250, 215, .64);
+      animation-delay: -3600ms;
+    }
+
+/* neo.html:8796 */
+.orbe-ops .orb-spark {
+      position: absolute;
+      z-index: 5;
+      left: var(--sx, 50%);
+      top: var(--sy, 50%);
+      width: var(--spark-size, calc(5 * var(--orbe-u)));
+      height: var(--spark-size, calc(5 * var(--orbe-u)));
+      border-radius: 50%;
+      background: var(--spark-color, var(--wiwo-beige));
+      box-shadow: 0 0 calc(14 * var(--orbe-u)) currentColor, 0 0 calc(34 * var(--orbe-u)) var(--spark-color, rgba(248, 250, 215, .72));
+      color: var(--spark-color, var(--wiwo-beige));
+      opacity: var(--spark-opacity);
+      mix-blend-mode: screen;
+      animation: ops-thinking-orb-spark var(--spark-speed, 6200ms) var(--ease-expressive) infinite;
+      animation-delay: var(--spark-delay, 0ms);
+    }
+
+/* neo.html:8813 */
+.orbe-ops .orb-state-field {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      border-radius: inherit;
+      mix-blend-mode: screen;
+      transition: filter var(--motion-medium) var(--ease-expressive), transform var(--motion-medium) var(--ease-expressive);
+    }
+
+/* neo.html:8829 */
+.orbe-ops .orb-state-ring,
+.orbe-ops .orb-state-ring.alt {
+      left: 50%;
+      top: 50%;
+      width: min(68%, calc(360 * var(--orbe-u)));
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: calc(1 * var(--orbe-u)) solid rgba(248, 250, 215, .18);
+      box-shadow:
+        0 0 calc(42 * var(--orbe-u)) rgba(66, 66, 255, .16),
+        inset 0 0 calc(42 * var(--orbe-u)) rgba(248, 250, 215, .06);
+      opacity: .46;
+      transform: translate(-50%, -50%) rotateX(62deg) rotateZ(0deg);
+      animation: ops-orb-state-ring 5200ms linear infinite;
+    }
+
+/* neo.html:8854 */
+.orbe-ops .orb-scan-line {
+      left: 17%;
+      right: 17%;
+      top: 50%;
+      height: calc(2 * var(--orbe-u));
+      border-radius: var(--shape-full);
+      background: linear-gradient(90deg, transparent, rgba(59, 255, 0, .85), rgba(248, 250, 215, .9), transparent);
+      filter: blur(calc(.2 * var(--orbe-ub)));
+      opacity: 0;
+      transform: translateY(-50%);
+      box-shadow: 0 0 calc(22 * var(--orbe-u)) rgba(59, 255, 0, .46);
+    }
+
+/* neo.html:8867 */
+.orbe-ops .orb-output-trail {
+      right: 7%;
+      top: 50%;
+      width: clamp(calc(92 * var(--orbe-u)), calc(157.50 * var(--orbe-u)), calc(210 * var(--orbe-u)));
+      height: calc(10 * var(--orbe-u));
+      border-radius: var(--shape-full);
+      background: linear-gradient(90deg, rgba(59, 255, 0, .72), rgba(66, 66, 255, .58), transparent);
+      filter: blur(calc(7 * var(--orbe-ub)));
+      opacity: 0;
+      transform-origin: 0 50%;
+    }
+
+/* neo.html:8879 */
+.orbe-ops .orb-output-trail.two {
+      top: 43%;
+      width: clamp(calc(70 * var(--orbe-u)), calc(113.75 * var(--orbe-u)), calc(160 * var(--orbe-u)));
+      background: linear-gradient(90deg, rgba(248, 250, 215, .58), rgba(59, 255, 0, .54), transparent);
+    }
+
+/* neo.html:8885 */
+.orbe-ops .orb-output-trail.three {
+      top: 58%;
+      width: clamp(calc(58 * var(--orbe-u)), calc(87.50 * var(--orbe-u)), calc(138 * var(--orbe-u)));
+      background: linear-gradient(90deg, rgba(66, 66, 255, .64), rgba(248, 250, 215, .5), transparent);
+    }
+
+/* neo.html:8891 */
+.orbe-ops .orb-success-burst {
+      left: 50%;
+      top: 50%;
+      width: min(48%, calc(250 * var(--orbe-u)));
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: calc(2 * var(--orbe-u)) solid rgba(59, 255, 0, .72);
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(.55);
+      box-shadow: 0 0 calc(46 * var(--orbe-u)) rgba(59, 255, 0, .44);
+    }
+
+/* neo.html:8915 */
+.orbe-ops[data-thinking-state="listening"] .wiwo-thinking-orb {
+      --orb-glow: rgba(59, 255, 0, .34);
+      --orb-primary: rgba(117, 255, 78, .72);
+      --orb-secondary: rgba(66, 66, 255, .52);
+      --orb-rim: rgba(59, 255, 0, .78);
+      --orb-liquid-opacity: .62;
+      --orb-caustic-opacity: .44;
+      --orb-light-opacity: .78;
+      --orb-alpha: .76;
+      --orb-speed: 3600ms;
+      --orb-flow-speed: 5400ms;
+      --orb-scale-a: .96;
+      --orb-scale-b: 1.015;
+      --orb-scale-c: .94;
+      --orb-rotate-a: -1deg;
+      --orb-rotate-b: 2deg;
+      --orb-rotate-c: -2deg;
+      border-radius: 43% 57% 55% 45% / 52% 40% 60% 48%;
+    }
+
+/* neo.html:8935 */
+.orbe-ops[data-thinking-state="listening"] {
+      --stage-blue-glow: rgba(66, 66, 255, .24);
+      --stage-green-glow: rgba(59, 255, 0, .28);
+      --stage-warm-glow: rgba(248, 250, 215, .12);
+      --stage-beam-opacity: .28;
+      --spark-opacity: .68;
+    }
+
+/* neo.html:8948 */
+.orbe-ops[data-thinking-state="listening"] .orb-state-ring {
+      border-color: rgba(59, 255, 0, .34);
+      animation-duration: 3800ms;
+      opacity: .62;
+    }
+
+/* neo.html:8954 */
+.orbe-ops[data-thinking-state="listening"] .orb-pulse {
+      animation-duration: 1550ms;
+      border-color: rgba(59, 255, 0, .42);
+    }
+
+/* neo.html:8959 */
+.orbe-ops[data-thinking-state="thinking"] .wiwo-thinking-orb {
+      --orb-glow: rgba(66, 66, 255, .56);
+      --orb-primary: rgba(66, 66, 255, .82);
+      --orb-secondary: rgba(59, 255, 0, .68);
+      --orb-rim: rgba(248, 250, 215, .78);
+      --orb-liquid-opacity: .78;
+      --orb-caustic-opacity: .64;
+      --orb-light-opacity: .9;
+      --orb-alpha: .84;
+      --orb-speed: 3000ms;
+      --orb-flow-speed: 4600ms;
+      --orb-scale-a: 1.03;
+      --orb-scale-b: 1.095;
+      --orb-scale-c: 1;
+      --orb-rotate-a: 0deg;
+      --orb-rotate-b: 6deg;
+      --orb-rotate-c: -4deg;
+      border-radius: 50% 50% 43% 57% / 45% 58% 42% 55%;
+    }
+
+/* neo.html:8979 */
+.orbe-ops[data-thinking-state="thinking"] {
+      --stage-blue-glow: rgba(66, 66, 255, .42);
+      --stage-green-glow: rgba(59, 255, 0, .22);
+      --stage-warm-glow: rgba(248, 250, 215, .16);
+      --stage-beam-opacity: .42;
+      --spark-opacity: .88;
+    }
+
+/* neo.html:8987 */
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring {
+      opacity: .72;
+      border-color: rgba(248, 250, 215, .24);
+      animation-duration: 2600ms;
+    }
+
+/* neo.html:8993 */
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring.alt {
+      opacity: .44;
+      border-color: rgba(66, 66, 255, .34);
+      animation-duration: 4200ms;
+    }
+
+/* neo.html:8999 */
+.orbe-ops[data-thinking-state="thinking"] .orb-core {
+      animation-duration: 980ms;
+      box-shadow:
+        0 0 calc(48 * var(--orbe-u)) rgba(248, 250, 215, .72),
+        0 0 calc(110 * var(--orbe-u)) rgba(66, 66, 255, .42),
+        0 0 calc(84 * var(--orbe-u)) rgba(59, 255, 0, .24);
+    }
+
+/* neo.html:9007 */
+.orbe-ops[data-thinking-state="generating"] .wiwo-thinking-orb {
+      --orb-glow: rgba(59, 255, 0, .52);
+      --orb-primary: rgba(98, 116, 255, .86);
+      --orb-secondary: rgba(59, 255, 0, .86);
+      --orb-rim: rgba(59, 255, 0, .86);
+      --orb-liquid-opacity: .86;
+      --orb-caustic-opacity: .82;
+      --orb-light-opacity: .96;
+      --orb-alpha: .9;
+      --orb-speed: 2200ms;
+      --orb-flow-speed: 3100ms;
+      --orb-x: calc(-10 * var(--orbe-u));
+      --orb-scale-a: 1.06;
+      --orb-scale-b: 1.14;
+      --orb-scale-c: 1.025;
+      --orb-rotate-a: 1deg;
+      --orb-rotate-b: 8deg;
+      --orb-rotate-c: -5deg;
+      border-radius: 58% 42% 46% 54% / 44% 48% 52% 56%;
+    }
+
+/* neo.html:9028 */
+.orbe-ops[data-thinking-state="generating"] {
+      --stage-blue-glow: rgba(66, 66, 255, .46);
+      --stage-green-glow: rgba(59, 255, 0, .36);
+      --stage-warm-glow: rgba(248, 250, 215, .16);
+      --stage-beam-opacity: .54;
+      --spark-opacity: 1;
+    }
+
+/* neo.html:9041 */
+.orbe-ops[data-thinking-state="generating"] .orb-output-trail.two {
+      animation-delay: 140ms;
+    }
+
+/* neo.html:9045 */
+.orbe-ops[data-thinking-state="generating"] .orb-output-trail.three {
+      animation-delay: 280ms;
+    }
+
+/* neo.html:9049 */
+.orbe-ops[data-thinking-state="generating"] .orb-state-ring {
+      border-color: rgba(59, 255, 0, .38);
+      box-shadow: 0 0 calc(60 * var(--orbe-u)) rgba(59, 255, 0, .24);
+      animation-duration: 1800ms;
+    }
+
+/* neo.html:9055 */
+.orbe-ops[data-thinking-state="success"] .wiwo-thinking-orb {
+      --orb-glow: rgba(59, 255, 0, .62);
+      --orb-primary: rgba(59, 255, 0, .86);
+      --orb-secondary: rgba(248, 250, 215, .66);
+      --orb-rim: rgba(59, 255, 0, .92);
+      --orb-liquid-opacity: .72;
+      --orb-caustic-opacity: .54;
+      --orb-light-opacity: .94;
+      --orb-alpha: .88;
+      --orb-speed: 2600ms;
+      --orb-flow-speed: 3800ms;
+      --orb-scale-a: 1;
+      --orb-scale-b: 1.045;
+      --orb-scale-c: .99;
+      --orb-rotate-a: 0deg;
+      --orb-rotate-b: 2deg;
+      --orb-rotate-c: -1deg;
+      border-radius: 48% 52% 50% 50%;
+    }
+
+/* neo.html:9075 */
+.orbe-ops[data-thinking-state="success"] {
+      --stage-blue-glow: rgba(66, 66, 255, .22);
+      --stage-green-glow: rgba(59, 255, 0, .42);
+      --stage-warm-glow: rgba(248, 250, 215, .2);
+      --stage-beam-opacity: .48;
+      --spark-opacity: .92;
+    }
+
+/* neo.html:9087 */
+.orbe-ops[data-thinking-state="success"] .orb-state-ring,
+.orbe-ops[data-thinking-state="success"] .orb-state-ring.alt {
+      border-color: rgba(59, 255, 0, .42);
+      opacity: .5;
+      animation-duration: 5200ms;
+    }
+
+/* neo.html:9136 */
+.orbe-ops[data-thinking-state="idle"] .wiwo-thinking-orb {
+      --orb-glow: rgba(248, 250, 215, .18);
+      --orb-primary: rgba(66, 66, 255, .48);
+      --orb-secondary: rgba(59, 255, 0, .34);
+      --orb-rim: rgba(248, 250, 215, .42);
+      --orb-liquid-opacity: .34;
+      --orb-caustic-opacity: .22;
+      --orb-light-opacity: .54;
+      --orb-alpha: .66;
+      --orb-speed: 6200ms;
+      --orb-flow-speed: 8200ms;
+      --orb-scale-a: .92;
+      --orb-scale-b: .965;
+      --orb-scale-c: .9;
+      --orb-rotate-a: 0deg;
+      --orb-rotate-b: 1deg;
+      --orb-rotate-c: -1deg;
+      border-radius: 50% 50% 52% 48%;
+    }
+
+/* neo.html:9156 */
+.orbe-ops[data-thinking-state="idle"] {
+      --stage-blue-glow: rgba(66, 66, 255, .18);
+      --stage-green-glow: rgba(59, 255, 0, .1);
+      --stage-warm-glow: rgba(248, 250, 215, .1);
+      --stage-beam-opacity: .12;
+      --spark-opacity: .34;
+    }
+
+/* neo.html:9164 */
+.orbe-ops[data-thinking-state="idle"] .orb-state-ring {
+      opacity: .18;
+      animation-duration: 9600ms;
+    }
+
+/* neo.html:9185 */
+.orbe-ops[data-thinking-state="generating"] .orb-particle {
+      animation-duration: 2200ms;
+    }
+
+/* neo.html:9189 */
+.orbe-ops[data-thinking-state="generating"] .orb-spark {
+      animation-duration: 2400ms;
+    }
+
+/* neo.html:9193 */
+.orbe-ops[data-thinking-state="success"] .orb-pulse {
+      border-color: rgba(59, 255, 0, .54);
+      animation-duration: 1250ms;
+    }
+
+/* neo.html:9198 */
+.orbe-ops[data-thinking-state="retry"] .orb-particle,
+.orbe-ops[data-thinking-state="idle"] .orb-particle,
+.orbe-ops[data-thinking-state="retry"] .orb-spark,
+.orbe-ops[data-thinking-state="idle"] .orb-spark {
+      opacity: .42;
+    }
+
+/* neo.html:9488 */
+@keyframes ops-thinking-orb-breathe {
+      0%,
+      100% {
+        transform: translate3d(var(--orb-x, calc(0 * var(--orbe-u))), var(--orb-y, calc(0 * var(--orbe-u))), 0) scale(var(--orb-scale-a, 1)) rotate(var(--orb-rotate-a, 0deg));
+        border-radius: 46% 54% 52% 48% / 48% 42% 58% 52%;
+      }
+
+      44% {
+        transform: translate3d(var(--orb-x, calc(0 * var(--orbe-u))), var(--orb-y, calc(0 * var(--orbe-u))), 0) scale(var(--orb-scale-b, 1.055)) rotate(var(--orb-rotate-b, 4deg));
+        border-radius: 52% 48% 45% 55% / 44% 55% 45% 56%;
+      }
+
+      72% {
+        transform: translate3d(var(--orb-x, calc(0 * var(--orbe-u))), var(--orb-y, calc(0 * var(--orbe-u))), 0) scale(var(--orb-scale-c, .985)) rotate(var(--orb-rotate-c, -3deg));
+        border-radius: 43% 57% 58% 42% / 54% 44% 56% 46%;
+      }
+    }
+
+/* neo.html:9512 */
+@keyframes ops-thinking-orb-glass-flow {
+      0% {
+        background-position: 0% 50%, 12% 18%, 88% 72%, 18% 82%, 0% 50%, 50% 50%;
+      }
+
+      50% {
+        background-position: 0% 50%, 22% 28%, 74% 68%, 44% 58%, 100% 50%, 50% 50%;
+      }
+
+      100% {
+        background-position: 0% 50%, 12% 18%, 88% 72%, 18% 82%, 0% 50%, 50% 50%;
+      }
+    }
+
+/* neo.html:9526 */
+@keyframes ops-thinking-orb-viscosity {
+      0%,
+      100% {
+        transform: rotate(0deg) scale(1);
+        border-radius: 44% 56% 52% 48% / 48% 44% 56% 52%;
+      }
+
+      46% {
+        transform: rotate(156deg) scale(1.08);
+        border-radius: 58% 42% 46% 54% / 43% 57% 45% 55%;
+      }
+
+      72% {
+        transform: rotate(258deg) scale(.96);
+        border-radius: 42% 58% 60% 40% / 56% 42% 58% 44%;
+      }
+    }
+
+/* neo.html:9544 */
+@keyframes ops-thinking-orb-light-swim {
+      0%,
+      100% {
+        transform: translate3d(-1%, -2%, 0) rotate(-4deg) scale(1);
+        opacity: .58;
+      }
+
+      48% {
+        transform: translate3d(4%, 7%, 0) rotate(7deg) scale(1.05);
+        opacity: var(--orb-light-opacity);
+      }
+    }
+
+/* neo.html:9557 */
+@keyframes ops-thinking-orb-caustic {
+      from {
+        transform: rotate(0deg) scale(1);
+      }
+
+      to {
+        transform: rotate(-360deg) scale(1.04);
+      }
+    }
+
+/* neo.html:9567 */
+@keyframes ops-thinking-orb-rim {
+      from {
+        transform: rotate(0deg);
+      }
+
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+/* neo.html:9611 */
+@keyframes ops-orb-state-ring {
+      0% {
+        transform: translate(-50%, -50%) rotateX(62deg) rotateZ(0deg) scale(.96);
+        opacity: .28;
+      }
+
+      45% {
+        opacity: .68;
+      }
+
+      100% {
+        transform: translate(-50%, -50%) rotateX(62deg) rotateZ(360deg) scale(1.04);
+        opacity: .34;
+      }
+    }
+
+/* neo.html:9733 */
+@keyframes ops-thinking-orb-glint {
+      0%,
+      100% {
+        transform: translate3d(0, 0, 0) scale(.7);
+        opacity: .18;
+        filter: blur(calc(.2 * var(--orbe-ub)));
+      }
+
+      22%,
+      46% {
+        transform: translate3d(calc(-22 * var(--orbe-u)), calc(18 * var(--orbe-u)), 0) scale(1.25);
+        opacity: .92;
+        filter: blur(0);
+      }
+
+      72% {
+        transform: translate3d(calc(-46 * var(--orbe-u)), calc(48 * var(--orbe-u)), 0) scale(.82);
+        opacity: .34;
+      }
+    }
+
+/* neo.html:9754 */
+@keyframes ops-thinking-orb-pulse {
+      0% {
+        opacity: .62;
+        transform: scale(.82);
+      }
+
+      72%,
+      100% {
+        opacity: 0;
+        transform: scale(1.34);
+      }
+    }
+
+/* neo.html:9767 */
+@keyframes ops-thinking-orb-particle {
+      from {
+        transform: rotate(0deg) translateX(var(--orbit, calc(142 * var(--orbe-u)))) rotate(0deg);
+      }
+
+      to {
+        transform: rotate(360deg) translateX(var(--orbit, calc(142 * var(--orbe-u)))) rotate(-360deg);
+      }
+    }
+
+/* neo.html:9777 */
+@keyframes ops-thinking-orb-spark {
+      0%,
+      100% {
+        transform: translate3d(0, 0, 0) scale(.72);
+        opacity: .34;
+      }
+
+      38% {
+        transform: translate3d(calc(18 * var(--orbe-u)), calc(-24 * var(--orbe-u)), 0) scale(1.25);
+        opacity: var(--spark-opacity);
+      }
+
+      68% {
+        transform: translate3d(calc(-14 * var(--orbe-u)), calc(18 * var(--orbe-u)), 0) scale(.9);
+        opacity: .62;
+      }
+    }
+
+/* neo.html:16203 */
+.orbe-ops .wiwo-thinking-orb {
+      --orb-size: clamp(calc(176 * var(--orbe-u)), calc(183.75 * var(--orbe-u)), calc(280 * var(--orbe-u)));
+      --orb-glow: rgba(66, 66, 255, .3);
+      --orb-primary: rgba(66, 66, 255, .5);
+      --orb-secondary: rgba(59, 255, 0, .34);
+      --orb-alpha: .78;
+      border-color: rgba(248, 250, 215, .34);
+      background:
+        radial-gradient(ellipse at 30% 22%, rgba(255, 255, 255, .66), rgba(255, 255, 255, .14) 30%, transparent 52%),
+        radial-gradient(circle at 72% 62%, rgba(59, 255, 0, .14), transparent 36%),
+        radial-gradient(circle at 28% 78%, var(--orb-primary), transparent 48%),
+        conic-gradient(from 150deg, rgba(59, 255, 0, .32), rgba(248, 250, 215, .3), rgba(66, 66, 255, .48), rgba(59, 255, 0, .28)),
+        linear-gradient(145deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .035));
+      box-shadow:
+        0 calc(28 * var(--orbe-u)) calc(72 * var(--orbe-u)) rgba(66, 66, 255, .15),
+        0 0 calc(92 * var(--orbe-u)) var(--orb-glow),
+        0 0 calc(54 * var(--orbe-u)) rgba(59, 255, 0, .14),
+        inset 0 calc(2 * var(--orbe-u)) calc(24 * var(--orbe-u)) rgba(255, 255, 255, .46),
+        inset calc(-14 * var(--orbe-u)) calc(-20 * var(--orbe-u)) calc(38 * var(--orbe-u)) rgba(66, 66, 255, .12),
+        inset calc(14 * var(--orbe-u)) calc(18 * var(--orbe-u)) calc(42 * var(--orbe-u)) rgba(248, 250, 215, .2);
+      transition: transform var(--motion-medium) var(--ease-expressive), filter var(--motion-medium) var(--ease-expressive), opacity var(--motion-medium) var(--ease-expressive), border-radius var(--motion-medium) var(--ease-expressive), box-shadow var(--motion-medium) var(--ease-expressive);
+    }
+
+/* neo.html:16815 */
+@media (prefers-reduced-motion: reduce) {
+  .orbe-ops .orb-particle,
+  .orbe-ops .orb-pulse,
+  .orbe-ops .orb-spark {
+          display: none;
+        }
+  .orbe-ops .wiwo-thinking-orb {
+          border-radius: 48% 52% 50% 50%;
+          box-shadow: 0 calc(22 * var(--orbe-u)) calc(64 * var(--orbe-u)) rgba(41, 41, 41, .28), 0 0 calc(64 * var(--orbe-u)) rgba(66, 66, 255, .28), inset 0 calc(2 * var(--orbe-u)) calc(18 * var(--orbe-u)) rgba(255, 255, 255, .42);
+        }
+}
+
+/* neo.html:17374 */
+@media (max-width: 360px) {
+  .orbe-ops .wiwo-thinking-orb {
+          overflow: hidden;
+        }
+  .orbe-ops .orb-pulse {
+          inset: -10%;
+        }
+  .orbe-ops .orb-particle {
+          transform-origin: calc(min(var(--orbit, calc(142 * var(--orbe-u))), calc(112 * var(--orbe-u))) * -1) 0;
+        }
+}
+
+/* neo.html:17825 */
+.orbe-ops .orb-aurora {
+      position: absolute;
+      inset: 8%;
+      z-index: 3;
+      border-radius: inherit;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      filter: blur(calc(18 * var(--orbe-ub))) saturate(1.42);
+      opacity: var(--orb-aurora-opacity);
+      transform-origin: 50% 50%;
+    }
+
+/* neo.html:17899 */
+.orbe-ops .orb-core {
+      inset: 22%;
+      z-index: 5;
+      background:
+        radial-gradient(circle at 48% 48%, rgba(248, 250, 215, .26), rgba(248, 250, 215, .1) 28%, transparent 64%);
+      box-shadow: none;
+      filter: blur(calc(22 * var(--orbe-ub))) saturate(1.35);
+      opacity: var(--orb-core-glow);
+      animation: ops-orb-glass-bloom 2400ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:17912 */
+.orbe-ops .orb-glint {
+      width: clamp(calc(34 * var(--orbe-u)), calc(43.75 * var(--orbe-u)), calc(62 * var(--orbe-u)));
+      height: clamp(calc(18 * var(--orbe-u)), calc(26.25 * var(--orbe-u)), calc(34 * var(--orbe-u)));
+      right: 18%;
+      top: 20%;
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(248, 250, 215, .76), rgba(248, 250, 215, .16) 42%, transparent 76%);
+      box-shadow: none;
+      filter: blur(calc(9 * var(--orbe-ub)));
+      opacity: var(--orb-glint-alpha);
+      transform: rotate(-18deg);
+      animation: ops-orb-lumen-drift 4200ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:17937 */
+.orbe-ops .orb-particle,
+.orbe-ops .orb-spark {
+      width: clamp(calc(16 * var(--orbe-u)), calc(17.50 * var(--orbe-u)), calc(24 * var(--orbe-u)));
+      height: clamp(calc(16 * var(--orbe-u)), calc(17.50 * var(--orbe-u)), calc(24 * var(--orbe-u)));
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, currentColor 0 8%, color-mix(in srgb, currentColor 42%, transparent) 24%, transparent 70%);
+      box-shadow: none;
+      filter: blur(calc(5 * var(--orbe-ub))) saturate(1.3);
+      opacity: calc(var(--spark-opacity) * .72);
+    }
+
+/* neo.html:17949 */
+.orbe-ops .orb-particle:nth-of-type(2),
+.orbe-ops .orb-particle:nth-of-type(3) {
+      width: clamp(calc(14 * var(--orbe-u)), calc(14.88 * var(--orbe-u)), calc(21 * var(--orbe-u)));
+      height: clamp(calc(14 * var(--orbe-u)), calc(14.88 * var(--orbe-u)), calc(21 * var(--orbe-u)));
+    }
+
+/* neo.html:17960 */
+.orbe-ops .orb-particle:nth-of-type(2) {
+      background:
+        radial-gradient(circle, rgba(66, 66, 255, .78) 0 8%, rgba(66, 66, 255, .26) 30%, transparent 72%);
+    }
+
+/* neo.html:17965 */
+.orbe-ops .orb-particle:nth-of-type(3) {
+      background:
+        radial-gradient(circle, rgba(248, 250, 215, .7) 0 8%, rgba(248, 250, 215, .24) 30%, transparent 74%);
+    }
+
+/* neo.html:17970 */
+.orbe-ops .orb-scan-line {
+      height: calc(14 * var(--orbe-u));
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(59, 255, 0, .72), rgba(248, 250, 215, .32) 38%, transparent 76%);
+      filter: blur(calc(7 * var(--orbe-ub)));
+      box-shadow: none;
+    }
+
+/* neo.html:17984 */
+.orbe-ops .orb-success-burst {
+      border: 0;
+      background:
+        radial-gradient(circle, rgba(59, 255, 0, .42), rgba(248, 250, 215, .18) 38%, transparent 70%);
+      filter: blur(calc(14 * var(--orbe-ub)));
+      box-shadow: none;
+    }
+
+/* neo.html:18083 */
+.orbe-ops[data-thinking-state="generating"] .orb-aurora-one,
+.orbe-ops[data-thinking-state="generating"] .orb-aurora-two {
+      animation-duration: 1800ms;
+    }
+
+/* neo.html:18088 */
+.orbe-ops[data-thinking-state="success"] .orb-aurora-three {
+      animation-duration: 1200ms;
+    }
+
+/* neo.html:18168 */
+@keyframes ops-orb-glass-bloom {
+      0%,
+      100% {
+        transform: scale(.9);
+        opacity: calc(var(--orb-core-glow) * .72);
+      }
+
+      52% {
+        transform: scale(1.22);
+        opacity: var(--orb-core-glow);
+      }
+    }
+
+/* neo.html:18181 */
+@keyframes ops-orb-lumen-drift {
+      0%,
+      100% {
+        transform: translate3d(0, 0, 0) rotate(-18deg) scale(.78);
+        opacity: calc(var(--orb-glint-alpha) * .54);
+      }
+
+      42% {
+        transform: translate3d(calc(-22 * var(--orbe-u)), calc(18 * var(--orbe-u)), 0) rotate(-8deg) scale(1.14);
+        opacity: var(--orb-glint-alpha);
+      }
+
+      76% {
+        transform: translate3d(calc(-44 * var(--orbe-u)), calc(42 * var(--orbe-u)), 0) rotate(6deg) scale(.9);
+        opacity: calc(var(--orb-glint-alpha) * .62);
+      }
+    }
+
+/* neo.html:19034 */
+.orbe-ops .wiwo-thinking-orb {
+      --orb-size: clamp(calc(230 * var(--orbe-u)), calc(245.00 * var(--orbe-u)), calc(365 * var(--orbe-u)));
+      --orb-lumen-a: rgba(66, 66, 255, .7);
+      --orb-lumen-b: rgba(59, 255, 0, .58);
+      --orb-lumen-c: rgba(255, 255, 251, .58);
+      --orb-aurora-opacity: .88;
+      --orb-core-glow: .34;
+      --orb-glint-alpha: .72;
+      border: 0;
+      opacity: .98;
+      background:
+        radial-gradient(ellipse at 50% 42%, rgba(255, 255, 251, .1) 0 11%, transparent 31%),
+        conic-gradient(from 156deg, transparent 0 10%, color-mix(in srgb, var(--orb-lumen-b) 78%, transparent) 19%, transparent 33%, color-mix(in srgb, var(--orb-lumen-c) 42%, transparent) 46%, transparent 58%, color-mix(in srgb, var(--orb-lumen-a) 82%, transparent) 72%, transparent 88% 100%),
+        radial-gradient(ellipse at 67% 42%, color-mix(in srgb, var(--orb-lumen-a) 36%, transparent), transparent 38%),
+        radial-gradient(ellipse at 35% 68%, color-mix(in srgb, var(--orb-lumen-b) 32%, transparent), transparent 42%);
+      background-size: 128% 128%, 260% 260%, 160% 160%, 150% 150%;
+      background-position: 52% 45%, 0% 50%, 65% 42%, 36% 68%;
+      background-blend-mode: screen;
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 0 24%, rgba(0, 0, 0, .28) 33%, rgba(0, 0, 0, .86) 48%, rgba(0, 0, 0, .44) 65%, transparent 84%);
+      mask-image: radial-gradient(ellipse at 50% 50%, transparent 0 24%, rgba(0, 0, 0, .28) 33%, rgba(0, 0, 0, .86) 48%, rgba(0, 0, 0, .44) 65%, transparent 84%);
+      box-shadow:
+        0 0 calc(190 * var(--orbe-u)) rgba(66, 66, 255, .32),
+        0 0 calc(154 * var(--orbe-u)) rgba(59, 255, 0, .24),
+        0 0 calc(86 * var(--orbe-u)) rgba(255, 255, 251, .12);
+      mix-blend-mode: screen;
+      will-change: transform, filter, background-position, border-radius;
+      animation:
+        ops-thinking-orb-breathe var(--orb-speed) var(--ease-expressive) infinite,
+        ops-orb-lumen-swim var(--orb-flow-speed) linear infinite;
+    }
+
+/* neo.html:19078 */
+.orbe-ops .wiwo-thinking-orb::after {
+      inset: 4% 14% auto 12%;
+      height: 34%;
+      background:
+        radial-gradient(ellipse at 34% 28%, rgba(255, 255, 251, .58), rgba(255, 255, 251, .16) 34%, transparent 68%),
+        radial-gradient(ellipse at 74% 54%, rgba(255, 255, 251, .18), transparent 58%);
+      filter: blur(calc(16 * var(--orbe-ub)));
+      opacity: calc(var(--orb-glint-alpha) * .58);
+      transform: rotate(-14deg);
+      animation: orb-sheen-drift 5200ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:19205 */
+.orbe-ops[data-thinking-state="idle"] .wiwo-thinking-orb {
+      --orb-lumen-a: rgba(66, 66, 255, .36);
+      --orb-lumen-b: rgba(59, 255, 0, .28);
+      --orb-lumen-c: rgba(255, 255, 251, .34);
+      --orb-aurora-opacity: .34;
+      --orb-core-glow: .16;
+      --orb-glint-alpha: .32;
+      --orb-speed: 7600ms;
+      --orb-flow-speed: 10800ms;
+      --orb-scale-a: .9;
+      --orb-scale-b: .96;
+      --orb-scale-c: .88;
+      filter: saturate(1.18) brightness(.94);
+    }
+
+/* neo.html:19220 */
+.orbe-ops[data-thinking-state="listening"] .wiwo-thinking-orb {
+      --orb-lumen-a: rgba(66, 66, 255, .46);
+      --orb-lumen-b: rgba(59, 255, 0, .86);
+      --orb-lumen-c: rgba(255, 255, 251, .54);
+      --orb-aurora-opacity: .78;
+      --orb-core-glow: .3;
+      --orb-glint-alpha: .56;
+      --orb-speed: 3000ms;
+      --orb-flow-speed: 4700ms;
+      --orb-scale-a: .95;
+      --orb-scale-b: 1.04;
+      --orb-scale-c: .94;
+      filter: saturate(1.55) brightness(1.02);
+    }
+
+/* neo.html:19235 */
+.orbe-ops[data-thinking-state="listening"] .orb-scan-line {
+      left: 48%;
+      right: auto;
+      top: 12%;
+      bottom: 12%;
+      width: calc(24 * var(--orbe-u));
+      height: auto;
+      background: radial-gradient(ellipse at 50% 50%, rgba(59, 255, 0, .84), rgba(255, 255, 251, .28) 38%, transparent 78%);
+      filter: blur(calc(11 * var(--orbe-ub)));
+      animation: ops-orb-listening-column 1500ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:19247 */
+.orbe-ops[data-thinking-state="thinking"] .wiwo-thinking-orb {
+      --orb-lumen-a: rgba(66, 66, 255, .82);
+      --orb-lumen-b: rgba(59, 255, 0, .58);
+      --orb-lumen-c: rgba(255, 255, 251, .66);
+      --orb-aurora-opacity: .96;
+      --orb-core-glow: .38;
+      --orb-glint-alpha: .78;
+      --orb-speed: 2400ms;
+      --orb-flow-speed: 3400ms;
+      filter: saturate(1.75) brightness(1.06);
+    }
+
+/* neo.html:19259 */
+.orbe-ops[data-thinking-state="generating"] .wiwo-thinking-orb {
+      --orb-lumen-a: rgba(66, 66, 255, .82);
+      --orb-lumen-b: rgba(59, 255, 0, .95);
+      --orb-lumen-c: rgba(255, 255, 251, .68);
+      --orb-aurora-opacity: 1;
+      --orb-core-glow: .48;
+      --orb-glint-alpha: .88;
+      --orb-speed: 1700ms;
+      --orb-flow-speed: 2100ms;
+      --orb-x: calc(-14 * var(--orbe-u));
+      --orb-scale-a: 1.04;
+      --orb-scale-b: 1.18;
+      --orb-scale-c: 1.02;
+      filter: saturate(1.95) brightness(1.1);
+    }
+
+/* neo.html:19282 */
+.orbe-ops[data-thinking-state="success"] .wiwo-thinking-orb {
+      --orb-lumen-a: rgba(59, 255, 0, .9);
+      --orb-lumen-b: rgba(255, 255, 251, .68);
+      --orb-lumen-c: rgba(66, 66, 255, .3);
+      --orb-aurora-opacity: .88;
+      --orb-core-glow: .32;
+      --orb-glint-alpha: .82;
+      --orb-speed: 2800ms;
+      --orb-flow-speed: 4200ms;
+      filter: saturate(1.7) brightness(1.1);
+    }
+
+/* neo.html:19294 */
+.orbe-ops[data-thinking-state="success"] .orb-success-burst {
+      width: min(70%, calc(380 * var(--orbe-u)));
+      background: radial-gradient(circle, rgba(59, 255, 0, .5), rgba(255, 255, 251, .18) 36%, transparent 72%);
+      filter: blur(calc(18 * var(--orbe-ub)));
+    }
+
+/* neo.html:19321 */
+@keyframes ops-orb-lumen-swim {
+      0% {
+        background-position: 52% 45%, 0% 50%, 65% 42%, 36% 68%;
+      }
+
+      50% {
+        background-position: 44% 54%, 100% 50%, 55% 52%, 46% 58%;
+      }
+
+      100% {
+        background-position: 52% 45%, 200% 50%, 65% 42%, 36% 68%;
+      }
+    }
+
+/* neo.html:19450 */
+@keyframes ops-orb-listening-column {
+      0%,
+      100% {
+        transform: translate3d(calc(-34 * var(--orbe-u)), 0, 0) scaleY(.72);
+        opacity: .52;
+      }
+
+      50% {
+        transform: translate3d(calc(34 * var(--orbe-u)), 0, 0) scaleY(1.18);
+        opacity: 1;
+      }
+    }
+
+/* neo.html:19480 */
+.orbe-ops .wiwo-thinking-orb {
+      background: transparent !important;
+      -webkit-mask-image: none;
+      mask-image: none;
+      box-shadow:
+        0 0 calc(180 * var(--orbe-u)) color-mix(in srgb, var(--orb-lumen-a) 36%, transparent),
+        0 0 calc(150 * var(--orbe-u)) color-mix(in srgb, var(--orb-lumen-b) 24%, transparent),
+        0 0 calc(80 * var(--orbe-u)) rgba(255, 255, 251, .1);
+    }
+
+/* neo.html:19512 */
+.orbe-ops .wiwo-thinking-orb::after {
+      inset: 8% 10% auto 10%;
+      height: 44%;
+      border-radius: 50% 50% 42% 58% / 58% 46% 54% 42%;
+      background:
+        radial-gradient(ellipse at 34% 36%, rgba(255, 255, 251, .54), rgba(255, 255, 251, .16) 34%, transparent 68%),
+        linear-gradient(110deg, transparent 0 18%, rgba(255, 255, 251, .22), transparent 72%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 0 48%, transparent 72%);
+      mask-image: radial-gradient(ellipse at 50% 50%, #000 0 48%, transparent 72%);
+      filter: blur(calc(18 * var(--orbe-ub)));
+      opacity: calc(var(--orb-glint-alpha) * .46);
+      animation: orb-sheen-drift 4600ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:19570 */
+.orbe-ops .orb-light-field {
+      background:
+        radial-gradient(ellipse at 31% 25%, rgba(255, 255, 251, .36), transparent 25%),
+        radial-gradient(ellipse at 70% 39%, color-mix(in srgb, var(--orb-lumen-a) 32%, transparent), transparent 28%),
+        radial-gradient(ellipse at 45% 72%, color-mix(in srgb, var(--orb-lumen-b) 28%, transparent), transparent 34%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 0 14%, rgba(0, 0, 0, .72) 30%, rgba(0, 0, 0, .42) 58%, transparent 78%);
+      mask-image: radial-gradient(ellipse at 50% 50%, transparent 0 14%, rgba(0, 0, 0, .72) 30%, rgba(0, 0, 0, .42) 58%, transparent 78%);
+      opacity: calc(var(--orb-light-opacity) * .36);
+    }
+
+/* neo.html:19607 */
+.orbe-ops[data-thinking-state="thinking"] .wiwo-thinking-orb {
+      --orb-aurora-opacity: 1;
+      --orb-core-glow: .26;
+      --orb-glint-alpha: .86;
+    }
+
+/* neo.html:19613 */
+.orbe-ops[data-thinking-state="generating"] .wiwo-thinking-orb {
+      --orb-aurora-opacity: 1;
+      --orb-core-glow: .3;
+      --orb-glint-alpha: .96;
+    }
+
+/* neo.html:19619 */
+.orbe-ops[data-thinking-state="listening"] .wiwo-thinking-orb {
+      --orb-aurora-opacity: .84;
+      --orb-core-glow: .2;
+      --orb-glint-alpha: .64;
+    }
+
+/* neo.html:19625 */
+.orbe-ops[data-thinking-state="success"] .wiwo-thinking-orb {
+      --orb-aurora-opacity: .9;
+      --orb-core-glow: .2;
+      --orb-glint-alpha: .82;
+    }
+
+/* neo.html:19711 */
+.orbe-ops .orb-state-ring,
+.orbe-ops .orb-state-ring.alt {
+      width: min(78%, calc(460 * var(--orbe-u)));
+      height: min(36%, calc(210 * var(--orbe-u)));
+      aspect-ratio: auto;
+      border: 0;
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(255, 255, 251, .1), transparent 44%),
+        linear-gradient(90deg, transparent, rgba(66, 66, 255, .32), rgba(59, 255, 0, .22), transparent);
+      filter: blur(calc(18 * var(--orbe-ub)));
+      opacity: .34;
+      transform: translate(-50%, -50%) rotate(-8deg);
+      animation: ops-orb-soft-orbit-band 5200ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:19726 */
+.orbe-ops .orb-state-ring.alt {
+      width: min(88%, calc(520 * var(--orbe-u)));
+      height: min(48%, calc(270 * var(--orbe-u)));
+      opacity: .2;
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(59, 255, 0, .14), transparent 46%),
+        linear-gradient(90deg, transparent, rgba(59, 255, 0, .24), rgba(255, 255, 251, .16), transparent);
+      animation-direction: reverse;
+      animation-duration: 7000ms;
+    }
+
+/* neo.html:19742 */
+.orbe-ops[data-thinking-state="idle"] .wiwo-thinking-orb {
+      height: clamp(calc(185 * var(--orbe-u)), calc(175.00 * var(--orbe-u)), calc(286 * var(--orbe-u)));
+      border-radius: 56% 44% 54% 46% / 52% 48% 52% 48%;
+    }
+
+/* neo.html:19747 */
+.orbe-ops[data-thinking-state="listening"] .wiwo-thinking-orb {
+      width: clamp(calc(275 * var(--orbe-u)), calc(271.25 * var(--orbe-u)), calc(420 * var(--orbe-u)));
+      height: clamp(calc(220 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(340 * var(--orbe-u)));
+      border-radius: 48% 52% 58% 42% / 58% 36% 64% 42%;
+    }
+
+/* neo.html:19753 */
+.orbe-ops[data-thinking-state="thinking"] .wiwo-thinking-orb {
+      border-radius: 64% 36% 52% 48% / 44% 62% 38% 56%;
+    }
+
+/* neo.html:19757 */
+.orbe-ops[data-thinking-state="generating"] .wiwo-thinking-orb {
+      width: clamp(calc(320 * var(--orbe-u)), calc(323.75 * var(--orbe-u)), calc(500 * var(--orbe-u)));
+      height: clamp(calc(210 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(330 * var(--orbe-u)));
+      border-radius: 68% 32% 52% 48% / 42% 50% 50% 58%;
+    }
+
+/* neo.html:19763 */
+.orbe-ops[data-thinking-state="success"] .wiwo-thinking-orb {
+      width: clamp(calc(280 * var(--orbe-u)), calc(280.00 * var(--orbe-u)), calc(430 * var(--orbe-u)));
+      height: clamp(calc(198 * var(--orbe-u)), calc(192.50 * var(--orbe-u)), calc(300 * var(--orbe-u)));
+      border-radius: 52% 48% 50% 50% / 50% 52% 48% 50%;
+    }
+
+/* neo.html:19775 */
+@keyframes ops-orb-soft-orbit-band {
+      0%,
+      100% {
+        transform: translate(-50%, -50%) rotate(-12deg) scaleX(.88) scaleY(.9);
+        opacity: .24;
+      }
+
+      48% {
+        transform: translate(-50%, -50%) rotate(12deg) scaleX(1.08) scaleY(1.16);
+        opacity: .42;
+      }
+    }
+
+/* neo.html:19850 */
+.orbe-ops .orb-state-field {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+    }
+
+/* neo.html:19857 */
+.orbe-ops .wiwo-thinking-orb {
+      --orb-w: clamp(calc(245 * var(--orbe-u)), calc(245.00 * var(--orbe-u)), calc(410 * var(--orbe-u)));
+      --orb-h: clamp(calc(205 * var(--orbe-u)), calc(192.50 * var(--orbe-u)), calc(315 * var(--orbe-u)));
+      --orb-x: calc(0 * var(--orbe-u));
+      --orb-y: calc(0 * var(--orbe-u));
+      --orb-scale-a: .96;
+      --orb-scale-b: 1.06;
+      --orb-scale-c: .93;
+      --orb-speed: 3600ms;
+      --orb-flow-speed: 4200ms;
+      --orb-brightness: 1;
+      --orb-saturation: 1.82;
+      --orb-alpha: .94;
+      position: relative;
+      z-index: 4;
+      width: var(--orb-w) !important;
+      height: var(--orb-h) !important;
+      aspect-ratio: auto !important;
+      border: 0 !important;
+      border-radius: 56% 44% 52% 48% / 45% 58% 42% 55%;
+      overflow: visible;
+      opacity: var(--orb-alpha);
+      background: transparent !important;
+      box-shadow:
+        0 0 calc(150 * var(--orbe-u)) color-mix(in srgb, var(--orb-light-blue) 30%, transparent),
+        0 0 calc(125 * var(--orbe-u)) color-mix(in srgb, var(--orb-light-lime) 24%, transparent),
+        0 0 calc(72 * var(--orbe-u)) rgba(248, 250, 215, .15);
+      filter: saturate(var(--orb-saturation)) brightness(var(--orb-brightness));
+      mix-blend-mode: screen;
+      transform-origin: 50% 54%;
+      will-change: transform, filter, border-radius;
+      animation:
+        ops-orb-v6-breathe var(--orb-speed) var(--ease-expressive) infinite,
+        ops-orb-v6-magnetic-shift var(--orb-flow-speed) linear infinite;
+    }
+
+/* neo.html:19893 */
+.orbe-ops .wiwo-thinking-orb::before,
+.orbe-ops .wiwo-thinking-orb::after,
+.orbe-ops .wiwo-thinking-orb > span {
+      position: absolute;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+/* neo.html:19901 */
+.orbe-ops .wiwo-thinking-orb::before {
+      content: "";
+      inset: -28%;
+      background:
+        conic-gradient(from 20deg,
+          transparent 0 8%,
+          color-mix(in srgb, var(--orb-light-lime) 76%, transparent) 16%,
+          transparent 29%,
+          color-mix(in srgb, var(--orb-light-blue) 78%, transparent) 48%,
+          transparent 64%,
+          color-mix(in srgb, var(--orb-light-milk) 58%, transparent) 78%,
+          transparent 100%),
+        radial-gradient(ellipse at 46% 45%, rgba(248, 250, 215, .16), transparent 46%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .7) 0 22%, #000 46%, rgba(0, 0, 0, .64) 68%, transparent 88%);
+      mask-image: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .7) 0 22%, #000 46%, rgba(0, 0, 0, .64) 68%, transparent 88%);
+      filter: blur(calc(30 * var(--orbe-ub))) saturate(2.35);
+      opacity: .82;
+      mix-blend-mode: screen;
+      animation: ops-orb-v6-membrane-flow calc(var(--orb-flow-speed) * 1.34) var(--ease-expressive) infinite;
+    }
+
+/* neo.html:19922 */
+.orbe-ops .wiwo-thinking-orb::after {
+      content: "";
+      inset: -14% -10%;
+      background:
+        radial-gradient(ellipse at 32% 24%, rgba(255, 255, 251, .56), rgba(255, 255, 251, .14) 30%, transparent 58%),
+        radial-gradient(ellipse at 72% 58%, rgba(66, 66, 255, .26), transparent 46%),
+        radial-gradient(ellipse at 44% 72%, rgba(59, 255, 0, .2), transparent 48%);
+      filter: blur(calc(18 * var(--orbe-ub))) saturate(1.55);
+      opacity: .72;
+      mix-blend-mode: screen;
+      animation: ops-orb-v6-sheen 3900ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:19944 */
+.orbe-ops .orb-liquid-veil {
+      background:
+        conic-gradient(from 214deg,
+          transparent 0 12%,
+          rgba(59, 255, 0, .56) 22%,
+          transparent 38%,
+          rgba(66, 66, 255, .58) 56%,
+          rgba(248, 250, 215, .18) 66%,
+          transparent 86% 100%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .64) 0 28%, #000 56%, transparent 84%);
+      mask-image: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .64) 0 28%, #000 56%, transparent 84%);
+      filter: blur(calc(34 * var(--orbe-ub))) saturate(2.05);
+      opacity: .62;
+      animation: ops-orb-v6-liquid-sweep 5400ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:19960 */
+.orbe-ops .orb-light-field {
+      background:
+        radial-gradient(ellipse at 38% 32%, rgba(248, 250, 215, .36), transparent 34%),
+        radial-gradient(ellipse at 66% 46%, rgba(66, 66, 255, .42), transparent 42%),
+        radial-gradient(ellipse at 44% 68%, rgba(59, 255, 0, .3), transparent 40%);
+      filter: blur(calc(26 * var(--orbe-ub)));
+      opacity: .74;
+      animation: ops-orb-v6-light-swim 4600ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:19970 */
+.orbe-ops .orb-caustic {
+      inset: -8%;
+      background:
+        repeating-conic-gradient(from 0deg, transparent 0deg 18deg, rgba(248, 250, 215, .18) 22deg 24deg, transparent 28deg 46deg);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 0 18%, rgba(0, 0, 0, .52) 38%, transparent 76%);
+      mask-image: radial-gradient(ellipse at 50% 50%, transparent 0 18%, rgba(0, 0, 0, .52) 38%, transparent 76%);
+      filter: blur(calc(18 * var(--orbe-ub)));
+      opacity: .28;
+      animation: ops-orb-v6-caustic 8600ms linear infinite;
+    }
+
+/* neo.html:19988 */
+.orbe-ops .orb-aurora-one {
+      background:
+        conic-gradient(from 180deg, transparent 0 12%, rgba(59, 255, 0, .7) 21%, transparent 34%, rgba(66, 66, 255, .62) 58%, transparent 84% 100%);
+      animation: ops-orb-v6-aurora-a 4200ms linear infinite;
+    }
+
+/* neo.html:19994 */
+.orbe-ops .orb-aurora-two {
+      inset: -8%;
+      background:
+        conic-gradient(from 24deg, transparent 0 16%, rgba(66, 66, 255, .72) 30%, transparent 48%, rgba(248, 250, 215, .38) 62%, transparent 100%);
+      animation: ops-orb-v6-aurora-b 5600ms linear infinite reverse;
+    }
+
+/* neo.html:20001 */
+.orbe-ops .orb-aurora-three {
+      inset: 6%;
+      background:
+        radial-gradient(ellipse at 48% 50%, rgba(248, 250, 215, .18), transparent 34%),
+        radial-gradient(ellipse at 62% 42%, rgba(66, 66, 255, .36), transparent 44%),
+        radial-gradient(ellipse at 38% 65%, rgba(59, 255, 0, .28), transparent 44%);
+      filter: blur(calc(32 * var(--orbe-ub))) saturate(2);
+      opacity: .7;
+      animation: ops-orb-v6-inner-tide 2600ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:20012 */
+.orbe-ops .orb-rim {
+      inset: -1%;
+      border-radius: inherit;
+      background:
+        conic-gradient(from 0deg, transparent 0 10%, rgba(248, 250, 215, .42), transparent 24%, rgba(66, 66, 255, .48), transparent 52%, rgba(59, 255, 0, .52), transparent 78% 100%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent calc(100% - calc(24 * var(--orbe-u))), #000 calc(100% - calc(13 * var(--orbe-u))), transparent calc(100% - calc(2 * var(--orbe-u))));
+      mask-image: radial-gradient(ellipse at 50% 50%, transparent calc(100% - calc(24 * var(--orbe-u))), #000 calc(100% - calc(13 * var(--orbe-u))), transparent calc(100% - calc(2 * var(--orbe-u))));
+      filter: blur(calc(12 * var(--orbe-ub)));
+      opacity: .24;
+      animation: ops-orb-v6-rim-flow 5200ms linear infinite;
+    }
+
+/* neo.html:20024 */
+.orbe-ops .orb-core {
+      inset: -4%;
+      background:
+        radial-gradient(ellipse at 45% 42%, rgba(248, 250, 215, .34), rgba(248, 250, 215, .12) 24%, transparent 56%),
+        radial-gradient(ellipse at 62% 54%, rgba(66, 66, 255, .34), transparent 52%),
+        radial-gradient(ellipse at 38% 68%, rgba(59, 255, 0, .26), transparent 54%),
+        conic-gradient(from 78deg, rgba(248, 250, 215, .08), rgba(66, 66, 255, .16), rgba(59, 255, 0, .14), rgba(248, 250, 215, .08));
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 0 54%, rgba(0, 0, 0, .52) 70%, transparent 90%);
+      mask-image: radial-gradient(ellipse at 50% 50%, #000 0 54%, rgba(0, 0, 0, .52) 70%, transparent 90%);
+      filter: blur(calc(42 * var(--orbe-ub))) saturate(1.85);
+      opacity: .7;
+      box-shadow: none;
+      animation: ops-orb-v6-soft-core 2400ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:20039 */
+.orbe-ops .orb-glint {
+      width: clamp(calc(62 * var(--orbe-u)), calc(70.00 * var(--orbe-u)), calc(110 * var(--orbe-u)));
+      height: clamp(calc(24 * var(--orbe-u)), calc(35.00 * var(--orbe-u)), calc(52 * var(--orbe-u)));
+      right: 14%;
+      top: 18%;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 50% 50%, rgba(248, 250, 215, .72), rgba(248, 250, 215, .18) 44%, transparent 72%);
+      filter: blur(calc(14 * var(--orbe-ub)));
+      opacity: .64;
+      animation: ops-orb-v6-glint 2600ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:20051 */
+.orbe-ops .orb-pulse {
+      inset: -36%;
+      border: 0;
+      border-radius: inherit;
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(248, 250, 215, .12), transparent 25%),
+        conic-gradient(from 0deg, rgba(59, 255, 0, .24), rgba(66, 66, 255, .26), transparent 62%, rgba(248, 250, 215, .14));
+      filter: blur(calc(32 * var(--orbe-ub))) saturate(1.5);
+      opacity: .18;
+      animation: ops-orb-v6-pulse 3100ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:20063 */
+.orbe-ops .orb-pulse:nth-child(2) {
+      animation-delay: -1050ms;
+    }
+
+/* neo.html:20067 */
+.orbe-ops .orb-pulse:nth-child(3) {
+      animation-delay: -2050ms;
+    }
+
+/* neo.html:20071 */
+.orbe-ops .orb-state-ring,
+.orbe-ops .orb-state-ring.alt,
+.orbe-ops .orb-scan-line,
+.orbe-ops .orb-output-trail,
+.orbe-ops .orb-success-burst,
+.orbe-ops .orb-retry-notch {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -50%);
+      mix-blend-mode: screen;
+      z-index: 10;
+    }
+
+/* neo.html:20087 */
+.orbe-ops .orb-state-ring,
+.orbe-ops .orb-state-ring.alt {
+      width: min(88%, calc(620 * var(--orbe-u)));
+      height: min(52%, calc(330 * var(--orbe-u)));
+      border: 0;
+      border-radius: 50%;
+      background:
+        conic-gradient(from 0deg, transparent 0 10%, rgba(248, 250, 215, .3) 18%, transparent 28%, rgba(66, 66, 255, .44) 48%, transparent 64%, rgba(59, 255, 0, .44) 78%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent calc(100% - calc(34 * var(--orbe-u))), #000 calc(100% - calc(16 * var(--orbe-u))), transparent calc(100% - calc(2 * var(--orbe-u))));
+      mask-image: radial-gradient(ellipse at 50% 50%, transparent calc(100% - calc(34 * var(--orbe-u))), #000 calc(100% - calc(16 * var(--orbe-u))), transparent calc(100% - calc(2 * var(--orbe-u))));
+      filter: blur(calc(7 * var(--orbe-ub)));
+    }
+
+/* neo.html:20100 */
+.orbe-ops .orb-state-ring.alt {
+      width: min(72%, calc(520 * var(--orbe-u)));
+      height: min(40%, calc(270 * var(--orbe-u)));
+      filter: blur(calc(10 * var(--orbe-ub)));
+    }
+
+/* neo.html:20106 */
+.orbe-ops .orb-scan-line {
+      width: clamp(calc(28 * var(--orbe-u)), calc(43.75 * var(--orbe-u)), calc(66 * var(--orbe-u)));
+      height: min(72%, calc(430 * var(--orbe-u)));
+      border-radius: calc(999 * var(--orbe-u));
+      background: radial-gradient(ellipse at 50% 50%, rgba(59, 255, 0, .82), rgba(248, 250, 215, .28) 34%, transparent 74%);
+      filter: blur(calc(14 * var(--orbe-ub)));
+    }
+
+/* neo.html:20114 */
+.orbe-ops .orb-output-trail {
+      left: 58%;
+      width: min(40%, calc(310 * var(--orbe-u)));
+      height: calc(36 * var(--orbe-u));
+      border-radius: calc(999 * var(--orbe-u));
+      background: linear-gradient(90deg, rgba(59, 255, 0, .72), rgba(248, 250, 215, .42), rgba(66, 66, 255, .46), transparent);
+      filter: blur(calc(17 * var(--orbe-ub)));
+    }
+
+/* neo.html:20123 */
+.orbe-ops .orb-output-trail.one {
+      top: 39%;
+    }
+
+/* neo.html:20127 */
+.orbe-ops .orb-output-trail.two {
+      top: 50%;
+      width: min(34%, calc(260 * var(--orbe-u)));
+      animation-delay: -180ms;
+    }
+
+/* neo.html:20133 */
+.orbe-ops .orb-output-trail.three {
+      top: 61%;
+      width: min(28%, calc(220 * var(--orbe-u)));
+      animation-delay: -360ms;
+    }
+
+/* neo.html:20139 */
+.orbe-ops .orb-success-burst {
+      width: min(70%, calc(420 * var(--orbe-u)));
+      height: min(52%, calc(300 * var(--orbe-u)));
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 50% 50%, rgba(59, 255, 0, .56), rgba(248, 250, 215, .22) 34%, transparent 72%);
+      filter: blur(calc(24 * var(--orbe-ub)));
+    }
+
+/* neo.html:20147 */
+.orbe-ops .orb-retry-notch {
+      width: min(56%, calc(360 * var(--orbe-u)));
+      height: calc(42 * var(--orbe-u));
+      border-radius: calc(999 * var(--orbe-u));
+      background: linear-gradient(90deg, transparent, rgba(116, 108, 255, .58), rgba(248, 250, 215, .2), transparent);
+      filter: blur(calc(13 * var(--orbe-ub)));
+    }
+
+/* neo.html:20155 */
+.orbe-ops .orb-particle,
+.orbe-ops .orb-spark {
+      z-index: 5;
+      background: radial-gradient(circle, currentColor 0 4%, color-mix(in srgb, currentColor 30%, transparent) 28%, transparent 72%);
+      filter: blur(calc(7 * var(--orbe-ub))) saturate(1.5);
+      opacity: .32;
+      box-shadow: none;
+    }
+
+/* neo.html:20164 */
+.orbe-ops[data-thinking-state="idle"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(215 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(330 * var(--orbe-u)));
+      --orb-h: clamp(calc(170 * var(--orbe-u)), calc(148.75 * var(--orbe-u)), calc(245 * var(--orbe-u)));
+      --orb-speed: 7600ms;
+      --orb-flow-speed: 11000ms;
+      --orb-alpha: .72;
+      --orb-brightness: .88;
+      --orb-saturation: 1.18;
+      --orb-scale-a: .9;
+      --orb-scale-b: .96;
+      --orb-scale-c: .88;
+    }
+
+/* neo.html:20183 */
+.orbe-ops[data-thinking-state="listening"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(245 * var(--orbe-u)), calc(236.25 * var(--orbe-u)), calc(385 * var(--orbe-u)));
+      --orb-h: clamp(calc(230 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(350 * var(--orbe-u)));
+      --orb-speed: 2300ms;
+      --orb-flow-speed: 3600ms;
+      --orb-brightness: 1.08;
+      --orb-saturation: 1.9;
+      --orb-scale-a: .96;
+      --orb-scale-b: 1.08;
+      --orb-scale-c: .94;
+    }
+
+/* neo.html:20200 */
+.orbe-ops[data-thinking-state="listening"] .orb-pulse {
+      opacity: .42;
+      animation-duration: 1700ms;
+    }
+
+/* neo.html:20205 */
+.orbe-ops[data-thinking-state="thinking"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(270 * var(--orbe-u)), calc(271.25 * var(--orbe-u)), calc(440 * var(--orbe-u)));
+      --orb-h: clamp(calc(220 * var(--orbe-u)), calc(192.50 * var(--orbe-u)), calc(330 * var(--orbe-u)));
+      --orb-speed: 1850ms;
+      --orb-flow-speed: 2450ms;
+      --orb-brightness: 1.12;
+      --orb-saturation: 2.12;
+      --orb-scale-a: .98;
+      --orb-scale-b: 1.12;
+      --orb-scale-c: .95;
+    }
+
+/* neo.html:20217 */
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring {
+      opacity: .62;
+      animation: ops-orb-v6-state-orbit 3200ms linear infinite;
+    }
+
+/* neo.html:20222 */
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring.alt {
+      opacity: .4;
+      animation: ops-orb-v6-state-orbit 4600ms linear infinite reverse;
+    }
+
+/* neo.html:20227 */
+.orbe-ops[data-thinking-state="generating"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(300 * var(--orbe-u)), calc(297.50 * var(--orbe-u)), calc(480 * var(--orbe-u)));
+      --orb-h: clamp(calc(210 * var(--orbe-u)), calc(183.75 * var(--orbe-u)), calc(315 * var(--orbe-u)));
+      --orb-x: calc(-16 * var(--orbe-u));
+      --orb-speed: 1280ms;
+      --orb-flow-speed: 1760ms;
+      --orb-brightness: 1.18;
+      --orb-saturation: 2.35;
+      --orb-scale-a: 1.02;
+      --orb-scale-b: 1.2;
+      --orb-scale-c: 1;
+    }
+
+/* neo.html:20245 */
+.orbe-ops[data-thinking-state="generating"] .orb-state-ring {
+      opacity: .34;
+      animation: ops-orb-v6-state-orbit 2400ms linear infinite;
+    }
+
+/* neo.html:20250 */
+.orbe-ops[data-thinking-state="routing"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(270 * var(--orbe-u)), calc(262.50 * var(--orbe-u)), calc(430 * var(--orbe-u)));
+      --orb-h: clamp(calc(235 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(350 * var(--orbe-u)));
+      --orb-speed: 2500ms;
+      --orb-flow-speed: 3100ms;
+      --orb-brightness: 1.08;
+      --orb-saturation: 2.05;
+      --orb-scale-a: .94;
+      --orb-scale-b: 1.08;
+      --orb-scale-c: .96;
+    }
+
+/* neo.html:20262 */
+.orbe-ops[data-thinking-state="routing"] .orb-state-ring,
+.orbe-ops[data-thinking-state="routing"] .orb-state-ring.alt {
+      opacity: .72;
+      animation: ops-orb-v6-routing-orbit 2100ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:20276 */
+.orbe-ops[data-thinking-state="success"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(245 * var(--orbe-u)), calc(236.25 * var(--orbe-u)), calc(385 * var(--orbe-u)));
+      --orb-h: clamp(calc(195 * var(--orbe-u)), calc(175.00 * var(--orbe-u)), calc(285 * var(--orbe-u)));
+      --orb-speed: 2500ms;
+      --orb-flow-speed: 3600ms;
+      --orb-brightness: 1.18;
+      --orb-saturation: 1.95;
+      --orb-scale-a: .98;
+      --orb-scale-b: 1.08;
+      --orb-scale-c: .98;
+    }
+
+/* neo.html:20288 */
+.orbe-ops[data-thinking-state="success"] .orb-success-burst {
+      opacity: .88;
+      animation: ops-orb-v6-success-bloom 1800ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:20297 */
+.orbe-ops[data-thinking-state="error"],
+.orbe-ops[data-thinking-state="retry"] {
+      --orb-light-blue: rgba(116, 108, 255, .7);
+      --orb-light-lime: rgba(248, 250, 215, .2);
+      --orb-light-milk: rgba(248, 250, 215, .34);
+    }
+
+/* neo.html:20304 */
+.orbe-ops[data-thinking-state="error"] .wiwo-thinking-orb,
+.orbe-ops[data-thinking-state="retry"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(230 * var(--orbe-u)), calc(218.75 * var(--orbe-u)), calc(350 * var(--orbe-u)));
+      --orb-h: clamp(calc(150 * var(--orbe-u)), calc(140.00 * var(--orbe-u)), calc(230 * var(--orbe-u)));
+      --orb-speed: 980ms;
+      --orb-flow-speed: 1500ms;
+      --orb-alpha: .74;
+      --orb-brightness: .78;
+      --orb-saturation: 1.16;
+      --orb-scale-a: .84;
+      --orb-scale-b: .94;
+      --orb-scale-c: .82;
+      filter: saturate(var(--orb-saturation)) brightness(var(--orb-brightness)) contrast(1.04);
+    }
+
+/* neo.html:20319 */
+.orbe-ops[data-thinking-state="error"] .orb-retry-notch,
+.orbe-ops[data-thinking-state="retry"] .orb-retry-notch {
+      opacity: .82;
+      animation: ops-orb-v6-error-friction 760ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:20341 */
+@keyframes ops-orb-v6-breathe {
+      0%,
+      100% {
+        transform: translate3d(var(--orb-x), var(--orb-y), 0) scale(var(--orb-scale-a)) rotate(-2deg);
+        border-radius: 56% 44% 52% 48% / 45% 58% 42% 55%;
+      }
+
+      45% {
+        transform: translate3d(calc(var(--orb-x) + calc(8 * var(--orbe-u))), calc(var(--orb-y) - calc(4 * var(--orbe-u))), 0) scale(var(--orb-scale-b)) rotate(4deg);
+        border-radius: 44% 56% 58% 42% / 58% 40% 60% 42%;
+      }
+
+      72% {
+        transform: translate3d(calc(var(--orb-x) - calc(6 * var(--orbe-u))), calc(var(--orb-y) + calc(5 * var(--orbe-u))), 0) scale(var(--orb-scale-c)) rotate(-5deg);
+        border-radius: 63% 37% 47% 53% / 42% 62% 38% 58%;
+      }
+    }
+
+/* neo.html:20359 */
+@keyframes ops-orb-v6-magnetic-shift {
+      0%,
+      100% {
+        box-shadow:
+          0 0 calc(170 * var(--orbe-u)) color-mix(in srgb, var(--orb-light-blue) 34%, transparent),
+          0 0 calc(145 * var(--orbe-u)) color-mix(in srgb, var(--orb-light-lime) 26%, transparent),
+          0 0 calc(80 * var(--orbe-u)) rgba(248, 250, 215, .16);
+      }
+
+      50% {
+        box-shadow:
+          0 0 calc(230 * var(--orbe-u)) color-mix(in srgb, var(--orb-light-lime) 30%, transparent),
+          0 0 calc(180 * var(--orbe-u)) color-mix(in srgb, var(--orb-light-blue) 36%, transparent),
+          0 0 calc(120 * var(--orbe-u)) rgba(248, 250, 215, .2);
+      }
+    }
+
+/* neo.html:20376 */
+@keyframes ops-orb-v6-membrane-flow {
+      0%,
+      100% {
+        transform: rotate(0deg) scale(.96);
+      }
+
+      50% {
+        transform: rotate(148deg) scale(1.12);
+      }
+    }
+
+/* neo.html:20387 */
+@keyframes ops-orb-v6-liquid-sweep {
+      0%,
+      100% {
+        transform: rotate(-12deg) scale(.95) skew(-4deg);
+      }
+
+      48% {
+        transform: rotate(112deg) scale(1.12) skew(6deg);
+      }
+    }
+
+/* neo.html:20398 */
+@keyframes ops-orb-v6-light-swim {
+      0% {
+        transform: translate3d(-4%, -2%, 0) scale(.95);
+      }
+
+      100% {
+        transform: translate3d(5%, 4%, 0) scale(1.08);
+      }
+    }
+
+/* neo.html:20408 */
+@keyframes ops-orb-v6-caustic {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+/* neo.html:20414 */
+@keyframes ops-orb-v6-aurora-a {
+      to {
+        transform: rotate(360deg) scale(1.05);
+      }
+    }
+
+/* neo.html:20420 */
+@keyframes ops-orb-v6-aurora-b {
+      to {
+        transform: rotate(-360deg) scale(1.02);
+      }
+    }
+
+/* neo.html:20426 */
+@keyframes ops-orb-v6-inner-tide {
+      0% {
+        transform: translate3d(-8%, -2%, 0) scale(.9);
+        opacity: .52;
+      }
+
+      100% {
+        transform: translate3d(7%, 4%, 0) scale(1.08);
+        opacity: .86;
+      }
+    }
+
+/* neo.html:20438 */
+@keyframes ops-orb-v6-rim-flow {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+/* neo.html:20444 */
+@keyframes ops-orb-v6-soft-core {
+      0% {
+        transform: scale(.72);
+        opacity: .08;
+      }
+
+      100% {
+        transform: scale(1.08);
+        opacity: .18;
+      }
+    }
+
+/* neo.html:20456 */
+@keyframes ops-orb-v6-glint {
+      0% {
+        transform: translate3d(calc(-28 * var(--orbe-u)), calc(-8 * var(--orbe-u)), 0) rotate(-12deg);
+        opacity: .34;
+      }
+
+      100% {
+        transform: translate3d(calc(18 * var(--orbe-u)), calc(10 * var(--orbe-u)), 0) rotate(-4deg);
+        opacity: .76;
+      }
+    }
+
+/* neo.html:20468 */
+@keyframes ops-orb-v6-pulse {
+      0% {
+        transform: scale(.72);
+        opacity: .1;
+      }
+
+      42% {
+        opacity: .42;
+      }
+
+      100% {
+        transform: scale(1.22);
+        opacity: 0;
+      }
+    }
+
+/* neo.html:20484 */
+@keyframes ops-orb-v6-listen-scan {
+      0%,
+      100% {
+        transform: translate(-50%, -50%) scaleX(.58);
+        opacity: .28;
+      }
+
+      50% {
+        transform: translate(-50%, -50%) scaleX(1.4);
+        opacity: .96;
+      }
+    }
+
+/* neo.html:20497 */
+@keyframes ops-orb-v6-state-orbit {
+      to {
+        transform: translate(-50%, -50%) rotate(360deg);
+      }
+    }
+
+/* neo.html:20503 */
+@keyframes ops-orb-v6-output-trail {
+      0% {
+        transform: translate(-52%, -50%) scaleX(.34);
+        opacity: 0;
+      }
+
+      38% {
+        opacity: .96;
+      }
+
+      100% {
+        transform: translate(-22%, -50%) scaleX(1.12);
+        opacity: 0;
+      }
+    }
+
+/* neo.html:20519 */
+@keyframes ops-orb-v6-routing-orbit {
+      0%,
+      100% {
+        transform: translate(-50%, -50%) rotate(-18deg) scaleX(.82) scaleY(.94);
+        opacity: .34;
+      }
+
+      45% {
+        transform: translate(-50%, -50%) rotate(24deg) scaleX(1.12) scaleY(1.05);
+        opacity: .82;
+      }
+    }
+
+/* neo.html:20532 */
+@keyframes ops-orb-v6-route-beam {
+      0% {
+        transform: translate(-50%, -50%) rotate(-34deg) scaleX(.72);
+        opacity: .22;
+      }
+
+      100% {
+        transform: translate(-50%, -50%) rotate(26deg) scaleX(1.16);
+        opacity: .72;
+      }
+    }
+
+/* neo.html:20544 */
+@keyframes ops-orb-v6-success-bloom {
+      0% {
+        transform: translate(-50%, -50%) scale(.62);
+        opacity: 0;
+      }
+
+      34% {
+        opacity: .9;
+      }
+
+      100% {
+        transform: translate(-50%, -50%) scale(1.22);
+        opacity: 0;
+      }
+    }
+
+/* neo.html:20560 */
+@keyframes ops-orb-v6-error-friction {
+      0%,
+      100% {
+        transform: translate(-52%, -50%) rotate(-3deg) scaleX(.72);
+        opacity: .26;
+      }
+
+      50% {
+        transform: translate(-48%, -50%) rotate(2deg) scaleX(1.08);
+        opacity: .86;
+      }
+    }
+
+/* neo.html:20573 */
+@keyframes ops-orb-v6-sheen {
+      from {
+        transform: translate3d(calc(-14 * var(--orbe-u)), calc(-8 * var(--orbe-u)), 0) rotate(-10deg);
+        opacity: .48;
+      }
+
+      to {
+        transform: translate3d(calc(18 * var(--orbe-u)), calc(12 * var(--orbe-u)), 0) rotate(6deg);
+        opacity: .82;
+      }
+    }
+
+/* neo.html:20655 */
+.orbe-ops .orb-rim {
+      opacity: 0 !important;
+    }
+
+/* neo.html:20659 */
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring,
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring.alt {
+      opacity: .22;
+      filter: blur(calc(12 * var(--orbe-ub)));
+    }
+
+/* neo.html:20671 */
+.orbe-ops[data-thinking-state="generating"] .orb-state-ring {
+      opacity: .14;
+    }
+
+/* neo.html:20680 */
+.orbe-ops[data-thinking-state="thinking"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(250 * var(--orbe-u)), calc(245.00 * var(--orbe-u)), calc(390 * var(--orbe-u)));
+      --orb-h: clamp(calc(225 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(340 * var(--orbe-u)));
+    }
+
+/* neo.html:20685 */
+.orbe-ops[data-thinking-state="generating"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(280 * var(--orbe-u)), calc(271.25 * var(--orbe-u)), calc(430 * var(--orbe-u)));
+      --orb-h: clamp(calc(225 * var(--orbe-u)), calc(201.25 * var(--orbe-u)), calc(330 * var(--orbe-u)));
+    }
+
+/* neo.html:20690 */
+.orbe-ops[data-thinking-state="routing"] .wiwo-thinking-orb {
+      --orb-w: clamp(calc(255 * var(--orbe-u)), calc(253.75 * var(--orbe-u)), calc(400 * var(--orbe-u)));
+      --orb-h: clamp(calc(230 * var(--orbe-u)), calc(210.00 * var(--orbe-u)), calc(340 * var(--orbe-u)));
+    }
+
+/* neo.html:20695 */
+.orbe-ops .wiwo-thinking-orb::before,
+.orbe-ops .orb-liquid-veil,
+.orbe-ops .orb-aurora,
+.orbe-ops .orb-core {
+      -webkit-mask-image: none !important;
+      mask-image: none !important;
+    }
+
+/* neo.html:20703 */
+.orbe-ops .wiwo-thinking-orb::before {
+      inset: -22%;
+      border-radius: 52% 48% 56% 44% / 48% 58% 42% 52%;
+      background:
+        radial-gradient(ellipse at 28% 36%, rgba(66, 66, 255, .68), transparent 38%),
+        radial-gradient(ellipse at 70% 40%, rgba(59, 255, 0, .56), transparent 36%),
+        radial-gradient(ellipse at 48% 66%, rgba(248, 250, 215, .42), transparent 40%),
+        radial-gradient(ellipse at 54% 52%, rgba(0, 229, 255, .24), transparent 48%) !important;
+      filter: blur(calc(38 * var(--orbe-ub))) saturate(2.35) brightness(1.08) !important;
+      opacity: .92 !important;
+    }
+
+/* neo.html:20715 */
+.orbe-ops .orb-liquid-veil {
+      inset: -18%;
+      border-radius: 58% 42% 46% 54% / 44% 52% 48% 56% !important;
+      background:
+        radial-gradient(ellipse at 30% 66%, rgba(59, 255, 0, .45), transparent 38%),
+        radial-gradient(ellipse at 72% 28%, rgba(66, 66, 255, .52), transparent 40%),
+        radial-gradient(ellipse at 48% 48%, rgba(248, 250, 215, .2), transparent 48%) !important;
+      filter: blur(calc(42 * var(--orbe-ub))) saturate(2.15) !important;
+      opacity: .72 !important;
+    }
+
+/* neo.html:20726 */
+.orbe-ops .orb-light-field {
+      inset: -22%;
+      border-radius: 48% 52% 58% 42% / 56% 44% 52% 48% !important;
+      background:
+        radial-gradient(ellipse at 36% 44%, rgba(248, 250, 215, .42), transparent 30%),
+        radial-gradient(ellipse at 62% 50%, rgba(66, 66, 255, .42), transparent 40%),
+        radial-gradient(ellipse at 48% 68%, rgba(59, 255, 0, .28), transparent 36%) !important;
+      filter: blur(calc(34 * var(--orbe-ub))) saturate(1.9) !important;
+      opacity: .62 !important;
+    }
+
+/* neo.html:20737 */
+.orbe-ops .orb-aurora-one,
+.orbe-ops .orb-aurora-two,
+.orbe-ops .orb-aurora-three {
+      inset: -20%;
+      border-radius: 50% !important;
+      filter: blur(calc(44 * var(--orbe-ub))) saturate(2.2) brightness(1.05) !important;
+      opacity: .72 !important;
+    }
+
+/* neo.html:20746 */
+.orbe-ops .orb-aurora-one {
+      background:
+        radial-gradient(ellipse at 24% 38%, rgba(66, 66, 255, .5), transparent 34%),
+        radial-gradient(ellipse at 58% 70%, rgba(59, 255, 0, .34), transparent 38%) !important;
+    }
+
+/* neo.html:20752 */
+.orbe-ops .orb-aurora-two {
+      background:
+        radial-gradient(ellipse at 72% 34%, rgba(59, 255, 0, .5), transparent 34%),
+        radial-gradient(ellipse at 40% 58%, rgba(0, 229, 255, .28), transparent 42%) !important;
+    }
+
+/* neo.html:20758 */
+.orbe-ops .orb-aurora-three {
+      background:
+        radial-gradient(ellipse at 50% 48%, rgba(248, 250, 215, .38), transparent 34%),
+        radial-gradient(ellipse at 46% 62%, rgba(66, 66, 255, .28), transparent 46%) !important;
+    }
+
+/* neo.html:20764 */
+.orbe-ops .orb-core {
+      inset: -16%;
+      border-radius: 50% !important;
+      background:
+        radial-gradient(ellipse at 46% 46%, rgba(248, 250, 215, .46), transparent 30%),
+        radial-gradient(ellipse at 56% 56%, rgba(66, 66, 255, .2), transparent 44%),
+        radial-gradient(ellipse at 42% 60%, rgba(59, 255, 0, .18), transparent 46%) !important;
+      filter: blur(calc(46 * var(--orbe-ub))) saturate(1.85) !important;
+      opacity: .58 !important;
+    }
+
+/* neo.html:20775 */
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring,
+.orbe-ops[data-thinking-state="thinking"] .orb-state-ring.alt {
+      opacity: .08;
+    }
+
+/* neo.html:20785 */
+.orbe-ops[data-thinking-state="listening"] .orb-scan-line {
+      width: clamp(calc(46 * var(--orbe-u)), calc(70.00 * var(--orbe-u)), calc(92 * var(--orbe-u)));
+      height: min(80%, calc(500 * var(--orbe-u)));
+      opacity: 1;
+      z-index: 22;
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(248, 250, 215, .48), transparent 18%),
+        linear-gradient(180deg, transparent, rgba(59, 255, 0, .72), rgba(66, 66, 255, .42), transparent);
+      filter: blur(calc(9 * var(--orbe-ub))) saturate(1.9);
+      mix-blend-mode: screen;
+      animation: ops-orb-v6-listen-scan 1280ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:20798 */
+.orbe-ops[data-thinking-state="generating"] .orb-output-trail {
+      left: 70%;
+      width: min(46%, calc(340 * var(--orbe-u)));
+      height: calc(30 * var(--orbe-u));
+      opacity: 1;
+      z-index: 22;
+      background:
+        linear-gradient(90deg, transparent, rgba(248, 250, 215, .7), rgba(59, 255, 0, .72), rgba(66, 66, 255, .58), transparent);
+      filter: blur(calc(8 * var(--orbe-ub))) saturate(1.8);
+      animation: ops-orb-v6-output-trail 980ms var(--ease-expressive) infinite;
+    }
+
+/* neo.html:20810 */
+.orbe-ops[data-thinking-state="generating"] .orb-output-trail.two {
+      width: min(40%, calc(292 * var(--orbe-u)));
+      opacity: .86;
+    }
+
+/* neo.html:20815 */
+.orbe-ops[data-thinking-state="generating"] .orb-output-trail.three {
+      width: min(34%, calc(250 * var(--orbe-u)));
+      opacity: .72;
+    }
+
+/* neo.html:20820 */
+.orbe-ops[data-thinking-state="routing"] .orb-state-ring,
+.orbe-ops[data-thinking-state="routing"] .orb-state-ring.alt {
+      opacity: .58;
+      z-index: 21;
+      filter: blur(calc(4 * var(--orbe-ub))) saturate(1.7);
+      background:
+        conic-gradient(from 0deg, transparent 0 8%, rgba(248, 250, 215, .54) 14%, transparent 22%, rgba(66, 66, 255, .62) 42%, transparent 54%, rgba(59, 255, 0, .64) 70%, transparent 84% 100%);
+    }
+
+/* neo.html:20829 */
+.orbe-ops[data-thinking-state="routing"] .orb-scan-line {
+      opacity: .76;
+      z-index: 22;
+      width: min(72%, calc(410 * var(--orbe-u)));
+      height: calc(28 * var(--orbe-u));
+      background: linear-gradient(90deg, transparent, rgba(248, 250, 215, .5), rgba(59, 255, 0, .58), rgba(66, 66, 255, .5), transparent);
+      filter: blur(calc(7 * var(--orbe-ub))) saturate(1.75);
+      transform: translate(-50%, -50%) rotate(-28deg);
+      animation: ops-orb-v6-route-beam 1280ms var(--ease-expressive) infinite alternate;
+    }
+
+/* neo.html:20840 */
+.orbe-ops[data-thinking-state="error"] .orb-retry-notch,
+.orbe-ops[data-thinking-state="retry"] .orb-retry-notch {
+      width: min(70%, calc(420 * var(--orbe-u)));
+      height: calc(34 * var(--orbe-u));
+      opacity: .9;
+      z-index: 22;
+      background:
+        linear-gradient(90deg, transparent, rgba(248, 250, 215, .28), rgba(116, 108, 255, .72), rgba(248, 250, 215, .18), transparent);
+      filter: blur(calc(8 * var(--orbe-ub))) saturate(1.35);
+    }
+
+/* neo.html:21064 */
+@media (prefers-reduced-motion: reduce) {
+  .orbe-ops .wiwo-thinking-orb,
+  .orbe-ops .wiwo-thinking-orb::before,
+  .orbe-ops .wiwo-thinking-orb::after,
+  .orbe-ops .wiwo-thinking-orb > span,
+  .orbe-ops .orb-state-ring,
+  .orbe-ops .orb-state-ring.alt,
+  .orbe-ops .orb-scan-line,
+  .orbe-ops .orb-output-trail,
+  .orbe-ops .orb-success-burst,
+  .orbe-ops .orb-retry-notch {
+          animation: none !important;
+        }
+}
+
+
+/* =============================================================================
+   Capa del producto — escrita a mano, se conserva al regenerar
+   =============================================================================
+   Todo lo de arriba es neo tal cual. Lo de aca abajo es lo que lo convierte en un
+   componente: una sola variable de tamaño, el reposo quieto y la respiracion
+   minima. Va al final a proposito: varias reglas ganan por orden de aparicion.
+   ============================================================================= */
+
+/* -----------------------------------------------------------------------------
+   Por que el orbe se compone consigo mismo y no con la pagina
+   -----------------------------------------------------------------------------
+   El orbe son capas de luz que se suman entre si (`mix-blend-mode: screen`). En
+   neo eso se mezcla ademas con el fondo del showcase, que es oscuro y fijo. En el
+   producto no hay un fondo fijo: el mismo orbe cae sobre un boton claro, sobre el
+   degradado del acceso o sobre una tarjeta de vidrio.
+
+   Dejar que se mezcle con lo que tenga detras rompe de las dos formas: sobre una
+   superficie clara sumar luz da blanco y el orbe desaparece; sobre el azul del
+   acceso —con la pagina en esquema claro— la correccion contraria lo oscurecia
+   hasta dejarlo como una nube de humo.
+
+   `isolation: isolate` corta eso: las capas se suman entre ellas dentro del
+   escenario y el resultado se dibuja despues, normal, sobre lo que haya. El orbe
+   se ve igual en los dos temas y sobre cualquier superficie, que es justo lo que
+   se le pide a un indicador de carga que vive en todo el producto.
+   ----------------------------------------------------------------------------- */
+
+/* El contenedor ocupa exactamente la caja del orbe: el escenario de neo era un panel de 420px de
+   alto con su propia aurora, que es cromo de la pagina showcase y no del componente. */
+.orbe-ops {
+  /* `--orbe-ancho` es el espacio que el orbe OCUPA, no el ancho de la elipse. El orbe es un campo
+     de luz: alrededor del cuerpo hay un halo que en neo llega a casi el doble de ancho, y alla no
+     molesta porque el escenario del showcase lo recorta. Aca no hay escenario, asi que el cuerpo se
+     dibuja a `--orbe-nucleo` del hueco reservado y el resto queda para el halo. Sin esto, el orbe de
+     un boton de 28px pinta 80px y se come la etiqueta que tiene al lado. */
+  --orbe-nucleo: .58;
+  --orbe-u: calc(var(--orbe-ancho) * var(--orbe-nucleo) / 245);
+  --orbe-ub: calc(var(--orbe-ancho) * var(--orbe-nucleo) / 360);
+
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--orbe-ancho);
+  height: calc(var(--orbe-ancho) * 0.836735);
+  /* El orbe desborda su caja (halos, orbitas, estelas) y no debe empujar el layout que lo rodea. */
+  overflow: visible;
+  vertical-align: middle;
+}
+
+/* Los tamaños de la escala del sistema de diseño. */
+.orbe-ops.orbe-chico  { --orbe-ancho: 28px; }
+.orbe-ops.orbe-medio  { --orbe-ancho: 56px; }
+.orbe-ops.orbe-grande { --orbe-ancho: 180px; }
+.orbe-ops.orbe-marca  { --orbe-ancho: clamp(245px, 28vw, 410px); }
+/* `medida` llega como `--orbe-ancho` en el atributo style, asi que gana sin regla extra. */
+
+.orbe-ops .orbe-escenario {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* El tamaño le gana a los clamp() de cada estado: mismo peso de selector, mas abajo en el archivo.
+   Ver "Tamaños" en la cabecera para el por que. */
+.orbe-ops[data-thinking-state] .wiwo-thinking-orb,
+.orbe-ops .wiwo-thinking-orb {
+  --orb-w: calc(245 * var(--orbe-u));
+  --orb-h: calc(205 * var(--orbe-u));
+}
+
+/* Las particulas orbitan alrededor del orbe: el radio tiene que ser suyo, no un valor fijo. Los tres
+   radios son los de neo (142, 120 y 158 px sobre un orbe de 245) llevados a unidades de orbe. En neo
+   se seleccionaban con `:nth-of-type`, que aca no sirve: el markup del componente tiene mas hermanos. */
+.orbe-ops .orb-particle-uno  { --orbit: calc(142 * var(--orbe-u)); --speed: 5200ms; }
+.orbe-ops .orb-particle-dos  { --orbit: calc(120 * var(--orbe-u)); --speed: 6400ms; animation-delay: -1900ms; }
+.orbe-ops .orb-particle-tres { --orbit: calc(158 * var(--orbe-u)); --speed: 7800ms; animation-delay: -3600ms; }
+
+/* Reposo quieto: lo decide `Orbe.tsx` y es la regla 1 de la cabecera. Un orbe congelado sigue siendo
+   el orbe —color, halo y forma quedan—, solo que no consume una animacion por cada fila de la tabla. */
+.orbe-ops.orbe-quieto,
+.orbe-ops.orbe-quieto *,
+.orbe-ops.orbe-quieto *::before,
+.orbe-ops.orbe-quieto *::after {
+  animation: none !important;
+}
+
+@keyframes ops-orbe-respiracion-minima {
+  0%, 100% { transform: scale(.99); }
+  50% { transform: scale(1.01); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* neo apaga todo. El sistema de marca pide conservar una respiracion minima: sin ella el orbe deja
+     de leerse como "esta pasando algo" y el unico indicador queda siendo el texto. */
+  .orbe-ops .wiwo-thinking-orb {
+    animation: ops-orbe-respiracion-minima 5200ms ease-in-out infinite !important;
+  }
+
+  .orbe-ops.orbe-quieto .wiwo-thinking-orb {
+    animation: none !important;
+  }
+}
+
+/* Variante ligera (`esOrbeLigero`, <= 2rem): sin filtros ni desenfoques. A este tamaño no se
+   distinguen y cada orbe de línea los pagaba; los estados se siguen leyendo por forma y color. */
+.orbe-ops.orbe-ligero .wiwo-thinking-orb,
+.orbe-ops.orbe-ligero .wiwo-thinking-orb *,
+.orbe-ops.orbe-ligero .orb-state-field * {
+  filter: none;
+  backdrop-filter: none;
+}
