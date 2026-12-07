@@ -35,6 +35,7 @@ export const INTERACTION_STATUS_REASON_CATALOG: StatusReasonCatalog = {
     { code: "no_response", label: "Sin respuesta del cliente" },
     { code: "transferred_external", label: "Derivado fuera de SAC" },
     { code: "reply_window_expired", label: "Fuera de plazo de respuesta (histórico)" },
+    { code: "critical_archived", label: "Crítico de más de 7 días archivado" },
     { code: "other", label: "Otro motivo", noteRequired: true },
   ],
 };

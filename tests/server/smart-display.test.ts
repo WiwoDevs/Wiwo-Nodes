@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildSmartDisplay, isCritical, openCriticalCases, isSocialText, themeOf } from "../../server/smart-display.js";
+import { groupInboxContacts } from "../../server/inbox-contacts.js";
 import type { Brand, Interaction } from "../../server/types.js";
 
 const NOW = new Date("2026-11-30T15:00:00.000Z");
@@ -146,16 +147,20 @@ describe("openCriticalCases (alerta de la barra superior)", () => {
     const hidden = { ...brand("c", false), active: false } as Brand;
     const cases = openCriticalCases({
       brands: [brand("a", true), brand("b", false), hidden],
-      interactions: [
+      contacts: groupInboxContacts([
         message("a", "Voy a poner una demanda", { customerName: "Ana Ficticia" }),
         message("b", "Esto es una funa", { type: "dm", createdAt: "2026-11-30T14:00:00.000Z" }),
         message("a", "Llamaré a mi abogado", { status: "replied" }),
         message("a", "Me estafaron", { createdAt: "2026-11-20T12:00:00.000Z" }),
         message("c", "Demanda colectiva"),
         message("a", "Hola, ¿tienen talla 40?"),
-      ],
+        // La misma persona con dos críticos y un mensaje más nuevo: una sola fila, el crítico más reciente.
+        message("b", "Voy al Sernac", { customerHandle: "misma", metricoolRef: { actorId: "misma", conversationId: "x1", threadId: "x1" }, createdAt: "2026-11-29T10:00:00.000Z" }),
+        message("b", "Esto es un robo", { customerHandle: "misma", metricoolRef: { actorId: "misma", conversationId: "x2", threadId: "x2" }, createdAt: "2026-11-29T11:00:00.000Z" }),
+        message("b", "¿Y?", { customerHandle: "misma", metricoolRef: { actorId: "misma", conversationId: "x3", threadId: "x3" }, createdAt: "2026-11-29T12:00:00.000Z" }),
+      ]),
     });
-    expect(cases.map((item) => [item.brandId, item.type, item.trigger])).toEqual([["b", "dm", "funa"], ["a", "comment", "demanda"], ["a", "comment", "estafa"]]);
+    expect(cases.map((item) => [item.brandId, item.type, item.trigger])).toEqual([["b", "dm", "funa"], ["a", "comment", "demanda"], ["b", "comment", "robo"], ["a", "comment", "estafa"]]);
     expect(cases[1]).toMatchObject({ brandName: "Marca a", customerName: "Ana Ficticia", accountId: "acc-a" });
   });
 });

@@ -2421,7 +2421,11 @@ export function App({ onSignOut, sessionActor }: {
             <SoundToggle />
             <button className="icon-button theme-toggle" aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} title={theme === "dark" ? "Modo claro" : "Modo oscuro"} onClick={toggleTheme}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>
             <button className="icon-button" aria-label="Buscar conversaciones" onClick={() => navigateToView("interactions")}><MagnifyingGlass size={19} /></button>
-            <CriticalAlert onOpen={(item) => { void openInteractionInChat(item); }} />
+            <CriticalAlert
+              onOpen={(item) => { void openInteractionInChat(item); }}
+              canArchive={allowed("inbox.archive_expired")}
+              onArchived={(message, tone) => showPlatformToast({ tone: tone === "error" ? "warning" : "success", title: message, detail: "", sound: tone === "success" })}
+            />
             <NotificationsMenu
               items={notifications.items}
               unreadCount={notifications.unreadCount}

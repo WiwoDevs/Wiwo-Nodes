@@ -432,7 +432,8 @@ export function InteractionsView({
       if (actionable) counts.todo += 1;
       if (actionable && currentUserId && interaction.assignedTo?.userId === currentUserId) counts.mine += 1;
       if (actionable && !interaction.assignedTo) counts.unassigned += 1;
-      if (!expired && interaction.critical) counts.critical += 1;
+      // Críticos: todo lo abierto, también fuera de plazo (la misma regla que la alerta de la barra).
+      if (interaction.critical) counts.critical += 1;
       if (expired) counts.expired += 1;
     }
     return counts;
@@ -447,7 +448,7 @@ export function InteractionsView({
     setCriticalOnly(tab === "critical");
     setStatusFilter("all");
     setAssignmentFilter(tab === "mine" ? "mine" : tab === "unassigned" ? "unassigned" : "all");
-    setDeadlineFilter(tab === "expired" ? "expired" : tab === "all" ? "all" : tab === "critical" ? "hide_expired" : "actionable");
+    setDeadlineFilter(tab === "expired" ? "expired" : tab === "all" || tab === "critical" ? "all" : "actionable");
     setExpandedKey(null);
   };
   const workTabs: Array<{ id: WorkTab; label: string; hint: string }> = [

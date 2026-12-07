@@ -2339,6 +2339,25 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   background: color-mix(in srgb, #e5484d 14%, var(--neo-card));
 }
 .critical-alert__item .classification-tags { margin-top: 2px; }
+.critical-alert__popover li.is-old .notification-item__meta time { color: #e5484d; font-weight: 700; }
+.critical-alert__foot { gap: 8px; }
+.critical-alert__foot button { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* Dashboard en pantalla completa: usa todo el alto (pedido del usuario, diciembre 2026). */
+.live-dashboard.is-fullscreen { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.live-dashboard.is-fullscreen .live-dashboard__stage { min-height: 0; }
+.live-dashboard.is-fullscreen .live-dashboard__slide { display: grid; min-height: 0; overflow: auto; }
+.live-dashboard.is-fullscreen .smart-display { height: 100%; grid-template-rows: auto auto minmax(0, 1fr); }
+.live-dashboard.is-fullscreen .smart-display__grid { min-height: 0; }
+.live-dashboard.is-fullscreen .smart-display__themes,
+.live-dashboard.is-fullscreen .smart-display__accounts { display: flex; min-height: 0; flex-direction: column; }
+.live-dashboard.is-fullscreen .smart-display__themes ul { flex: 1; align-content: space-evenly; }
+.live-dashboard.is-fullscreen .smart-display__accounts ul { flex: 1; max-height: none; min-height: 0; }
+.live-dashboard.is-fullscreen .clients-dashboard,
+.live-dashboard.is-fullscreen .live-dashboard__slide > * { min-height: 100%; }
+.live-dashboard.is-fullscreen .clients-dashboard { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.live-dashboard.is-fullscreen .clients-chart { display: flex; min-height: 0; flex-direction: column; }
+.live-dashboard.is-fullscreen .clients-chart__plot { flex: 1; height: auto; min-height: 160px; }
 @media (max-width: 780px) {
   .critical-alert__button { height: 32px; padding: 0 9px; }
   .critical-alert__button span { display: none; }

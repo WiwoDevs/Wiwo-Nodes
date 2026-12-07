@@ -909,13 +909,19 @@ La ruta por mensaje `/api/interactions` se mantiene para protocolo, exportación
 
 ### `GET /api/inbox/critical`
 
-Alerta de críticos de la barra superior. Cualquier rol con sesión; aplica el alcance de marcas del actor (no el selector «Cuentas En SAC / Todas») y omite WhatsApp para quien no lo tiene activado. Devuelve los casos críticos abiertos (palabra gatillo de `server/critical-triggers.ts`, mensajes entrantes `new`/`pending`/`drafted`/`escalated` sin límite de antigüedad (siguen hasta que alguien los responde o resuelve), uno por conversación, el más reciente; sin `planilla` ni historial importado ni cuentas ocultas), del más reciente al más antiguo, sin el texto del mensaje:
+Alerta de críticos de la barra superior. Cualquier rol con sesión; aplica el alcance de marcas del actor (no el selector «Cuentas En SAC / Todas») y omite WhatsApp para quien no lo tiene activado. Devuelve una fila por persona de la Bandeja con un crítico abierto: el campo `critical` de `/api/inbox/contacts` (su mensaje entrante `new`/`pending`/`drafted`/`escalated` más reciente con una palabra gatillo de `server/critical-triggers.ts`, aunque no sea el caso a responder ni esté en plazo; sin el spam detectado por reglas, `planilla`, historial importado ni cuentas ocultas), sin límite de antigüedad, del más reciente al más antiguo, sin el texto del mensaje. Es la misma regla de la pestaña Críticos de la Bandeja y del Smart Display:
 
 ```ts
 type OpenCriticalCase = { id: string; brandId: string; brandName: string; accountId: string; channel: Channel; type: "dm" | "comment" | "review"; customerName: string; trigger: string; createdAt: string };
 ```
 
-Respuesta: `{ data: OpenCriticalCase[], meta: { total, ... } }`. Un caso sale de la lista apenas se responde o resuelve; la web la vuelve a pedir con cada revisión de `/api/inbox/stream`.
+Respuesta: `{ data: OpenCriticalCase[], meta: { total, olderThan7Days, ... } }`. Un caso sale de la lista apenas se responde, resuelve o archiva; la web la vuelve a pedir con cada revisión de `/api/inbox/stream`.
+
+Cada contacto de `/api/inbox/contacts` trae además `critical?: { id, reason, at, type }` con ese mensaje.
+
+### `POST /api/inbox/critical/archive`
+
+Archiva los críticos abiertos de más de 7 días desde la alerta. Permiso `inbox.archive_expired`; body `{ dryRun?: boolean }` (primero `dryRun: true` para contar). Resuelve cada mensaje entrante abierto con palabra gatillo y `createdAt` de hace más de 7 días, en el alcance de marcas del actor (WhatsApp solo si lo tiene activado), con `statusReason.code: "critical_archived"`, auditoría y versión nueva; se puede reabrir y no escribe en Metricool ni WhatsApp. Lo más nuevo de la misma persona sigue abierto. Respuesta: `{ data: { dryRun, archived, eligible } }`.
 
 ### `GET /api/inbox/posts`
 

@@ -157,7 +157,10 @@ import {
   wantsHuman,
 } from "./ai-agent.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
-import { buildSmartDisplay, openCriticalCases } from "./smart-display.js";
+import { buildSmartDisplay, criticalReasonOf, openCriticalCases } from "./smart-display.js";
+
+/** La alerta de críticos permite archivar los de más de 7 días. */
+const CRITICAL_ARCHIVE_AFTER_MS = 7 * 24 * 60 * 60_000;
 import { InboxChangeLog, MAX_LIVE_CLIENTS, trackInteractionChanges } from "./inbox-live.js";
 import type {
   ActorContext,
@@ -1895,25 +1898,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    */
   const INBOX_CONTACTS_CACHE_MS = 10_000;
   const inboxContactsCache = new Map<string, { at: number; contacts: Promise<ReturnType<typeof groupInboxContacts>> }>();
-  /**
-   * Historial operativo completo por alcance, para los críticos abiertos sin límite de antigüedad
-   * (alerta de la barra y Smart Display). Se comparte por unos segundos y se descarta con cada
-   * cambio de la bandeja, igual que la lista de contactos.
-   */
-  const operationalHistoryCache = new Map<string, { at: number; interactions: Promise<Interaction[]> }>();
-  const cachedOperationalHistory = (filters: InteractionFilters) => {
-    const key = JSON.stringify(filters);
-    const now = Date.now();
-    const cached = operationalHistoryCache.get(key);
-    if (cached && now - cached.at < INBOX_CONTACTS_CACHE_MS) return cached.interactions;
-    const interactions = repository.listInteractions(filters);
-    operationalHistoryCache.set(key, { at: now, interactions });
-    interactions.catch(() => operationalHistoryCache.delete(key));
-    for (const [entryKey, entry] of operationalHistoryCache) {
-      if (now - entry.at >= INBOX_CONTACTS_CACHE_MS) operationalHistoryCache.delete(entryKey);
-    }
-    return interactions;
-  };
   const cachedInboxContacts = (filters: InteractionFilters) => {
     const key = JSON.stringify(filters);
     const now = Date.now();
@@ -1934,10 +1918,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * aleatorio evita que un reinicio de la API repita una revisión anterior.
    */
   const inboxRevision = () => inboxChanges.revision();
-  inboxChanges.onBump(() => {
-    inboxContactsCache.clear();
-    operationalHistoryCache.clear();
-  });
+  inboxChanges.onBump(() => inboxContactsCache.clear());
   const REVISION_NEUTRAL_PATHS = /^\/api\/(auth\/|session(\?|$))/;
   /** Escrituras que terminaron sin cambiar nada (p. ej. una lectura en vivo sin mensajes nuevos). */
   const unchangedRequests = new WeakSet<FastifyRequest>();
@@ -3766,12 +3747,70 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.get("/api/inbox/critical", async (request) => {
     const actor = requireRole(config, request, "viewer");
     const snapshot = await repository.snapshotCatalog();
-    const interactions = await cachedOperationalHistory(operationalInteractionFilters(actor, snapshot.brands, {}));
+    const contacts = await cachedInboxContacts(operationalInteractionFilters(actor, snapshot.brands, {}));
     const cases = openCriticalCases({
       brands: filterBrandsForActor(actor, snapshot.brands),
-      interactions: actor.whatsappEnabled === false ? interactions.filter((item) => item.channel !== "whatsapp") : interactions,
+      contacts: actor.whatsappEnabled === false ? contacts.filter((contact) => contact.channel !== "whatsapp") : contacts,
     });
-    return { data: cases, meta: { ...apiMeta(config), total: cases.length } };
+    const olderThan = Date.now() - CRITICAL_ARCHIVE_AFTER_MS;
+    return {
+      data: cases,
+      meta: { ...apiMeta(config), total: cases.length, olderThan7Days: cases.filter((item) => Date.parse(item.createdAt) < olderThan).length },
+    };
+  });
+
+  /**
+   * Archiva los críticos abiertos de más de 7 días (pedido del usuario, diciembre 2026: «un lugar
+   * para poder archivar los que muestren más de 7 días en la notificación parpadeante»). Mismo
+   * permiso que archivar vencidos; primero `dryRun`. Resuelve cada mensaje crítico abierto de más
+   * de 7 días del alcance (motivo `critical_archived`, auditado, se puede reabrir), sin tocar
+   * Metricool ni WhatsApp. Lo más nuevo de la misma persona sigue abierto.
+   */
+  app.post("/api/inbox/critical/archive", async (request) => {
+    const actor = requirePermission(config, request, "inbox.archive_expired");
+    const body = z.object({ dryRun: z.boolean().default(false) }).strict().parse(request.body ?? {});
+    const snapshot = await repository.snapshotCatalog();
+    const visible = new Set(filterBrandsForActor(actor, snapshot.brands)
+      .filter((brand) => brand.active && brand.account.active).map((brand) => brand.id));
+    const olderThan = Date.now() - CRITICAL_ARCHIVE_AFTER_MS;
+    const candidates = (await repository.listInteractions(operationalInteractionFilters(actor, snapshot.brands, {})))
+      .filter((item) => visible.has(item.brandId)
+        && (actor.whatsappEnabled !== false || item.channel !== "whatsapp")
+        && Date.parse(item.createdAt) < olderThan
+        && criticalReasonOf(item));
+    if (body.dryRun || !candidates.length) {
+      return { data: { dryRun: body.dryRun, archived: 0, eligible: candidates.length }, meta: apiMeta(config) };
+    }
+    const reason = statusReasonFor("resolved", "critical_archived")!;
+    const ids = new Set(candidates.map((item) => item.id));
+    const at = new Date().toISOString();
+    const archived = await repository.mutateInteractions([...ids], (store) => {
+      let count = 0;
+      for (const item of store.interactions) {
+        if (!ids.has(item.id) || !["new", "pending", "drafted", "escalated"].includes(item.status)) continue;
+        item.status = "resolved";
+        item.statusReason = {
+          code: reason.code,
+          label: reason.label,
+          changedAt: at,
+          changedBy: { userId: actor.userId, displayName: actor.displayName },
+        };
+        item.audit.push({
+          id: randomUUID(),
+          at,
+          action: "status_changed",
+          actor: "agent",
+          detail: `${reason.label} (desde la alerta de críticos)`,
+          metadata: { status: "resolved", reasonCode: reason.code, actorId: actor.userId, bulk: true },
+        });
+        item.version = (Number.isInteger(item.version) && item.version > 0 ? item.version : 1) + 1;
+        item.updatedAt = at;
+        count += 1;
+      }
+      return count;
+    });
+    request.log.info({ event: "old_critical_cases_archived", count: archived, by: actor.userId }, "Críticos de más de 7 días archivados.");
+    return { data: { dryRun: false, archived, eligible: candidates.length }, meta: apiMeta(config) };
   });
 
   app.get("/api/inbox/contacts", async (request) => {
@@ -4666,10 +4705,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       to: now.toISOString(),
       excludeSources: ["planilla"],
     }));
-    // Críticos sin límite de antigüedad: el historial operativo completo (compartido con la alerta).
-    const criticalInteractions = await cachedOperationalHistory(operationalInteractionFilters(actor, snapshot.brands, {}));
+    // Críticos con la regla de la Bandeja y de la alerta (una persona por fila, sin límite de antigüedad).
+    const criticalCases = openCriticalCases({
+      brands: visible,
+      contacts: await cachedInboxContacts(operationalInteractionFilters(actor, snapshot.brands, {})),
+    });
     return {
-      data: buildSmartDisplay({ brands, allBrands: visible, interactions, criticalInteractions, from, to: now, now }),
+      data: buildSmartDisplay({ brands, allBrands: visible, interactions, criticalCases, from, to: now, now }),
       meta: { ...apiMeta(config), scope: query.scope, period: query.period },
     };
   });
