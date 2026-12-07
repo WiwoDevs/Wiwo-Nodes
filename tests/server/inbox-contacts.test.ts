@@ -322,4 +322,17 @@ describe("inbox contacts", () => {
       "pending-newer",
     ]);
   });
+
+  it("summarizes the criticality of a post's open comments with the same rules as messages", () => {
+    const ref = (actorId: string) => ({ actorId, postId: "post-crit", post: { id: "post-crit" } });
+    const posts = groupInboxPosts([
+      interaction({ id: "funa", text: "Los voy a funar si no responden", metricoolRef: ref("c1") }),
+      interaction({ id: "demanda", text: "Voy a poner una demanda", metricoolRef: ref("c2") }),
+      interaction({ id: "molesto", text: "Pésimo servicio", sentiment: "negative", metricoolRef: ref("c3") }),
+      interaction({ id: "resuelto", text: "Abogado", status: "resolved", metricoolRef: ref("c4") }),
+      interaction({ id: "consulta", text: "¿Tienen talla 40?", metricoolRef: ref("c5") }),
+    ]);
+    expect(posts[0]).toMatchObject({ criticalPendingCount: 2, highPendingCount: 1 });
+    expect(posts[0]!.criticalReasons).toHaveLength(2);
+  });
 });

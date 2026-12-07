@@ -45,7 +45,7 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { AccountFilter } from "./AccountFilter";
 import { confirmAction } from "../lib/confirm";
 import { lowValueRank } from "../lib/low-value";
-import { activeChatFilterCount, readChatFilters, saveChatFilters, sortChatEntries, type ChatFilters } from "../lib/chat-filters";
+import { activeChatFilterCount, postPriorityRank, readChatFilters, saveChatFilters, sortChatEntries, sortPostComments, type ChatFilters } from "../lib/chat-filters";
 import { ChatFiltersMenu } from "./ChatFiltersMenu";
 import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
@@ -353,6 +353,40 @@ function entriesFromPostSummaries(
     || right.key.localeCompare(left.key));
 }
 
+/**
+ * Criticidad de una publicación con las mismas etiquetas que los mensajes: `Crítico · <palabras>`
+ * con cuántos comentarios abiertos lo son, o `Alta` (reclamo o tono negativo). Cuenta todos los
+ * comentarios abiertos de la publicación (el servidor), o los cargados si son más recientes.
+ */
+function PostClassificationTags({ entry }: { entry: ManualInboxEntry }) {
+  const open = entry.items.filter(isOpenInboundComment);
+  const loadedCritical = open.filter((item) => item.critical);
+  const critical = Math.max(entry.postSummary?.criticalPendingCount ?? 0, loadedCritical.length);
+  const reasons = [...new Set([
+    ...(entry.postSummary?.criticalReasons ?? []),
+    ...loadedCritical.map((item) => item.criticalReason).filter((reason): reason is string => Boolean(reason)),
+  ])];
+  const high = Math.max(entry.postSummary?.highPendingCount ?? 0, open.filter((item) => !item.critical && item.priority === "high").length);
+  if (!critical && !high) return null;
+  return (
+    <span className="classification-tags">
+      {critical ? (
+        <span
+          className="classification-tag classification-tag--critical"
+          title={`${countLabel(critical, "comentario crítico", "comentarios críticos")} sin responder${reasons.length ? `: ${reasons.join(", ")}` : ""}`}
+        >
+          {critical > 1 ? `${critical} críticos` : "Crítico"}{reasons.length ? ` · ${reasons.slice(0, 2).join(", ")}` : ""}
+        </span>
+      ) : null}
+      {high ? (
+        <span className="classification-tag classification-tag--high" title={`${countLabel(high, "comentario", "comentarios")} con reclamo o tono negativo`}>
+          Alta{high > 1 ? ` · ${high}` : ""}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function statusLabel(interaction: Interaction): string {
   if (interaction.status === "automated") return "Respondido";
   if (interaction.status === "answered_by_team") return "Respondido por el equipo";
@@ -658,6 +692,7 @@ export function ManualManagementView({
       isPost: Boolean(entry.postId),
       sortAt: entry.postId ? entry.postSortAt ?? entry.latest.receivedAt : entry.latest.receivedAt,
       noisePendingCount: entry.postSummary?.noisePendingCount,
+      ...(entry.postSummary ? { priorityRank: postPriorityRank(entry.postSummary) } : {}),
     })), sortOrder).map((item) => item.entry);
   }, [
     accountInteractions,
@@ -694,14 +729,10 @@ export function ManualManagementView({
       && postCommentsPostKey === selectedEntry.postKey
       ? postComments
       : selectedEntry.items;
-    // Primero lo que hay que responder, del más antiguo al más reciente; el posible spam al final.
-    return source
-      .filter(isOpenInboundComment)
-      .sort((left, right) =>
-        Number(Boolean(left.noise)) - Number(Boolean(right.noise))
-        || timestamp(left.receivedAt) - timestamp(right.receivedAt)
-        || left.id.localeCompare(right.id));
-  }, [isCommentSurface, postComments, postCommentsPostKey, selectedEntry]);
+    // Del más antiguo al más reciente (o crítico, urgente y alta primero con el orden «Prioridad»,
+    // las mismas reglas que Mensajes directos); el posible spam al final.
+    return sortPostComments(source.filter(isOpenInboundComment), sortOrder);
+  }, [isCommentSurface, postComments, postCommentsPostKey, selectedEntry, sortOrder]);
   const selectedPermalink = safeHttpsUrl(selectedContext?.permalink);
   const selectedPostThumbnail = safeThumbnailUrl(selectedContext?.thumbnailUrl);
   const selectedNoiseCount = selectedPendingComments.filter((comment) => comment.noise).length;
@@ -1273,13 +1304,7 @@ export function ManualManagementView({
                             : (entry.latest.conversationSummary?.latestDirection ?? entry.latest.direction) === "outbound" ? <b>Equipo: </b> : null}
                           <ContentContext text={entry.latest.preview} context={entry.latest.contentContext} compact />
                         </p>
-                        {entry.postId ? (
-                          entry.items.some((item) => item.critical) ? (
-                            <span className="classification-tags">
-                              <span className="classification-tag classification-tag--critical">{entry.items.filter((item) => item.critical).length} crítico{entry.items.filter((item) => item.critical).length === 1 ? "" : "s"}</span>
-                            </span>
-                          ) : null
-                        ) : <ClassificationTags interaction={entry.target} />}
+                        {entry.postId ? <PostClassificationTags entry={entry} /> : <ClassificationTags interaction={entry.target} />}
                         <span className="manual-inbox-contact__meta">
                           <span>
                             <SocialPlatformIcon platform={entry.target.platform} size={14} weight="fill" aria-hidden="true" />
@@ -1369,7 +1394,7 @@ export function ManualManagementView({
                             : "Publicación al día"
                           : visibleDetail.customerName}</strong>
                         <small>{isCommentSurface
-                          ? `${platformLabel(visibleDetail.platform)} · los más antiguos primero`
+                          ? `${platformLabel(visibleDetail.platform)} · ${sortOrder === "priority" ? "críticos y urgentes primero" : "los más antiguos primero"}`
                           : [visibleHandle(visibleDetail.customerHandle, visibleDetail.customerName), platformLabel(visibleDetail.platform)].filter(Boolean).join(" · ")}</small>
                       </div>
                     </div>

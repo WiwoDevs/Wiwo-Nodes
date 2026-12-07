@@ -81,6 +81,11 @@ export interface SortableChatEntry {
   sortAt: string;
   /** Comentarios abiertos marcados como posible spam (tarjeta de publicación). */
   noisePendingCount?: number;
+  /**
+   * Prioridad que ya trae la fila (tarjeta de publicación: la de todos sus comentarios abiertos,
+   * aunque no estén cargados). Se combina con la de los mensajes cargados.
+   */
+  priorityRank?: number;
 }
 
 const time = (value?: string) => {
@@ -101,7 +106,30 @@ export function interactionPriorityRank(interaction: Pick<Interaction, "critical
 function entryPriority(entry: SortableChatEntry): number {
   if (!entry.pendingCount) return 0;
   const open = entry.items.filter((item) => item.direction === "inbound" && OPEN.has(item.status));
-  return Math.max(interactionPriorityRank(entry.target), ...open.map(interactionPriorityRank));
+  return Math.max(entry.priorityRank ?? 0, interactionPriorityRank(entry.target), ...open.map(interactionPriorityRank));
+}
+
+/** Prioridad de una publicación según sus comentarios abiertos: crítico 4, alta 2, normal 1. */
+export function postPriorityRank(summary: { criticalPendingCount?: number; highPendingCount?: number }): number {
+  if (summary.criticalPendingCount) return 4;
+  if (summary.highPendingCount) return 2;
+  return 1;
+}
+
+/**
+ * Cola de comentarios de una publicación: lo de siempre es del más antiguo al más reciente (plazo);
+ * con el orden «Prioridad», crítico, urgente y alta primero, y dentro de cada nivel el más antiguo.
+ * El posible spam queda al final en cualquier orden.
+ */
+export function sortPostComments<T extends Pick<Interaction, "id" | "receivedAt" | "noise" | "critical" | "priority">>(
+  comments: T[],
+  order: ChatSortOrder,
+): T[] {
+  return [...comments].sort((left, right) =>
+    Number(Boolean(left.noise)) - Number(Boolean(right.noise))
+    || (order === "priority" ? interactionPriorityRank(right) - interactionPriorityRank(left) : 0)
+    || time(left.receivedAt) - time(right.receivedAt)
+    || left.id.localeCompare(right.id));
 }
 
 /** Lo que va al final en cualquier orden: poco valor y spam marcado. */
