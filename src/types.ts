@@ -302,6 +302,8 @@ export interface Interaction {
   id: string;
   version?: number;
   contactKey?: string;
+  /** Publicación de un comentario (la misma clave que usa Comentarios). */
+  postKey?: string;
   accountId: string;
   /** Marca (cliente), para la foto de la cuenta. */
   brandId?: string;

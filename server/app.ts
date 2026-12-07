@@ -3994,6 +3994,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           ? createHash("sha256").update(key).digest("hex").slice(0, 16)
           : undefined,
         contactKey: scope === "contact" ? contactKeyFor(selected) : undefined,
+        // Publicación del comentario: Inicio abre Comentarios en esa publicación.
+        postKey: selected.type === "dm" ? undefined : postKeyFor(selected),
         total: allMessages.length,
         returned: messages.length,
         hasHistory: allMessages.length > 1,
