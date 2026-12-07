@@ -1,5 +1,5 @@
 /**
- * Smart Display de SAC (pedido del usuario, noviembre 2026): panel para pantalla en Resumen SAC con
+ * Smart Display de SAC (pedido del usuario, noviembre 2026): panel para pantalla (hoy en el Dashboard) con
  * los mensajes respondidos, los mensajes del período agrupados por tema (social, reclamos, sensibles,
  * generales, positivos, otros) y los casos críticos abiertos por cuenta, con un aviso que parpadea
  * cuando hay críticos. Se actualiza solo cada minuto y se puede ver en pantalla completa.

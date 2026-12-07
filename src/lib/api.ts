@@ -2465,7 +2465,7 @@ export async function learnAiAgentWebsite(brandId: string, urls: string[]): Prom
   return (await response.json() as { data: AiAgentLearnResult }).data;
 }
 
-/** Smart Display de SAC (Resumen SAC): ver server/smart-display.ts. */
+/** Smart Display de SAC (Dashboard): ver server/smart-display.ts. */
 export type SmartTheme = "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
 export interface SmartDisplayData {
   from: string;
