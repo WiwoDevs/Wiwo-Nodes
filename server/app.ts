@@ -120,6 +120,7 @@ import {
   type StoredPostThumbnail,
   type ThumbnailFetcher,
 } from "./post-thumbnails.js";
+import { createGooglePictureCache } from "./google-picture.js";
 import { applySacUsagePlan, messageVolumeRows, planSacUsageForNewAccounts, planSacUsageSeed, shouldSeedSacUsage, type SacUsageSeedPlan } from "./sac-usage.js";
 import { buildAiAgreement } from "./ai-shadow-triage.js";
 import { detectNoise, isDiscardableNoise } from "./noise-detection.js";
@@ -3001,9 +3002,24 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         masterAdmin: actor.role === "admin",
         // Ajuste individual de WhatsApp (activado por defecto).
         whatsappEnabled: actor.whatsappEnabled !== false,
+        // Hay foto de la cuenta de Google: la web la pide a /api/me/picture (nunca el enlace).
+        ...(actor.pictureUrl ? { hasPicture: true } : {}),
       },
       meta: apiMeta(config),
     };
+  });
+
+  // Foto de la cuenta de Google de cada persona, en memoria (ver server/google-picture.ts).
+  const googlePictures = createGooglePictureCache();
+  app.get("/api/me/picture", async (request, reply) => {
+    const actor = requireRole(config, request, "viewer");
+    const picture = actor.pictureUrl ? await googlePictures.get(actor.userId, actor.pictureUrl) : null;
+    if (!picture) throw new ApiError(404, "PROFILE_PICTURE_NOT_FOUND", "La foto de la cuenta de Google no está disponible.");
+    return reply
+      .header("Content-Type", picture.contentType)
+      .header("Cache-Control", "private, max-age=3600")
+      .header("X-Content-Type-Options", "nosniff")
+      .send(picture.data);
   });
 
   app.get("/api/status-reasons", async (request) => {

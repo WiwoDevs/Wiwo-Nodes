@@ -6,15 +6,16 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp, type SacFlowApp } from "../../server/app.js";
 import { loadConfig } from "../../server/config.js";
 import { createGoogleIdentity, type GoogleOAuthClient } from "../../server/google-auth.js";
+import { isGooglePictureUrl, sizedGooglePictureUrl } from "../../server/google-picture.js";
 
 const apps: SacFlowApp[] = [];
 const directories: string[] = [];
 
-type Claims = { email?: string; email_verified?: boolean; name?: string; sub?: string; nonce?: string };
+type Claims = { email?: string; email_verified?: boolean; name?: string; sub?: string; nonce?: string; picture?: string };
 
 /** Cliente OAuth falso: recuerda el nonce pedido y devuelve los claims configurados. */
 function fakeGoogle(claims: Claims) {
@@ -87,6 +88,7 @@ async function signIn(app: SacFlowApp, overrides: { state?: string; code?: strin
 }
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await Promise.all(apps.splice(0).map((app) => app.close()));
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
@@ -124,6 +126,47 @@ describe("Inicio de sesión con Google", () => {
       source: "google",
       email: "admin@demo.test",
     });
+  });
+
+  it("usa la foto de la cuenta de Google sin entregarle el enlace al navegador", async () => {
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+    const requested: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      requested.push(String(url));
+      return new Response(png, { status: 200, headers: { "content-type": "image/png" } });
+    });
+    const { app } = await makeApp(
+      { email: "admin@demo.test", email_verified: true, name: "Admin Demo", picture: "https://lh3.googleusercontent.com/a/foto-de-prueba=s96-c" },
+      {},
+      [{ email: "admin@demo.test", permissions: ["admin"] }],
+    );
+    const session = cookieFrom((await signIn(app)).headers["set-cookie"], "wiwo_nodes_session");
+    const me = await app.inject({ method: "GET", url: "/api/me", headers: { cookie: session! } });
+    expect(me.json().data.hasPicture).toBe(true);
+    expect(me.body).not.toContain("googleusercontent");
+
+    const picture = await app.inject({ method: "GET", url: "/api/me/picture", headers: { cookie: session! } });
+    expect(picture.statusCode).toBe(200);
+    expect(picture.headers["content-type"]).toBe("image/png");
+    expect(picture.rawPayload.equals(png)).toBe(true);
+    await app.inject({ method: "GET", url: "/api/me/picture", headers: { cookie: session! } });
+    expect(requested).toEqual(["https://lh3.googleusercontent.com/a/foto-de-prueba=s128-c"]);
+  });
+
+  it("ignora una foto que no viene de Google y responde 404 sin foto", async () => {
+    const { app } = await makeApp(
+      { email: "admin@demo.test", email_verified: true, picture: "https://evil.test/foto.png" },
+      {},
+      [{ email: "admin@demo.test", permissions: ["admin"] }],
+    );
+    const session = cookieFrom((await signIn(app)).headers["set-cookie"], "wiwo_nodes_session");
+    const me = await app.inject({ method: "GET", url: "/api/me", headers: { cookie: session! } });
+    expect(me.json().data.hasPicture).toBeUndefined();
+    const picture = await app.inject({ method: "GET", url: "/api/me/picture", headers: { cookie: session! } });
+    expect(picture.statusCode).toBe(404);
+    expect(isGooglePictureUrl("http://lh3.googleusercontent.com/a/x")).toBe(false);
+    expect(isGooglePictureUrl("https://googleusercontent.com.evil.test/a")).toBe(false);
+    expect(sizedGooglePictureUrl("https://lh3.googleusercontent.com/a/x")).toBe("https://lh3.googleusercontent.com/a/x");
   });
 
   it("admite por dominio permitido con el rol por defecto", async () => {

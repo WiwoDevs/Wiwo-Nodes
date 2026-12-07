@@ -32,6 +32,8 @@ export interface SessionActor {
   whatsappEnabled?: boolean;
   /** Hasta cuándo leyó sus notificaciones de la campana (por persona, en la base). */
   notificationsSeenAt?: string;
+  /** La sesión de Google trae foto de perfil; se pide a `/api/me/picture`. */
+  hasPicture?: boolean;
 }
 
 /** Rol asignable desde "Usuarios y roles": id de un rol (de base o propio) o "none" (sin acceso). */

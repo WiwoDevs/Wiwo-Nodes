@@ -79,6 +79,8 @@ export interface SessionUser {
   uid: string;
   email: string;
   name: string | null;
+  /** Foto de la cuenta de Google (enlace de googleusercontent.com); nunca llega al navegador. */
+  picture?: string | null;
 }
 
 export interface CreatedSession {
@@ -343,5 +345,6 @@ export function resolveActorFromAllowedUser(
     brandIds: role === "admin" ? "all" : brandIds,
     source,
     email: session.email,
+    ...(session.picture ? { pictureUrl: session.picture } : {}),
   };
 }

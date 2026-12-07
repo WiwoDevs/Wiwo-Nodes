@@ -571,7 +571,8 @@ Devuelve el contexto seguro que la UI usa para ajustar acciones de solo lectura,
     "email": "agente@example.test",
     "masterAdmin": false,
     "whatsappEnabled": true,
-    "notificationsSeenAt": "2026-11-25T12:00:00.000Z"
+    "notificationsSeenAt": "2026-11-25T12:00:00.000Z",
+    "hasPicture": true
   },
   "meta": { "demoMode": false, "mode": "live" }
 }
@@ -579,7 +580,11 @@ Devuelve el contexto seguro que la UI usa para ajustar acciones de solo lectura,
 
 `brandIds` puede ser `"all"`. `source` indica el origen de la identidad (`local`, `trusted_headers`, `google` o `dev`); `email` solo aparece con sesión de Google o de prueba local y alimenta el menú de perfil. `masterAdmin` es `true` para todo admin (principal o asignado desde la app), y con él la web muestra las funciones de administración: ocultar o mostrar clientes, números de WhatsApp, WiWO Talk. Esta respuesta informa la experiencia visual, pero la autorización sigue aplicándose en cada endpoint servidor.
 
-`whatsappEnabled` es el ajuste individual de WhatsApp (activado por defecto). `notificationsSeenAt` aparece cuando la persona ya marcó su campana como leída: los avisos posteriores cuentan como no leídos.
+`whatsappEnabled` es el ajuste individual de WhatsApp (activado por defecto). `notificationsSeenAt` aparece cuando la persona ya marcó su campana como leída: los avisos posteriores cuentan como no leídos. `hasPicture` aparece cuando la sesión de Google trae foto de perfil.
+
+### `GET /api/me/picture`
+
+Foto de la cuenta de Google de quien pregunta (cualquier rol con sesión). El enlace (`picture` del id_token, solo `https://*.googleusercontent.com`) viaja en la cookie de sesión firmada y nunca llega al navegador: la API lo descarga sin credenciales ni redirecciones (solo bytes de imagen reconocibles, máximo 1 MB y 8 s), lo guarda en memoria 12 horas por persona y responde la imagen con `Cache-Control: private, max-age=3600`. Sin foto, o si Google no la entrega: `404 PROFILE_PICTURE_NOT_FOUND` (la web muestra la inicial). Las sesiones iniciadas antes de esta función la reciben al volver a iniciar sesión.
 
 ### `PUT /api/me/notifications`
 
