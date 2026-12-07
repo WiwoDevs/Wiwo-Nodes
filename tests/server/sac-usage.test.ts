@@ -195,6 +195,40 @@ describe("API de la marca En SAC y del tablero de Clientes", () => {
     expect(marcas.find((item: { id: string }) => item.id === "brand-02").account.sacChannels).toBeUndefined();
   });
 
+  it("un supervisor pasa cuentas a En SAC y los agentes ven solo esas", async () => {
+    const { app, signIn } = await makeApp();
+    const jefa = await signIn("jefa@demo.test", "Jefa Principal");
+    await app.inject({ method: "PUT", url: "/api/admin/users/role", headers: { cookie: jefa }, payload: { email: "super@demo.test", role: "supervisor" } });
+    const supervisora = await signIn("super@demo.test", "Super Visora");
+    const agente = await signIn("agente@demo.test", "Agente Uno");
+    const ids = async (cookie: string) => ((await app.inject({ method: "GET", url: "/api/brands", headers: { cookie } })).json().data as Array<{ id: string }>).map((item) => item.id);
+
+    // Nadie puede marcar desde el rol agente.
+    const porAgente = await app.inject({ method: "PUT", url: "/api/brands/brand-01/sac-usage", headers: { cookie: agente }, payload: { channels: ["instagram"] } });
+    expect(porAgente.statusCode).toBe(403);
+
+    // Sin ninguna cuenta marcada, el agente ve todas (para no dejar al equipo sin trabajo).
+    for (const brandId of await ids(jefa)) {
+      await app.inject({ method: "PUT", url: `/api/brands/${brandId}/sac-usage`, headers: { cookie: jefa }, payload: { channels: [] } });
+    }
+    const todas = await ids(jefa);
+    expect(await ids(agente)).toEqual(todas);
+
+    const marcada = await app.inject({ method: "PUT", url: "/api/brands/brand-01/sac-usage", headers: { cookie: supervisora }, payload: { channels: ["instagram"] } });
+    expect(marcada.statusCode).toBe(200);
+    expect(await ids(agente)).toEqual(["brand-01"]);
+    // La supervisora y la admin siguen viendo todas: la marca solo acota a los agentes.
+    expect(await ids(supervisora)).toEqual(todas);
+    expect(await ids(jefa)).toEqual(todas);
+    const ajena = await app.inject({ method: "GET", url: `/api/brands/${todas.find((id) => id !== "brand-01")}/conversation`, headers: { cookie: agente } });
+    expect([403, 404]).toContain(ajena.statusCode);
+
+    // WhatsApp también se puede marcar En SAC (cuentas de WiWO Talk).
+    const whatsapp = await app.inject({ method: "PUT", url: "/api/brands/brand-02/sac-usage", headers: { cookie: jefa }, payload: { channels: ["whatsapp"] } });
+    expect(whatsapp.statusCode).toBe(200);
+    expect(await ids(agente)).toEqual(["brand-01", "brand-02"]);
+  });
+
   it("entrega los mensajes recibidos del período a quien ve Clientes", async () => {
     const { app, signIn } = await makeApp();
     const jefa = await signIn("jefa@demo.test", "Jefa Principal");

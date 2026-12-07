@@ -12,7 +12,7 @@
  * una barra de guardado fija. Sin descripción bajo el título.
  * Envío y decisiones: server/comment-dm/service.ts; montaje en Boost: docs/WIWO_TALK.md.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowClockwise,
   CaretDown,
@@ -45,16 +45,14 @@ import {
 import { confirmAction } from "../lib/confirm";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { BusyOrb } from "./ThinkingOrb";
+import { AgentBrandPicker, PillToggle as Toggle, initialsOf, type AgentState as State } from "./AgentBrandPicker";
 import { isVideoUrl, safeThumbnailUrl } from "./PostThumbnail";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
 type CommentDmConfig = NonNullable<BrandAiAgentConfig["commentDm"]>;
-type Agent = AiAgentsOverview["agents"][number];
-type State = { text: string; tone: "on" | "practice" | "off" };
 
 const MAX_POSTS = 30;
 const PAGE = 12;
-const initialsOf = (name: string) => name.split(/[\s_.-]+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("") || "?";
 const list = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("es-CL");
 /** `datetime-local` ↔ ISO (hora local del navegador). */
@@ -110,164 +108,6 @@ function Thumb({ url, text, compact = false }: { url?: string; text?: string; co
     return <video className="comment-dm-thumb" src={`${src}#t=0.1`} muted playsInline preload="metadata" disablePictureInPicture aria-hidden="true" tabIndex={-1} onError={() => setFailed(true)} />;
   }
   return <img className="comment-dm-thumb" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
-}
-
-function BrandAvatar({ brandId, name }: { brandId: string; name: string }) {
-  return (
-    <span className="account-filter__avatar" aria-hidden="true">
-      <ProfileAvatar url={`/api/media/brand-picture/${brandId}`} initials={initialsOf(name)} />
-    </span>
-  );
-}
-
-/**
- * Selector de marca con búsqueda, con la misma anatomía que el de Mensajes directos
- * (`AccountFilter variant="detailed"`): foto, rótulo «MARCA», nombre y su estado. Las encendidas
- * van primero en su grupo.
- */
-function BrandPicker({ agents, value, onChange, sendsAllowed }: {
-  agents: Agent[];
-  value: string | null;
-  onChange: (brandId: string) => void;
-  sendsAllowed: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const listId = useId();
-
-  const options = useMemo(() => agents
-    .map((item) => ({ id: item.agent.brandId, name: item.brandName, state: stateOf(item.agent.commentDm, sendsAllowed) }))
-    .sort((left, right) => Number(right.state.tone !== "off") - Number(left.state.tone !== "off") || left.name.localeCompare(right.name, "es")),
-  [agents, sendsAllowed]);
-  const visible = useMemo(() => {
-    const term = normalize(query.trim());
-    return term ? options.filter((option) => normalize(option.name).includes(term)) : options;
-  }, [options, query]);
-  const grouped = options.some((option) => option.state.tone !== "off") && options.some((option) => option.state.tone === "off");
-  const selected = options.find((option) => option.id === value);
-
-  useEffect(() => {
-    if (!open) return;
-    setActive(Math.max(0, visible.findIndex((option) => option.id === value)));
-    inputRef.current?.focus();
-    function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-    // Solo al abrir: la posición activa luego la mueve el teclado.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const option = visible[active];
-    if (option) listRef.current?.querySelector<HTMLElement>(`[data-option-id="${CSS.escape(option.id)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active, open, visible]);
-
-  function close(returnFocus = false) {
-    setOpen(false);
-    setQuery("");
-    if (returnFocus) triggerRef.current?.focus();
-  }
-  function choose(id: string) {
-    close(true);
-    onChange(id);
-  }
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "ArrowDown") { event.preventDefault(); setActive((current) => Math.min(visible.length - 1, current + 1)); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); setActive((current) => Math.max(0, current - 1)); }
-    else if (event.key === "Enter") { event.preventDefault(); const option = visible[active]; if (option) choose(option.id); }
-    else if (event.key === "Escape") { event.preventDefault(); close(true); }
-    else if (event.key === "Tab") close();
-  }
-
-  return (
-    <div className="account-filter account-filter--detailed cdm-brand-picker" ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="account-filter__trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={selected ? `Marca: ${selected.name}. ${selected.state.text}` : "Elegir marca"}
-        onClick={() => (open ? close() : setOpen(true))}
-      >
-        {selected ? <BrandAvatar brandId={selected.id} name={selected.name} /> : null}
-        <span className="account-filter__trigger-copy">
-          <small>Marca</small>
-          <span>{selected?.name ?? "Elige una marca"}</span>
-        </span>
-        {selected ? <span className={`ai-agent-state ai-agent-state--${selected.state.tone}`} aria-hidden="true">{selected.state.text}</span> : null}
-        <CaretDown className="account-filter__caret" size={14} weight="bold" aria-hidden="true" />
-      </button>
-      {open ? (
-        <div className="account-filter__popover">
-          <label className="account-filter__search">
-            <MagnifyingGlass size={15} aria-hidden="true" />
-            <input
-              ref={inputRef}
-              value={query}
-              onChange={(event) => { setQuery(event.target.value); setActive(0); }}
-              onKeyDown={onKeyDown}
-              placeholder="Buscar marca"
-              aria-label="Buscar marca"
-              role="combobox"
-              aria-expanded="true"
-              aria-autocomplete="list"
-              aria-controls={listId}
-              aria-activedescendant={visible[active] ? `${listId}-${visible[active]!.id}` : undefined}
-            />
-          </label>
-          <ul id={listId} ref={listRef} role="listbox" aria-label="Marcas" className="account-filter__list">
-            {visible.map((option, index) => {
-              const on = option.state.tone !== "off";
-              const startsGroup = grouped && (index === 0 || (visible[index - 1]!.state.tone !== "off") !== on);
-              return [
-                startsGroup ? (
-                  <li key={`grupo-${on ? "on" : "off"}`} role="presentation" className="account-filter__group">
-                    {on ? "Encendidas" : "Apagadas"} ({visible.filter((item) => (item.state.tone !== "off") === on).length})
-                  </li>
-                ) : null,
-                <li
-                  key={option.id}
-                  id={`${listId}-${option.id}`}
-                  data-option-id={option.id}
-                  role="option"
-                  aria-selected={option.id === value}
-                  aria-label={`${option.name}. ${option.state.text}`}
-                  className={`account-filter__option${index === active ? " is-active" : ""}${option.id === value ? " is-selected" : ""}`}
-                  onMouseEnter={() => setActive(index)}
-                  onMouseDown={(event) => { event.preventDefault(); choose(option.id); }}
-                >
-                  <BrandAvatar brandId={option.id} name={option.name} />
-                  <span className="account-filter__copy"><strong>{option.name}</strong></span>
-                  <span className={`ai-agent-state ai-agent-state--${option.state.tone}`} aria-hidden="true">{option.state.text}</span>
-                  {option.id === value ? <Check className="account-filter__check" size={15} weight="bold" aria-hidden="true" /> : <span aria-hidden="true" />}
-                </li>,
-              ];
-            })}
-            {query && !visible.length ? <li className="account-filter__empty">Ninguna marca coincide con «{query.trim()}».</li> : null}
-          </ul>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Interruptor tipo píldora (verde WiWO cuando está encendido). */
-function Toggle({ checked, onChange, label, size = "md" }: { checked: boolean; onChange: (value: boolean) => void; label: string; size?: "sm" | "md" }) {
-  return (
-    <label className={`cdm-toggle cdm-toggle--${size}`}>
-      <input type="checkbox" role="switch" checked={checked} aria-label={label} onChange={(event) => onChange(event.target.checked)} />
-      <span className="cdm-toggle__track" aria-hidden="true"><span className="cdm-toggle__knob" /></span>
-    </label>
-  );
 }
 
 export function CommentDmView({
@@ -480,7 +320,7 @@ export function CommentDmView({
 
       {overview ? (
         <div className="cdm-toolbar">
-          <BrandPicker agents={overview.agents} value={selectedId} onChange={(id) => void chooseBrand(id)} sendsAllowed={sendsAllowed} />
+          <AgentBrandPicker options={overview.agents.map((item) => ({ id: item.agent.brandId, name: item.brandName, state: stateOf(item.agent.commentDm, sendsAllowed) }))} value={selectedId} onChange={(id) => void chooseBrand(id)} />
           <p className="cdm-toolbar__summary">
             <strong>{overview.agents.filter((item) => item.agent.commentDm?.enabled).length}</strong> de {overview.agents.length} marcas con respuesta privada encendida
           </p>

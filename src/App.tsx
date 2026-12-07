@@ -796,6 +796,8 @@ export function App({ onSignOut, sessionActor }: {
   const canAdmin = !connectionIssue && visibleData.actor.role === "admin";
   // Ocultar o mostrar clientes, números de WhatsApp y WiWO Talk: cualquier admin (principal o asignado).
   const canHideBrands = canAdmin && visibleData.actor.masterAdmin === true;
+  // «En SAC» lo deciden admins y supervisores: los agentes solo ven esas cuentas.
+  const canEditSac = canHideBrands || visibleData.actor.role === "supervisor";
   // Supervisor/Admin ven la carga del equipo y pueden filtrar la bandeja por otra persona.
   const canSeeTeam = canAdmin || canReadMetrics || allowed("inbox.assign_others");
 
@@ -1997,8 +1999,8 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
-  async function importBrandsFromMetricool(blogIds: string[], instagramProvider: MetricoolInstagramProvider) {
-    const result = await importMetricoolBrands(blogIds, instagramProvider);
+  async function importBrandsFromMetricool(blogIds: string[], instagramProvider: MetricoolInstagramProvider, addToSac: boolean) {
+    const result = await importMetricoolBrands(blogIds, instagramProvider, addToSac);
     await refreshOperationalData();
     setToast({
       tone: "success",
@@ -2701,7 +2703,8 @@ export function App({ onSignOut, sessionActor }: {
               onUpdateBrand={updateBrandAccount}
               canHide={canHideBrands}
               onSetBrandHidden={canHideBrands ? setBrandAccountHidden : undefined}
-              onSetSacUsage={canHideBrands ? setAccountSacUsage : undefined}
+              onSetSacUsage={canEditSac ? setAccountSacUsage : undefined}
+              canEditSac={canEditSac}
               onImportMetricoolBrands={importBrandsFromMetricool}
               onDeactivateBrands={canHideBrands ? deactivateBrandAccounts : undefined}
               onSyncAccount={syncSingleAccount}
@@ -2731,7 +2734,7 @@ export function App({ onSignOut, sessionActor }: {
         ) : null}
         {view === "ai-agent" && (navIsAdmin || navActor?.role === "supervisor") ? (
           <div className="content-page">
-            <AiAgentView onToast={showPlatformToast} isAdmin={visibleData.actor.role === "admin"} />
+            <AiAgentView onToast={showPlatformToast} onOpenCommentDm={() => void navigateToView("comment-dm")} />
           </div>
         ) : null}
         {view === "comment-dm" && (navIsAdmin || navActor?.role === "supervisor") ? (

@@ -1,3 +1,4 @@
+import { inboxCountLabel } from "../lib/inbox-count-label";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deadlineLabel, isExpired, needsAction, replyDeadline } from "../lib/reply-window";
 import { AccountFilter } from "./AccountFilter";
@@ -856,7 +857,6 @@ export function InteractionsView({
               const isEligible = canWrite && interaction.status === "pending" && hasReplyTarget;
               const isSelected = selectedContactKeys.has(contactKey);
               const isOpen = expandedKey === contactKey;
-              const messageCount = interaction.conversationSummary?.messageCount ?? 1;
               const pendingCount = interaction.conversationSummary?.pendingCount ?? 0;
               const thread = threads[contactKey];
               const deadline = needsAction(interaction) ? deadlineLabel(interaction, now) : undefined;
@@ -895,7 +895,7 @@ export function InteractionsView({
                         <span className="inbox-feed__headline">
                           <SocialPlatformIcon platform={interaction.platform} size={14} weight="fill" aria-hidden="true" />
                           <strong>{interaction.customerName}</strong>
-                          <span className="inbox-feed__count">{messageCount} {messageCount === 1 ? "mensaje" : "mensajes"}</span>
+                          <span className="inbox-feed__count">{inboxCountLabel(interaction.conversationSummary)}</span>
                           {pendingCount > 1 ? <span className="inbox-feed__pending">{pendingCount} sin responder</span> : null}
                           <ClassificationTags interaction={{ ...interaction, status: "pending", theme: undefined }} />
                           {interaction.noise ? <span className="inbox-feed__noise" title={interaction.noise.label}>Posible spam</span> : null}

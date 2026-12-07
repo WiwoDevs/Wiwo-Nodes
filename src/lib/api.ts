@@ -1523,11 +1523,12 @@ export function deleteAccessRole(roleId: string): Promise<AccessControlListing> 
 export async function importMetricoolBrands(
   blogIds: string[],
   instagramProvider: "INSTAGRAMBUSINESS" | "INSTAGRAM",
+  addToSac = false,
 ): Promise<MetricoolImportResult> {
   const response = await fetch(`${API_BASE}/metricool/brands/import`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ blogIds, instagramProvider }),
+    body: JSON.stringify({ blogIds, instagramProvider, addToSac }),
   });
   if (!response.ok) await throwApiError(response);
   const payload = await response.json() as { data: MetricoolImportResult };
@@ -1799,7 +1800,7 @@ async function sendWiwoTalk(path: string, method: "POST" | "PUT" | "DELETE", bod
   return (await response.json() as { data: { connections: WiwoTalkConnectionView[] } }).data.connections;
 }
 
-export function createWiwoTalkConnection(input: { label: string; locationId: string; token: string }): Promise<WiwoTalkConnectionView[]> {
+export function createWiwoTalkConnection(input: { label: string; locationId: string; token: string; addToSac?: boolean }): Promise<WiwoTalkConnectionView[]> {
   return sendWiwoTalk("", "POST", input);
 }
 
@@ -2272,7 +2273,7 @@ export interface AiAgentsOverview {
   aiReason?: string;
   /** El servidor permite envíos automáticos; si no, el asistente queda en modo práctica. */
   sendsAllowed: boolean;
-  agents: Array<{ brandName: string; accountId: string; aiAllowed: boolean; channels?: AiAgentChannel[]; agent: BrandAiAgentConfig }>;
+  agents: Array<{ brandName: string; accountId: string; aiAllowed: boolean; channels?: AiAgentChannel[]; sendsAllowed?: boolean; agent: BrandAiAgentConfig }>;
 }
 
 export type AiAgentPreview =
@@ -2422,6 +2423,8 @@ export interface SmartDisplayData {
   from: string;
   to: string;
   accounts: { active: number; inSac: number; total: number };
+  /** Mensajes recibidos en el período que ya están respondidos. */
+  answered: { total: number; dms: number; comments: number };
   totals: { messages: number; dms: number; comments: number };
   themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
   critical: {

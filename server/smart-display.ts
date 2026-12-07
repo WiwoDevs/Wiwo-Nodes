@@ -102,6 +102,8 @@ export interface SmartDisplayData {
   to: string;
   accounts: { active: number; inSac: number; total: number };
   totals: { messages: number; dms: number; comments: number };
+  /** Mensajes recibidos en el período que ya quedaron respondidos (por el equipo o la IA). */
+  answered: { total: number; dms: number; comments: number };
   themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
   critical: {
     total: number;
@@ -184,6 +186,11 @@ export function buildSmartDisplay(input: {
       dms: inPeriod.filter((item) => item.type === "dm").length,
       comments: inPeriod.filter((item) => item.type !== "dm").length,
     },
+    answered: (() => {
+      const replied = inPeriod.filter((item) => item.status === "replied");
+      const dms = replied.filter((item) => item.type === "dm").length;
+      return { total: replied.length, dms, comments: replied.length - dms };
+    })(),
     themes,
     critical: {
       total: latestByConversation.size,

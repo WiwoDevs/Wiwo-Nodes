@@ -1,11 +1,11 @@
 /**
  * Smart Display de SAC (pedido del usuario, noviembre 2026): panel para pantalla en Resumen SAC con
- * las cuentas activas, los mensajes del período agrupados por tema (social, reclamos, sensibles,
+ * los mensajes respondidos, los mensajes del período agrupados por tema (social, reclamos, sensibles,
  * generales, positivos, otros) y los casos críticos abiertos por cuenta, con un aviso que parpadea
  * cuando hay críticos. Se actualiza solo cada minuto y se puede ver en pantalla completa.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowsOut, ArrowsIn, ChatCircleText, ChatsCircle, Siren, Buildings } from "@phosphor-icons/react";
+import { ArrowsOut, ArrowsIn, ChatCircleText, ChatsCircle, Siren, CheckCircle } from "@phosphor-icons/react";
 import { getSmartDisplay, type SmartDisplayData, type SmartTheme } from "../lib/api";
 import { ProfileAvatar } from "./ProfileAvatar";
 
@@ -26,6 +26,12 @@ const PERIODS = [
 ] as const;
 
 const formatCount = (value: number) => new Intl.NumberFormat("es-CL").format(value);
+
+/** Detalle del mosaico «Mensajes respondidos»: qué parte de lo recibido ya tiene respuesta. */
+function answeredDetail(data: SmartDisplayData): string {
+  const share = data.totals.messages ? Math.round((data.answered.total / data.totals.messages) * 100) : 0;
+  return `${share} % de los recibidos · ${formatCount(data.answered.dms)} DMs · ${formatCount(data.answered.comments)} comentarios`;
+}
 const initialsOf = (name: string) => name.split(/[\s_.-]+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("") || "?";
 
 function age(at: string, now: number): string {
@@ -100,9 +106,9 @@ export function SmartDisplay({ onOpenAccount }: { onOpenAccount?: (accountId: st
 
       <div className="smart-display__kpis">
         <article className="smart-display__kpi">
-          <span><Buildings size={18} weight="duotone" aria-hidden="true" /> Cuentas activas</span>
-          <strong>{data ? formatCount(data.accounts.active) : "—"}</strong>
-          <small>{data ? (scope === "sac" && data.accounts.inSac ? `En SAC · ${formatCount(data.accounts.total)} en total` : `${formatCount(data.accounts.inSac)} marcadas En SAC`) : "Cargando…"}</small>
+          <span><CheckCircle size={18} weight="duotone" aria-hidden="true" /> Mensajes respondidos</span>
+          <strong>{data ? formatCount(data.answered.total) : "—"}</strong>
+          <small>{data ? answeredDetail(data) : "Cargando…"}</small>
         </article>
         <article className="smart-display__kpi">
           <span><ChatsCircle size={18} weight="duotone" aria-hidden="true" /> Mensajes recibidos</span>
@@ -171,9 +177,6 @@ export function SmartDisplay({ onOpenAccount }: { onOpenAccount?: (accountId: st
           </ul>
         </article>
       </div>
-      <p className="smart-display__footer">
-        {data ? `Actualizado ${new Date(data.generatedAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" })} · se actualiza cada minuto. Crítico: funas y polémicas, amenazas, fraude, temas legales o de salud, sin responder (últimos 7 días).` : ""}
-      </p>
     </section>
   );
 }
