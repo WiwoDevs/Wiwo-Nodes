@@ -26,7 +26,8 @@
  */
 import { conversationKey } from "./sac-automation.js";
 import { criticalTriggerOf } from "./critical-triggers.js";
-import { isImportedHistory, type Brand, type Interaction } from "./types.js";
+import { isImportedHistory, type Brand, type Channel, type Interaction } from "./types.js";
+import { inNetworkScope, isAnsweredReceived, isReceivedMessage } from "./figures.js";
 
 export type SmartTheme = "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
 export const SMART_THEMES: SmartTheme[] = ["social", "reclamo", "sensible", "general", "positivo", "menciones", "otros"];
@@ -112,7 +113,8 @@ export interface SmartDisplayData {
   from: string;
   to: string;
   accounts: { active: number; inSac: number; total: number };
-  totals: { messages: number; dms: number; comments: number };
+  /** Mensajes recibidos en el período (regla de server/figures.ts). `comments` incluye reseñas; `reviews` las separa. */
+  totals: { messages: number; dms: number; comments: number; reviews: number };
   /** Mensajes recibidos en el período que ya quedaron respondidos (por el equipo o la IA). */
   answered: { total: number; dms: number; comments: number };
   themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
@@ -194,19 +196,22 @@ export function buildSmartDisplay(input: {
    * detectan sobre `interactions`, uno por conversación.
    */
   criticalCases?: OpenCriticalCase[];
+  /**
+   * Redes «En SAC» por cuenta (`sacNetworkScope`): los recibidos, respondidos y temas cuentan solo
+   * esas redes, igual que el tablero de Mensajes recibidos. Los críticos siguen por cuenta, como
+   * la Bandeja y el Inicio.
+   */
+  networkScope?: Map<string, Set<Channel>>;
   from: Date;
   to: Date;
   now?: Date;
 }): SmartDisplayData {
   const now = input.now ?? new Date();
   const brandIds = new Set(input.brands.map((brand) => brand.id));
-  const inbound = input.interactions.filter((item) => brandIds.has(item.brandId)
-    && item.direction === "inbound"
-    && item.source !== "planilla"
-    && !isImportedHistory(item));
+  const inbound = input.interactions.filter((item) => brandIds.has(item.brandId) && isReceivedMessage(item));
   const inPeriod = inbound.filter((item) => {
     const at = Date.parse(item.createdAt);
-    return at >= input.from.getTime() && at <= input.to.getTime();
+    return at >= input.from.getTime() && at <= input.to.getTime() && inNetworkScope(item, input.networkScope);
   });
   const themes = { comments: emptyThemes(), dms: emptyThemes() };
   for (const item of inPeriod) {
@@ -265,9 +270,10 @@ export function buildSmartDisplay(input: {
       messages: inPeriod.length,
       dms: inPeriod.filter((item) => item.type === "dm").length,
       comments: inPeriod.filter((item) => item.type !== "dm").length,
+      reviews: inPeriod.filter((item) => item.type === "review").length,
     },
     answered: (() => {
-      const replied = inPeriod.filter((item) => item.status === "replied");
+      const replied = inPeriod.filter(isAnsweredReceived);
       const dms = replied.filter((item) => item.type === "dm").length;
       return { total: replied.length, dms, comments: replied.length - dms };
     })(),

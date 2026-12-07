@@ -4636,3 +4636,6 @@ input[type="search"]::-ms-clear { display: none; }
   .chat-filters__option { min-height: 44px; }
   .chat-filters__segmented label { min-height: 36px; }
 }
+
+/* Regla de conteo del tablero de Mensajes recibidos (período en días UTC, como Reportes). */
+.clients-dashboard__rule { display: block; max-width: 46ch; color: var(--neo-muted-fg); font-size: 11.5px; line-height: 1.35; }

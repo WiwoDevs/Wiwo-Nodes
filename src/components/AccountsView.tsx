@@ -85,6 +85,11 @@ const emptyBrandForm: BrandFormState = {
 
 export interface AccountsViewProps {
   accounts: BrandAccount[];
+  /**
+   * Por responder en plazo y vencidos por cuenta (src/lib/work-counts.ts): el mismo número verde del
+   * selector de cuentas de la Bandeja y de Mensajes directos.
+   */
+  pendingByAccount?: Map<string, { inWindow: number; expired: number }>;
   canAdmin?: boolean;
   canSync?: boolean;
   onCreateBrand?: (input: BrandAdminInput) => void | Promise<void>;
@@ -238,6 +243,7 @@ export function AccountsView({
   isSavingBrand = false,
   isSavingAccount = false,
   isSavingWorkbook = false,
+  pendingByAccount,
 }: AccountsViewProps) {
   const [query, setQuery] = useState("");
   const [healthFilter, setHealthFilter] = useState<HealthFilter>("all");
@@ -602,7 +608,7 @@ export function AccountsView({
                   <th scope="col">En SAC</th>
                   <th scope="col">Redes</th>
                   <th scope="col">Estado</th>
-                  <th scope="col" title="Mensajes, comentarios y reseñas de los últimos 30 días">30 días</th>
+                  <th scope="col" title="Mensajes recibidos de clientes en los últimos 30 días (DMs, comentarios y reseñas; sin lo que envió la cuenta) y cuántas conversaciones quedan por responder dentro del plazo de Meta">30 días</th>
                   <th scope="col" title="Envío automático de respuestas para esta cuenta">Envío auto</th>
                   <th scope="col"><span className="sr-only">Acciones</span></th>
                 </tr>
@@ -717,7 +723,16 @@ export function AccountsView({
                         <strong className="numeric-value">
                           {formatInteger.format(account.interactions30d)}
                         </strong>
-                        <small className="cell-detail">{account.unread} sin responder</small>
+                        {(() => {
+                          const pending = pendingByAccount?.get(account.id);
+                          if (!pending) return <small className="cell-detail">Al día</small>;
+                          return (
+                            <small className="cell-detail" title={pending.expired ? `${formatInteger.format(pending.expired)} fuera de plazo` : undefined}>
+                              {pending.inWindow ? `${formatInteger.format(pending.inWindow)} por responder` : pending.expired ? "Sin casos en plazo" : "Al día"}
+                              {pending.expired ? ` · ${formatInteger.format(pending.expired)} vencidos` : ""}
+                            </small>
+                          );
+                        })()}
                       </td>
                       <td>
                         <button

@@ -53,6 +53,21 @@ Explicación sin tecnicismos, para el equipo: [docs/GUIA_COMENTARIOS_Y_MENCIONES
 | **Asistente** (orbe flotante abajo a la derecha) | Responde cómo se usa wiwo.sac y qué permite el rol de cada persona, con preguntas sugeridas y la sección abierta como contexto. Solo orienta: no ejecuta acciones ni ve casos. Con la IA apagada responde las preguntas sugeridas con la guía. | Todos |
 | **Configuración** | Estado de la conexión con Metricool y la exportación Excel, **WhatsApp · WiWO Talk** (solo admins: cuántos clientes hay conectados y **Administrar** para conectar subcuentas), estado del servidor y la base de datos, **Sincronización y respuestas** (frecuencia de sincronización; lo del envío automático va plegado mientras está apagado), los límites de cada red y **Sincronizar ahora**. | Supervisor, Admin |
 
+### Cifras que se repiten en varias secciones
+
+Las mismas cifras salen de una sola regla, para que coincidan donde aparezcan (`server/figures.ts`, `src/lib/work-counts.ts`, pruebas en `tests/server/figures-consistency.test.ts`):
+
+| Cifra | Dónde aparece | Regla |
+| --- | --- | --- |
+| **Mensajes recibidos** | Dashboard (SAC en vivo y Mensajes recibidos), tablero y columna «30 días» de Clientes, Rendimiento por marca | Mensajes entrantes de clientes (DMs, comentarios y reseñas), con spam incluido; nunca lo que envió la cuenta, lo cargado a mano desde el Excel ni el historial importado de WhatsApp. Con **En SAC**, solo las redes marcadas. **Reportes** suma además lo cargado a mano (TikTok/LinkedIn) y lo dice en su guía. |
+| **Período** | — | SAC en vivo: *Hoy* desde la medianoche de Chile, 24 h o 7 días. Mensajes recibidos y Reportes: días UTC. Clientes «30 días»: últimos 30 días corridos. |
+| **Respondidos** | Dashboard, Rendimiento por marca | Recibidos que ya tienen respuesta; el porcentaje es sobre los recibidos. Reportes cuenta solo los **casos SAC** respondidos (sin ruido). |
+| **Por responder (en plazo)** | Inicio, contador de Bandeja SAC en el menú, pestaña *Por responder*, números verdes del selector de cuentas, «N por responder» de Clientes, pie de la campana | Una por persona y cuenta, sin responder o en revisión humana, dentro del plazo de Meta (7 días DMs, 24 h comentarios), sin el spam detectado por reglas. *Vencidos*, *Sin asignar* y *Mis casos* salen de la misma regla. |
+| **Sin responder (todo el historial)** | Columna de Rendimiento por marca (Dashboard) | Mensajes (no personas) sin responder ni resolver de cualquier fecha, también fuera de plazo y en revisión humana: por eso es mayor que *Por responder*. |
+| **Críticos** | Alerta roja de la barra, SAC en vivo, pestaña *Críticos*, etiquetas `Crítico` | Mensaje del cliente sin responder con una palabra de `server/critical-triggers.ts`, sin límite de antigüedad. La alerta cuenta todas las cuentas que la persona ve; SAC en vivo y la Bandeja siguen el filtro *En SAC / Todas*. |
+
+Quien tiene WhatsApp apagado tampoco ve sus chats en los conteos del Inicio, el menú, la Bandeja ni la campana.
+
 El menú y los botones se muestran según los **permisos** de cada persona, no según el nombre de su rol. Si un Admin le da a alguien un permiso extra, la sección correspondiente le aparece. El servidor vuelve a validar cada acción.
 
 ## Roles y permisos

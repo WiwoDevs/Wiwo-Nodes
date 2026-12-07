@@ -148,8 +148,8 @@ export interface BrandAccount {
   lastSyncAt?: string;
   lastSyncLabel: string;
   syncDelaySeconds: number;
+  /** Mensajes recibidos en los últimos 30 días (regla única de server/figures.ts). */
   interactions30d: number;
-  unread: number;
   automationEnabled: boolean;
   workbook?: BrandWorkbook;
   qaWorkbook?: BrandQaWorkbook;

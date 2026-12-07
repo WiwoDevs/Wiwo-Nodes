@@ -46,7 +46,8 @@ import { readChatFilters, sortPostComments } from "./lib/chat-filters";
 import { SettingsView } from "./components/SettingsView";
 import { UsersRolesView } from "./components/UsersRolesView";
 import { can, type Permission } from "./lib/permissions";
-import { isExpired, needsAction } from "./lib/reply-window";
+import { isExpired } from "./lib/reply-window";
+import { countWork, isOpenWork, isPendingInWindow, workCountsByAccount } from "./lib/work-counts";
 import { ProfileMenu } from "./components/ProfileMenu";
 import { ExportDialog, type ExportFilters } from "./components/ExportDialog";
 import type { WorkflowEditorStatus } from "./components/WorkflowCanvas";
@@ -604,8 +605,13 @@ export function App({ onSignOut, sessionActor }: {
       : operationalData?.interactions ?? [],
     [operationalData?.interactions, sacAccountIds, workScope],
   );
+  /** Por responder en plazo y vencidos por cuenta, para Clientes (misma regla que el selector de cuentas). */
+  const pendingByAccount = useMemo(
+    () => workCountsByAccount(operationalData?.interactions ?? [], minuteTick),
+    [operationalData?.interactions, minuteTick],
+  );
   const inWindowPending = useMemo(
-    () => operationalData ? scopedInteractions.filter((interaction) => needsAction(interaction) && !isExpired(interaction, minuteTick)).length : undefined,
+    () => operationalData ? countWork(scopedInteractions, { now: minuteTick }).inWindow : undefined,
     [operationalData, scopedInteractions, minuteTick],
   );
   /**
@@ -700,7 +706,8 @@ export function App({ onSignOut, sessionActor }: {
     const counts: Record<ManualSurface, Record<string, { inWindow: number; total: number }>> = { dm: {}, comment: {}, whatsapp: {} };
     const now = Date.now();
     for (const interaction of visibleData.interactions) {
-      if (!needsAction(interaction) || (interaction.kind !== "dm" && interaction.kind !== "comment")) continue;
+      // Misma regla que el Inicio y la Bandeja (src/lib/work-counts.ts).
+      if (!isOpenWork(interaction) || (interaction.kind !== "dm" && interaction.kind !== "comment")) continue;
       const surface: ManualSurface = interaction.platform === "whatsapp" ? "whatsapp" : interaction.kind;
       const bucket = counts[surface][interaction.accountId] ??= { inWindow: 0, total: 0 };
       bucket.total += 1;
@@ -990,8 +997,7 @@ export function App({ onSignOut, sessionActor }: {
   const newInboxCount = useMemo(() => {
     const now = Date.now();
     return visibleData.interactions.filter((interaction) =>
-      needsAction(interaction)
-      && !isExpired(interaction, now)
+      isPendingInWindow(interaction, now)
       && Date.parse(interaction.latestInboundAt ?? interaction.receivedAt) > inboxSeenAt).length;
   }, [inboxSeenAt, visibleData.interactions]);
 
@@ -2733,6 +2739,7 @@ export function App({ onSignOut, sessionActor }: {
           <div className="content-page">
             <AccountsView
               accounts={visibleData.accounts}
+              pendingByAccount={pendingByAccount}
               canAdmin={canManageBrands}
               canSync={canSync}
               isSavingBrand={isSavingBrand}

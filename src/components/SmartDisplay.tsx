@@ -20,10 +20,20 @@ const THEMES: Array<{ id: SmartTheme; label: string; hint: string }> = [
 ];
 
 const PERIODS = [
-  { id: "today", label: "Hoy" },
-  { id: "24h", label: "24 h" },
-  { id: "7d", label: "7 días" },
+  { id: "today", label: "Hoy", hint: "Desde la medianoche de hoy, hora de Chile" },
+  { id: "24h", label: "24 h", hint: "Las últimas 24 horas" },
+  { id: "7d", label: "7 días", hint: "Los últimos 7 días" },
 ] as const;
+
+/** «N DMs · N comentarios» (y reseñas aparte cuando hay), como el tablero de Mensajes recibidos. */
+function receivedDetail(totals: SmartDisplayData["totals"]): string {
+  const reviews = totals.reviews ?? 0;
+  return [
+    `${formatCount(totals.dms)} DMs`,
+    `${formatCount(totals.comments - reviews)} comentarios`,
+    reviews ? `${formatCount(reviews)} reseñas` : null,
+  ].filter(Boolean).join(" · ");
+}
 
 const formatCount = (value: number) => new Intl.NumberFormat("es-CL").format(value);
 
@@ -137,7 +147,7 @@ export function SmartDisplay({
         <div className="smart-display__controls">
           <div className="work-scope-toggle" role="group" aria-label="Período">
             {PERIODS.map((option) => (
-              <button key={option.id} type="button" aria-pressed={period === option.id} onClick={() => setPeriod(option.id)}>{option.label}</button>
+              <button key={option.id} type="button" aria-pressed={period === option.id} title={option.hint} onClick={() => setPeriod(option.id)}>{option.label}</button>
             ))}
           </div>
           {scopeProp ? null : <div className="work-scope-toggle" role="group" aria-label="Cuentas">
@@ -161,9 +171,9 @@ export function SmartDisplay({
         <article className="smart-display__kpi">
           <span><ChatsCircle size={18} weight="duotone" aria-hidden="true" /> Mensajes recibidos</span>
           <strong>{data ? formatCount(data.totals.messages) : "—"}</strong>
-          <small>{data ? `${formatCount(data.totals.dms)} DMs · ${formatCount(data.totals.comments)} comentarios` : "Cargando…"}</small>
+          <small>{data ? receivedDetail(data.totals) : "Cargando…"}</small>
         </article>
-        <article className={`smart-display__kpi smart-display__critical${critical ? " is-alert" : ""}`} aria-live="polite">
+        <article className={`smart-display__kpi smart-display__critical${critical ? " is-alert" : ""}`} aria-live="polite" title="Conversaciones con una palabra de alerta (demanda, funa, estafa…) sin responder, de cualquier fecha, en las cuentas de esta vista. La alerta roja de la barra superior cuenta todas las cuentas que puedes ver.">
           <span><Siren size={18} weight="fill" aria-hidden="true" /> Casos críticos abiertos</span>
           <strong>{data ? formatCount(critical) : "—"}</strong>
           <small>{data ? (critical ? `${formatCount(data.critical.dms)} DMs · ${formatCount(data.critical.comments)} comentarios` : "Sin casos críticos") : "Cargando…"}</small>

@@ -29,13 +29,13 @@ export function BrandPerformanceSlide({
       {rows.length ? (
         <div className="table-scroll brand-performance-slide__scroll" tabIndex={0} aria-label="Tabla de rendimiento por marca">
           <table className="data-table performance-table">
-            <caption className="sr-only">Mensajes, pendientes, respondidas y tiempo de respuesta por marca</caption>
+            <caption className="sr-only">Mensajes recibidos, sin responder, respondidas y tiempo de respuesta por marca</caption>
             <thead>
               <tr>
                 <th scope="col">Marca</th>
-                <th scope="col">Mensajes</th>
-                <th scope="col" title="Sin responder, también los fuera de plazo">Pendientes</th>
-                <th scope="col" title="Mensajes con respuesta del equipo sobre el total">Respondidas</th>
+                <th scope="col" title="Mensajes recibidos de clientes en todo el historial (sin lo que envió la cuenta ni lo cargado a mano), como en Clientes">Recibidos</th>
+                <th scope="col" title="Mensajes sin responder de cualquier fecha, también fuera de plazo y en revisión humana; por eso es mayor que «Por responder» del Inicio">Sin responder</th>
+                <th scope="col" title="Mensajes recibidos que ya tienen respuesta">Respondidas</th>
                 <th scope="col" title="Mediana entre el mensaje del cliente y la respuesta del equipo">Tiempo de respuesta</th>
               </tr>
             </thead>

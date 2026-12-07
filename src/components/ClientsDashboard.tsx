@@ -169,7 +169,8 @@ export function ClientsDashboard({
       byChannel.set(row.channel, (byChannel.get(row.channel) ?? 0) + row.total);
       byDay.set(row.date, (byDay.get(row.date) ?? 0) + row.total);
     }
-    return { total, dms, comments, byAccount, byChannel, byDay };
+    // Las reseñas son lo que falta para llegar al total (se muestran aparte, como en SAC en vivo).
+    return { total, dms, comments, reviews: total - dms - comments, byAccount, byChannel, byDay };
   }, [counted]);
 
   const days = range ? daysBetween(range.from, range.to) : 0;
@@ -219,6 +220,7 @@ export function ClientsDashboard({
         <div>
           <span className="panel-kicker">Mensajes recibidos</span>
           <h2 id="clients-dashboard-title">{range ? periodTitle(mode, range.from, range.to) : "Elige un período"}</h2>
+          <small className="clients-dashboard__rule">Mensajes de clientes por día en hora UTC, como Reportes; sin lo que envió la cuenta ni lo cargado a mano.</small>
         </div>
         <div className="clients-period" role="group" aria-label="Período">
           <div className="clients-period__modes" role="radiogroup" aria-label="Tipo de período">
@@ -260,7 +262,7 @@ export function ClientsDashboard({
         <div className="clients-stat clients-stat--lead">
           <span><ChatCircleDots size={16} weight="duotone" aria-hidden="true" /> Mensajes recibidos</span>
           <strong>{isLoading ? "—" : formatInteger.format(summary.total)}</strong>
-          <small>{isLoading ? "Cargando…" : `${formatInteger.format(summary.dms)} DMs · ${formatInteger.format(summary.comments)} comentarios`}</small>
+          <small>{isLoading ? "Cargando…" : `${formatInteger.format(summary.dms)} DMs · ${formatInteger.format(summary.comments)} comentarios${summary.reviews ? ` · ${formatInteger.format(summary.reviews)} reseñas` : ""}`}</small>
         </div>
         <div className="clients-stat">
           <span><Buildings size={16} weight="duotone" aria-hidden="true" /> Clientes con mensajes</span>

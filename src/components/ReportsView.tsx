@@ -390,10 +390,10 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
       <details className="reports-glossary">
         <summary><Info size={15} weight="bold" aria-hidden="true" /> Cómo leer este reporte</summary>
         <dl>
-          <div><dt>Mensajes recibidos</dt><dd>Todo lo que llegó en el mes: DMs y comentarios, incluido lo que no requiere respuesta.</dd></div>
+          <div><dt>Mensajes recibidos</dt><dd>Todo lo que llegó en el mes (días UTC): DMs y comentarios, incluido lo que no requiere respuesta, y también lo de TikTok y LinkedIn cargado a mano desde el Excel. Por eso puede superar a «Mensajes recibidos» de Clientes y del Dashboard, que no suman lo cargado a mano.</dd></div>
           <div><dt>Caso SAC</dt><dd>Un mensaje que el equipo tenía que gestionar: una pregunta, un pedido, un reclamo o una solicitud.</dd></div>
           <div><dt>Ruido</dt><dd>Lo que llegó pero no es un caso: saludos o textos de menos de cuatro palabras, emojis sueltos, reacciones, menciones en historias, mensajes ilegibles y spam (el mismo texto repetido o publicidad). No se borra; solo no cuenta como caso.</dd></div>
-          <div><dt>Respondidos y cobertura</dt><dd>Respondidos son los casos con respuesta del equipo. Cobertura es respondidos ÷ casos: bajo 30 % se marca en rojo y bajo 60 % en ámbar.</dd></div>
+          <div><dt>Respondidos y cobertura</dt><dd>Respondidos son los casos SAC con respuesta (el ruido no cuenta); «Mensajes respondidos» del Dashboard cuenta todo lo recibido que tiene respuesta, por eso puede ser mayor. Cobertura es respondidos ÷ casos: bajo 30 % se marca en rojo y bajo 60 % en ámbar.</dd></div>
           <div><dt>Quién decide caso o ruido</dt><dd>Primero, reglas automáticas por el contenido del mensaje. Una persona puede corregirlo desde el caso o en lote desde la Bandeja, y lo marcado a mano siempre manda.</dd></div>
           <div><dt>Volumen gestionado o bruto</dt><dd>Para motivos, tono y canales: gestionado cuenta solo los casos; bruto cuenta todo lo recibido.</dd></div>
           <div><dt>Avisos</dt><dd>Datos que conviene revisar antes de presentar, por ejemplo una sincronización atrasada o mensajes sin texto.</dd></div>
@@ -444,8 +444,8 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
                   <tr>
                     {sortHeader("marca", "Marca")}
                     {sortHeader("casos", "Casos SAC", true, "Mensajes que el equipo debía gestionar: preguntas, pedidos, reclamos…")}
-                    {sortHeader("recibidos", "Recibidos", true, "Todo lo que llegó en el mes (DMs y comentarios); debajo, cuánto fue ruido")}
-                    {sortHeader("respondidos", "Respondidos", true, "Casos que el equipo respondió")}
+                    {sortHeader("recibidos", "Recibidos", true, "Todo lo que llegó en el mes (DMs y comentarios, también lo cargado a mano); debajo, cuánto fue ruido")}
+                    {sortHeader("respondidos", "Respondidos", true, "Casos SAC con respuesta (sin el ruido)")}
                     {sortHeader("cobertura", "Cobertura", true, "Respondidos ÷ casos SAC")}
                     {sortHeader("variacion", "vs. mes anterior", false, "Cambio en casos SAC respecto del mes anterior")}
                     {sortHeader("avisos", "Avisos", false, "Datos que conviene revisar antes de presentar")}
