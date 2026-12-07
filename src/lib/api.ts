@@ -135,6 +135,7 @@ type ApiInteraction = {
   statusReason?: InteractionDetail["statusReason"];
   audit?: InteractionAuditEntry[];
   contactKey?: string;
+  postKey?: string;
   postContext?: InteractionPostContext;
   contentContext?: InteractionContentContext;
   reportTriage?: ReportTriage;
@@ -782,6 +783,7 @@ function mapInteractionDetail(
     id: interaction.id,
     version: interaction.version,
     contactKey: interaction.contactKey,
+    ...(interaction.postKey ? { postKey: interaction.postKey } : {}),
     externalId: interaction.externalId,
     accountId: interaction.accountId,
     brandId: interaction.brandId,
@@ -1116,7 +1118,7 @@ export async function loadInteractionDetail(interactionId: string): Promise<Inte
     fetchJson<{ data: ApiBrand[] }>("/brands"),
     fetchJson<{ data: ApiInteraction }>(`/interactions/${encodeURIComponent(interactionId)}`),
     fetchJson<{ data: ApiReplyDelivery[] }>(`/deliveries?interactionId=${encodeURIComponent(interactionId)}`),
-    fetchJson<{ data: ApiConversationMessage[]; meta?: { contactKey?: string } }>(`/interactions/${encodeURIComponent(interactionId)}/conversation?scope=contact`),
+    fetchJson<{ data: ApiConversationMessage[]; meta?: { contactKey?: string; postKey?: string } }>(`/interactions/${encodeURIComponent(interactionId)}/conversation?scope=contact`),
   ]);
   const conversationHistory = conversationResponse.data.map((message) => ({
     id: message.id,
@@ -1136,7 +1138,11 @@ export async function loadInteractionDetail(interactionId: string): Promise<Inte
   // esa conversación (p. ej. la respuesta del chatbot) es del chat abierto y lo refresca, aunque
   // la fila de la lista haya pasado a apuntar a otro mensaje.
   return mapInteractionDetail(
-    { ...detailResponse.data, contactKey: detailResponse.data.contactKey ?? conversationResponse.meta?.contactKey },
+    {
+      ...detailResponse.data,
+      contactKey: detailResponse.data.contactKey ?? conversationResponse.meta?.contactKey,
+      postKey: detailResponse.data.postKey ?? conversationResponse.meta?.postKey,
+    },
     brandsResponse.data,
     deliveriesResponse.data,
     conversationHistory,

@@ -1424,7 +1424,7 @@ export function App({ onSignOut, sessionActor }: {
   async function openInteractionDetail(
     interaction: Pick<Interaction, "id">,
     presentation: "panel" | "embedded" = "panel",
-  ) {
+  ): Promise<InteractionDetail | undefined> {
     const requestSequence = ++detailRequestSequence.current;
     selectedInteractionIdRef.current = interaction.id;
     if (inboxOrderRef.current.some((candidate) => candidate.id === interaction.id)) {
@@ -1436,10 +1436,11 @@ export function App({ onSignOut, sessionActor }: {
     setLoadingDetail(true);
     try {
       const nextDetail = await loadInteractionDetail(interaction.id);
-      if (detailRequestSequence.current !== requestSequence) return;
+      if (detailRequestSequence.current !== requestSequence) return undefined;
       setSelectedInteractionDetail(nextDetail);
+      return nextDetail;
     } catch (error) {
-      if (detailRequestSequence.current !== requestSequence) return;
+      if (detailRequestSequence.current !== requestSequence) return undefined;
       setToast({
         tone: "warning",
         title: "No se pudo abrir la conversación",
@@ -2287,6 +2288,39 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
+  /**
+   * Inicio: un clic en la cola lleva al mensaje en su sección (Mensajes directos, Comentarios en su
+   * publicación o DM WhatsApp), con la cuenta elegida y el chat abierto, en vez del panel de detalle
+   * (pedido del usuario, diciembre 2026). Si la persona no puede abrir esa sección, usa el panel.
+   */
+  async function openInteractionInChat(interaction: Interaction) {
+    const destination: ViewId = interaction.platform === "whatsapp"
+      ? "manual-whatsapp"
+      : interaction.kind === "dm" ? "manual-dms" : "manual-comments";
+    if (!canSeeView(destination)) {
+      void openInteractionDetail(interaction);
+      return;
+    }
+    manualAccountSettled.current = true;
+    setManualDraftDirty(false);
+    manualCommentsRequestSequence.current += 1;
+    manualPostCommentsRequestSequence.current += 1;
+    if (manualAccountId !== interaction.accountId) {
+      setManualPostSummaries([]);
+      setManualPostsAccountId(null);
+    }
+    setSelectedManualPostKey(null);
+    setManualPostComments([]);
+    setManualPostCommentsPostKey(null);
+    setManualCommentsIssue(null);
+    setManualAccountId(interaction.accountId);
+    setView(destination);
+    const detail = await openInteractionDetail(interaction, "embedded");
+    if (destination === "manual-comments" && detail?.postKey && selectedInteractionIdRef.current === interaction.id) {
+      setSelectedManualPostKey(detail.postKey);
+    }
+  }
+
   async function navigateToView(destination: ViewId) {
     if (!canSeeView(destination)) return;
     if (
@@ -2511,7 +2545,7 @@ export function App({ onSignOut, sessionActor }: {
               homeRole={visibleData.actor.role === "admin" ? "admin" : canSeeTeam ? "supervisor" : "agent"}
               currentUserId={visibleData.actor.userId}
               onTakeNext={allowed("inbox.assign") ? takeNextCase : undefined}
-              onOpenInteraction={openInteractionDetail}
+              onOpenInteraction={(interaction) => { void openInteractionInChat(interaction); }}
               onToast={showPlatformToast}
               userName={visibleData.actor.displayName}
             />
@@ -2655,7 +2689,7 @@ export function App({ onSignOut, sessionActor }: {
                 setManualCommentsIssue(null);
                 setManualAccountId(account.id);
               }}
-              onSelectInteraction={(interaction) => openInteractionDetail(interaction, "embedded")}
+              onSelectInteraction={(interaction) => { void openInteractionDetail(interaction, "embedded"); }}
               onSelectPost={(post) => {
                 if (post.postKey === selectedManualPostKey) return;
                 closeInteractionDetail();

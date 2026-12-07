@@ -228,7 +228,7 @@ El importador QA solo incorpora filas con estado aprobado/activo y exige columna
 
 ### Interaction
 
-`GET /api/interactions/:id/conversation` devuelve el historial cronológico disponible en la persistencia local. `scope=thread` (default) conserva el hilo estricto del proveedor; `scope=contact` reúne la actividad de la persona dentro de la misma cuenta y plataforma sin cambiar las reglas de reconciliación. `DELETE /api/interactions/:id/draft` exige `expectedVersion`, elimina únicamente el borrador local y devuelve `externalWrites: false`; nunca elimina el mensaje del cliente ni llama a Metricool.
+`GET /api/interactions/:id/conversation` devuelve el historial cronológico disponible en la persistencia local. `scope=thread` (default) conserva el hilo estricto del proveedor; `scope=contact` reúne la actividad de la persona dentro de la misma cuenta y plataforma sin cambiar las reglas de reconciliación. `meta.contactKey` (con `scope=contact`) y, para comentarios y reseñas, `meta.postKey` (la misma clave de publicación de `/api/inbox/posts`) permiten abrir el mensaje en su chat o publicación. `DELETE /api/interactions/:id/draft` exige `expectedVersion`, elimina únicamente el borrador local y devuelve `externalWrites: false`; nunca elimina el mensaje del cliente ni llama a Metricool.
 
 ```ts
 type Interaction = {
