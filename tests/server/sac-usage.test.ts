@@ -85,17 +85,18 @@ describe("mensajes recibidos", () => {
     ...base, id, brandId: "b1", accountId: "a1", channel: "instagram", type: "dm", direction: "inbound", source: "metricool", createdAt: "2026-11-03T12:00:00Z", ...patch,
   } as Interaction);
 
-  it("cuenta entrantes por día UTC, cuenta y red, sin planilla, salientes ni clientes ocultos", () => {
+  it("cuenta entrantes por día de Chile, cuenta y red, sin planilla, salientes ni clientes ocultos", () => {
+    // Noviembre en Chile es UTC−3: el 3/11 termina a las 02:59:59 UTC del 4/11.
     const rows = messageVolumeRows([
       item("1", {}),
       item("2", { type: "comment" }),
       item("3", { channel: "facebook" }),
-      item("4", { createdAt: "2026-11-03T23:59:59Z" }),
-      item("5", { createdAt: "2026-11-04T00:00:00Z" }),
+      item("4", { createdAt: "2026-11-04T02:59:59Z" }),
+      item("5", { createdAt: "2026-11-04T03:00:00Z" }),
       item("6", { source: "planilla" }),
       item("7", { direction: "outbound" }),
       item("8", { brandId: "oculta" }),
-      item("9", { createdAt: "2026-10-31T23:59:59Z" }),
+      item("9", { createdAt: "2026-11-01T02:59:59Z" }),
     ], new Set(["b1"]), "2026-11-01", "2026-11-03");
     expect(rows).toEqual([
       { date: "2026-11-03", brandId: "b1", accountId: "a1", channel: "instagram", dms: 2, comments: 1, reviews: 0, total: 3 },

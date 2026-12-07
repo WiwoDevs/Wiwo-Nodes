@@ -33,7 +33,7 @@ Las claves no se escriben en archivos versionados, tickets ni chats.
   | escalado | `Derivado` |
 
 - **Categoría:** etiqueta legible ("Reclamos", "Despachos", "Precios"…), las mismas del reporte de wiwo.sac.
-- **Fechas y meses en días UTC**, igual que el reporte mensual de wiwo.sac.
+- **Fechas y meses en días de Chile** (America/Santiago), igual que el reporte mensual de wiwo.sac. Hasta diciembre 2026 eran días UTC: un mensaje entre las 20:00 y las 23:59 de Chile (21:00 en invierno) puede cambiar de día o de mes respecto de lecturas anteriores.
 - **Desde cuándo hay datos:** wiwo.sac solo tiene lo que sincronizó desde que se conectó cada marca (`datosDesde` en `sac-brands`). Para los meses anteriores, MetriQ debe seguir leyendo la planilla.
 - **TikTok y LinkedIn cargados a mano:** Metricool trae sus comentarios, pero no sus DMs ni lo que el equipo registra en la planilla. Para eso, el equipo sube en wiwo.sac (Reportes → Cargar TikTok/LinkedIn) el Excel BD SAC, y esos casos llegan por estas mismas rutas como filas con `plataforma` "TikTok" o "LinkedIn", con el estado y la tonalidad de la planilla. MetriQ no necesita hacer nada distinto para leerlos.
 - **Clientes ocultos:** un admin principal puede ocultar en wiwo.sac los clientes que no se reportan. Un cliente oculto no aparece en `sac-brands` ni en los totales y reportes de todas las marcas, y pedirlo por `brandId` responde `409 BRAND_INACTIVE`. Si vuelve a mostrarse, reaparece con todo su historial.

@@ -9,7 +9,7 @@ El contrato es `v0`: Techlab debe versionarlo antes de habilitar clientes extern
 ## Convenciones
 
 - JSON UTF-8 para solicitudes/respuestas, salvo la descarga XLSX.
-- Fechas en ISO 8601 UTC.
+- Fechas en ISO 8601 UTC. Los parámetros de día (`AAAA-MM-DD`) y de mes (`AAAA-MM`) de las cifras se leen en días de Chile (America/Santiago).
 - Los IDs son strings opacos; el cliente no debe derivar significado de ellos.
 - Todas las respuestas incluyen `X-Request-Id` con un UUID generado por la API. El gateway debe conservarlo en logs y propagarlo a workers/trazas; el valor no contiene PII.
 - Un éxito JSON normal usa `{ "data": ..., "meta": ... }`.
@@ -1006,7 +1006,7 @@ Si el ID no existe, responde `404 INTERACTION_NOT_FOUND`.
 
 ### `GET /api/reports/sac`
 
-Cifras del informe SAC mensual de cada marca activa dentro del alcance del actor (permiso `metrics.read`; con los permisos por defecto, Supervisor y Admin). Solo lectura. Query: `month=AAAA-MM` (obligatorio) y `volumen=gestionado|bruto` (por defecto `gestionado`). Usa los mismos días UTC y el mismo cálculo que `scripts/generate-sac-report.mjs` (`buildSacReport`), con el mes anterior para la variación.
+Cifras del informe SAC mensual de cada marca activa dentro del alcance del actor (permiso `metrics.read`; con los permisos por defecto, Supervisor y Admin). Solo lectura. Query: `month=AAAA-MM` (obligatorio) y `volumen=gestionado|bruto` (por defecto `gestionado`). Usa días de Chile (America/Santiago) y el mismo cálculo que `scripts/generate-sac-report.mjs` (`buildSacReport`), con el mes anterior para la variación.
 
 ```json
 {
@@ -1047,7 +1047,7 @@ Estado de la clasificación con IA en modo sombra (permiso `metrics.read`). Solo
 
 ### `GET /api/ai/agreement`
 
-Concordancia de la IA en sombra con las marcas manuales y con las reglas sin IA en un mes (permiso `metrics.read`, alcance de marcas, días UTC como Reportes). Query: `month=AAAA-MM` (obligatorio) y `brandId` opcional. Solo cifras; excluye los registros `source: "planilla"`.
+Concordancia de la IA en sombra con las marcas manuales y con las reglas sin IA en un mes (permiso `metrics.read`, alcance de marcas, días de Chile como Reportes). Query: `month=AAAA-MM` (obligatorio) y `brandId` opcional. Solo cifras; excluye los registros `source: "planilla"`.
 
 ```json
 {
@@ -1179,7 +1179,7 @@ Para que las mismas cifras coincidan en todas las secciones, todo lo que cuenta 
 - **Abierto** (`isOpenReceived`): recibido con estado `new`, `pending`, `drafted` o `escalated`, de cualquier fecha (`pending` de `stats/summary`).
 - **Respondido** (`isAnsweredReceived`): recibido con estado `replied`. Reportes cuenta además solo los casos SAC (sin ruido).
 - **Por responder en plazo** (web, `isPendingInWindow`): fila de la bandeja (una por persona y cuenta) sin responder o en revisión humana, dentro del plazo de Meta y que no sea spam detectado por reglas. Lo usan el Inicio, el contador del menú, la pestaña `Por responder` de la Bandeja, los conteos verdes del selector de cuentas, la columna «30 días» de Clientes y el pie de la campana. `Vencidos`, `Sin asignar` y `Mis casos` salen de la misma regla (`countWork`).
-- **Períodos**: el Dashboard «SAC en vivo» usa `today` desde la medianoche de Chile (`santiagoDayStart`), 24 h o 7 días; el tablero de Mensajes recibidos y Reportes usan días UTC; la columna «30 días» de Clientes son los últimos 30 días corridos. La web lo dice en cada vista.
+- **Períodos**: el Dashboard «SAC en vivo» usa `today` desde la medianoche de Chile (`santiagoDayStart`), 24 h o 7 días; el tablero de Mensajes recibidos, Reportes (`/api/reports/sac`), el Excel del mes y las rutas de METRIQ (`/api/integrations/sac-*`) usan días de Chile (America/Santiago, `santiagoDate`/`santiagoDayRange`; antes eran días UTC); la columna «30 días» de Clientes son los últimos 30 días corridos. La web lo dice en cada vista.
 - **En SAC**: en el Dashboard los recibidos, respondidos y temas suman solo las redes marcadas de cada cuenta (como el tablero de Clientes); los críticos y lo pendiente van por cuenta, como el Inicio y la Bandeja.
 - Quien tiene WhatsApp apagado no recibe chats de WhatsApp en `GET /api/inbox/contacts` ni en `GET /api/inbox/changes`, así que no cuentan en su Inicio, menú, Bandeja ni campana (como en `GET /api/inbox/critical`).
 
@@ -1189,9 +1189,9 @@ Smart Display del Dashboard (permiso `metrics.read`, alcance de marcas). Query: 
 
 ### `GET /api/stats/messages`
 
-Mensajes recibidos del tablero de Clientes. Query obligatoria `from` y `to` (`AAAA-MM-DD`, días UTC inclusive, `from <= to`, máximo un año; si no, `400`). Requiere `metrics.read` o `brands.manage` (el mismo acceso que la sección Clientes) y aplica el alcance de marcas del actor.
+Mensajes recibidos del tablero de Clientes. Query obligatoria `from` y `to` (`AAAA-MM-DD`, días de Chile inclusive, `from <= to`, máximo un año; si no, `400`). Requiere `metrics.read` o `brands.manage` (el mismo acceso que la sección Clientes) y aplica el alcance de marcas del actor.
 
-Regla: cuenta las interacciones **entrantes** (DMs, comentarios y reseñas) de clientes visibles cuya fecha `createdAt`, en día UTC como Reportes, cae en el período. Excluye los registros cargados a mano desde el Excel BD SAC (`source: "planilla"`) y todo lo saliente. Es volumen recibido: incluye spam y ruido (los casos SAC están en `GET /api/reports/sac`).
+Regla: cuenta las interacciones **entrantes** (DMs, comentarios y reseñas) de clientes visibles cuya fecha `createdAt`, en día de Chile (America/Santiago) como Reportes, cae en el período. Excluye los registros cargados a mano desde el Excel BD SAC (`source: "planilla"`) y todo lo saliente. Es volumen recibido: incluye spam y ruido (los casos SAC están en `GET /api/reports/sac`).
 
 Respuesta: `{ data: { from, to, generatedAt, rows: Array<{ date, brandId, accountId, channel, dms, comments, reviews, total }> }, meta: { demoMode, mode, excludedSources: ["planilla"] } }`. Una fila por día, cuenta y red con mensajes; el cliente filtra por «En SAC» (solo las redes de `account.sacChannels`) y por cuenta.
 

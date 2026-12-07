@@ -58,12 +58,13 @@ describe("buildSacRows", () => {
     expect(rows).toHaveLength(0);
   });
 
-  it("recorta por período usando días completos", () => {
+  it("recorta por período usando días completos de Chile", () => {
+    // Agosto en Chile es UTC−4: el 1 empieza a las 04:00 UTC y el 31 termina a las 03:59 UTC del 1/9.
     const casos = [
-      caso({ createdAt: "2026-07-31T23:00:00.000Z" }),
-      caso({ createdAt: "2026-08-01T00:30:00.000Z" }),
-      caso({ createdAt: "2026-08-31T23:30:00.000Z" }),
-      caso({ createdAt: "2026-09-01T01:00:00.000Z" }),
+      caso({ createdAt: "2026-08-01T03:30:00.000Z" }),
+      caso({ createdAt: "2026-08-01T04:30:00.000Z" }),
+      caso({ createdAt: "2026-09-01T03:30:00.000Z" }),
+      caso({ createdAt: "2026-09-01T04:30:00.000Z" }),
     ];
     const { rows } = buildSacRows(brand, casos, { from: "2026-08-01", to: "2026-08-31" });
     expect(rows.map((row) => row.fechaComentario)).toEqual(["2026-08-31", "2026-08-01"]);

@@ -19,6 +19,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { downloadExport, initials, loadSacMonthlyReport } from "../lib/api";
+import { chileDayRange, chileMonth } from "../lib/chile-day";
 import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand } from "../types";
 import { ManualRecordsDialog, type ManualRecordsBrandOption } from "./ManualRecordsDialog";
 import { BusyOrb } from "./ThinkingOrb";
@@ -49,10 +50,11 @@ const CHANNEL_LABEL: Record<string, string> = {
   linkedin_publico: "LinkedIn · comentarios",
 };
 
-/** Últimos 12 meses, del más reciente al más antiguo; por defecto el mes pasado (el que se reporta). */
+/** Últimos 12 meses de Chile, del más reciente al más antiguo; por defecto el mes pasado (el que se reporta). */
 function recentMonths(now = new Date()): Array<{ value: string; label: string }> {
+  const [year, month] = chileMonth(now).split("-").map(Number) as [number, number];
   return Array.from({ length: 12 }, (_, index) => {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - index, 1));
+    const date = new Date(Date.UTC(year, month - 1 - index, 1));
     const value = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
     return { value, label: `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}${index === 0 ? " (en curso)" : ""}` };
   });
@@ -308,8 +310,8 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
     if (!report) return;
     setExporting(true);
     try {
-      // Mismos límites del reporte: días completos en UTC.
-      await downloadExport({ from: `${report.from}T00:00:00.000Z`, to: `${report.to}T23:59:59.999Z`, brandId });
+      // Mismos límites del reporte: días completos de Chile.
+      await downloadExport({ ...chileDayRange(report.from, report.to), brandId });
       onToast({ tone: "success", sound: true, title: "Excel descargado", detail: `${brandId ? selected?.brandName ?? "Marca" : "Todas las marcas"} · ${report.label}` });
     } catch (cause) {
       onToast({ tone: "warning", title: "No se pudo generar el Excel", detail: cause instanceof Error ? cause.message : "Intenta nuevamente." });
@@ -390,7 +392,7 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
       <details className="reports-glossary">
         <summary><Info size={15} weight="bold" aria-hidden="true" /> Cómo leer este reporte</summary>
         <dl>
-          <div><dt>Mensajes recibidos</dt><dd>Todo lo que llegó en el mes (días UTC): DMs y comentarios, incluido lo que no requiere respuesta, y también lo de TikTok y LinkedIn cargado a mano desde el Excel. Por eso puede superar a «Mensajes recibidos» de Clientes y del Dashboard, que no suman lo cargado a mano.</dd></div>
+          <div><dt>Mensajes recibidos</dt><dd>Todo lo que llegó en el mes (días de Chile): DMs y comentarios, incluido lo que no requiere respuesta, y también lo de TikTok y LinkedIn cargado a mano desde el Excel. Por eso puede superar a «Mensajes recibidos» de Clientes y del Dashboard, que no suman lo cargado a mano.</dd></div>
           <div><dt>Caso SAC</dt><dd>Un mensaje que el equipo tenía que gestionar: una pregunta, un pedido, un reclamo o una solicitud.</dd></div>
           <div><dt>Ruido</dt><dd>Lo que llegó pero no es un caso: saludos o textos de menos de cuatro palabras, emojis sueltos, reacciones, menciones en historias, mensajes ilegibles y spam (el mismo texto repetido o publicidad). No se borra; solo no cuenta como caso.</dd></div>
           <div><dt>Respondidos y cobertura</dt><dd>Respondidos son los casos SAC con respuesta (el ruido no cuenta); «Mensajes respondidos» del Dashboard cuenta todo lo recibido que tiene respuesta, por eso puede ser mayor. Cobertura es respondidos ÷ casos: bajo 30 % se marca en rojo y bajo 60 % en ámbar.</dd></div>
@@ -488,7 +490,7 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
             {report ? (
               <footer className="panel__footer reports-footnote">
                 {report.brands.length - withCases.length ? `${report.brands.length - withCases.length} marcas activas sin casos en el mes no se listan. ` : ""}
-                Cifras calculadas por día en UTC.
+                Cifras calculadas por día en hora de Chile.
               </footer>
             ) : null}
           </article>

@@ -64,6 +64,44 @@ export function santiagoDayStart(now = new Date()): Date {
   return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) - offset);
 }
 
+const SANTIAGO_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit" });
+const santiagoDateByHour = new Map<number, string>();
+
+/**
+ * Día de Chile (AAAA-MM-DD, America/Santiago) de un instante. Es el día de todas las cifras por
+ * día y por mes (Dashboard, tablero de Clientes, Reportes y sus Excel; pedido del usuario,
+ * diciembre 2026: antes Reportes y el tablero usaban días UTC y un mensaje de las 22:00 caía
+ * en el día siguiente). El huso de Santiago cambia en horas completas, así que se guarda por hora.
+ */
+export function santiagoDate(value: string | number | Date): string {
+  const time = typeof value === "number" ? value : value instanceof Date ? value.getTime() : Date.parse(value);
+  if (!Number.isFinite(time)) return "";
+  const hour = Math.floor(time / 3_600_000);
+  let date = santiagoDateByHour.get(hour);
+  if (date === undefined) {
+    date = SANTIAGO_DATE.format(new Date(hour * 3_600_000));
+    if (santiagoDateByHour.size > 50_000) santiagoDateByHour.clear();
+    santiagoDateByHour.set(hour, date);
+  }
+  return date;
+}
+
+/** Primer instante del día de Chile `day` (AAAA-MM-DD), también en los días de cambio de hora. */
+export function santiagoDayStartOf(day: string): Date {
+  const midnightUtc = Date.parse(`${day}T00:00:00.000Z`);
+  for (let hours = 0; hours <= 8; hours += 1) {
+    const candidate = midnightUtc + hours * 3_600_000;
+    if (santiagoDate(candidate) === day) return new Date(candidate);
+  }
+  return new Date(midnightUtc);
+}
+
+/** Límites exactos (ISO) de los días de Chile `from`..`to`, inclusive, para consultar el repositorio. */
+export function santiagoDayRange(from: string, to: string): { from: string; to: string } {
+  const next = new Date(Date.parse(`${to}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+  return { from: santiagoDayStartOf(from).toISOString(), to: new Date(santiagoDayStartOf(next).getTime() - 1).toISOString() };
+}
+
 function countByType(items: Interaction[]) {
   return {
     dms: items.filter((item) => item.type === "dm").length,

@@ -3,7 +3,7 @@
  * por día, por mes o por un período personalizado, y el desglose por cliente y por red.
  *
  * Regla (la documentan README y docs/API_CONTRACT.md): cuenta los mensajes ENTRANTES (DMs,
- * comentarios y reseñas) que Metricool trajo a wiwo.sac, por día UTC como Reportes, de los clientes
+ * comentarios y reseñas) que Metricool trajo a wiwo.sac, por día de Chile como Reportes, de los clientes
  * visibles. No cuenta lo cargado a mano desde el Excel (`source: "planilla"`) ni lo que envió la
  * cuenta. Es volumen recibido: incluye spam y ruido; los casos SAC están en Reportes. Con el filtro
  * «En SAC» solo suma las redes marcadas de cada cuenta.
@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChatCircleDots, ChatsCircle, Buildings, TrendUp, WarningCircle } from "@phosphor-icons/react";
 import type { BrandAccount, SocialPlatform } from "../types";
 import { loadMessageVolume, type MessageVolumeRow } from "../lib/api";
+import { chileDate } from "../lib/chile-day";
 import { platformLabel, SocialPlatformIcon } from "./SocialPlatformIcon";
 import { ThinkingOrb } from "./ThinkingOrb";
 
@@ -24,8 +25,9 @@ const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", 
 const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
 const WEEKDAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
-function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
+/** Hoy en Chile: el tablero cuenta por día de Chile, como Reportes. */
+function todayChile(): string {
+  return chileDate();
 }
 
 function lastDayOfMonth(month: string): string {
@@ -86,10 +88,10 @@ export function ClientsDashboard({
   onTotalsChange?: (totals: Record<string, number>) => void;
 }) {
   const [mode, setMode] = useState<PeriodMode>("month");
-  const [day, setDay] = useState(todayUtc);
-  const [month, setMonth] = useState(() => todayUtc().slice(0, 7));
-  const [rangeFrom, setRangeFrom] = useState(() => `${todayUtc().slice(0, 7)}-01`);
-  const [rangeTo, setRangeTo] = useState(todayUtc);
+  const [day, setDay] = useState(todayChile);
+  const [month, setMonth] = useState(() => todayChile().slice(0, 7));
+  const [rangeFrom, setRangeFrom] = useState(() => `${todayChile().slice(0, 7)}-01`);
+  const [rangeTo, setRangeTo] = useState(todayChile);
   const [rows, setRows] = useState<MessageVolumeRow[]>([]);
   const [loadedRange, setLoadedRange] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,7 +177,7 @@ export function ClientsDashboard({
 
   const days = range ? daysBetween(range.from, range.to) : 0;
   // Hasta hoy: los días futuros del mes en curso no bajan el promedio.
-  const elapsedDays = range ? Math.max(1, daysBetween(range.from, range.to < todayUtc() ? range.to : todayUtc())) : 1;
+  const elapsedDays = range ? Math.max(1, daysBetween(range.from, range.to < todayChile() ? range.to : todayChile())) : 1;
 
   /** Barras por día (hasta 62 días) o por mes en períodos largos. */
   const buckets = useMemo<ChartBucket[]>(() => {
@@ -220,7 +222,7 @@ export function ClientsDashboard({
         <div>
           <span className="panel-kicker">Mensajes recibidos</span>
           <h2 id="clients-dashboard-title">{range ? periodTitle(mode, range.from, range.to) : "Elige un período"}</h2>
-          <small className="clients-dashboard__rule">Mensajes de clientes por día en hora UTC, como Reportes; sin lo que envió la cuenta ni lo cargado a mano.</small>
+          <small className="clients-dashboard__rule">Mensajes de clientes por día en hora de Chile, como Reportes; sin lo que envió la cuenta ni lo cargado a mano.</small>
         </div>
         <div className="clients-period" role="group" aria-label="Período">
           <div className="clients-period__modes" role="radiogroup" aria-label="Tipo de período">
@@ -232,20 +234,20 @@ export function ClientsDashboard({
           </div>
           {mode === "day" ? (
             <label className="clients-period__field"><span className="sr-only">Día</span>
-              <input type="date" value={day} max={todayUtc()} onChange={(event) => setDay(event.target.value)} />
+              <input type="date" value={day} max={todayChile()} onChange={(event) => setDay(event.target.value)} />
             </label>
           ) : mode === "month" ? (
             <label className="clients-period__field"><span className="sr-only">Mes</span>
-              <input type="month" value={month} max={todayUtc().slice(0, 7)} onChange={(event) => setMonth(event.target.value)} />
+              <input type="month" value={month} max={todayChile().slice(0, 7)} onChange={(event) => setMonth(event.target.value)} />
             </label>
           ) : (
             <>
               <label className="clients-period__field"><span className="sr-only">Desde</span>
-                <input type="date" value={rangeFrom} max={rangeTo || todayUtc()} onChange={(event) => setRangeFrom(event.target.value)} />
+                <input type="date" value={rangeFrom} max={rangeTo || todayChile()} onChange={(event) => setRangeFrom(event.target.value)} />
               </label>
               <span className="clients-period__dash" aria-hidden="true">–</span>
               <label className="clients-period__field"><span className="sr-only">Hasta</span>
-                <input type="date" value={rangeTo} min={rangeFrom} max={todayUtc()} onChange={(event) => setRangeTo(event.target.value)} />
+                <input type="date" value={rangeTo} min={rangeFrom} max={todayChile()} onChange={(event) => setRangeTo(event.target.value)} />
               </label>
             </>
           )}

@@ -92,7 +92,7 @@ Cuentas y Configuración, y Admin lo ve todo. Ocultar ordena la pantalla; el ser
 respondidos, cobertura, variación contra el mes anterior, motivos, tono y canales, con las
 advertencias a revisar antes de presentar (mensajes sin clasificar, cuentas duplicadas,
 sincronización detenida). Quien tiene *Exportar a Excel* descarga el Excel del mes o de una marca
-con los mismos días UTC del informe.
+con los mismos días del informe (hora de Chile).
 
 Sin IA, cada mensaje se decide como **caso SAC** o **ruido** por reglas: no cuentan reacciones,
 menciones en historias, emojis sueltos, textos de menos de cuatro palabras ni mensajes ilegibles.
