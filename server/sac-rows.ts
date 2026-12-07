@@ -12,6 +12,7 @@
  */
 import type { Brand, Channel, Interaction, InteractionStatus, Sentiment } from "./types.js";
 import { isImportedHistory } from "./types.js";
+import { santiagoDate } from "./figures.js";
 import { esCasoSac, etiquetaMotivo } from "./sac-report.js";
 
 /** Fila SAC, con los mismos nombres de campo que usa METRIQ. */
@@ -75,11 +76,9 @@ const MESES = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 
-/** Fecha en YYYY-MM-DD, o null si no se puede interpretar. */
+/** Día de Chile en YYYY-MM-DD (como Reportes), o null si no se puede interpretar. */
 function fechaIso(value: string): string | null {
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) return null;
-  return new Date(parsed).toISOString().slice(0, 10);
+  return santiagoDate(value) || null;
 }
 
 function mesDe(fecha: string | null): string {

@@ -13,6 +13,7 @@
  */
 import type { Brand, Channel, Interaction } from "./types.js";
 import { isImportedHistory } from "./types.js";
+import { santiagoDate } from "./figures.js";
 import { detectNoise } from "./noise-detection.js";
 
 export interface SacReportOptions {
@@ -158,13 +159,9 @@ function motivoEstructural(item: Interaction): string | undefined {
   return undefined;
 }
 
-function iso(value: string): string {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
-}
-
+/** Los días del reporte son días de Chile (America/Santiago). */
 function dentro(interaction: Interaction, from: string, to: string): boolean {
-  const fecha = iso(interaction.createdAt);
+  const fecha = santiagoDate(interaction.createdAt);
   return Boolean(fecha) && fecha >= from && fecha <= to;
 }
 
@@ -229,7 +226,7 @@ const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "
 export interface MonthPeriod {
   month: string;
   label: string;
-  /** YYYY-MM-DD inclusive, en días UTC como el resto del reporte. */
+  /** YYYY-MM-DD inclusive, en días de Chile como el resto del reporte. */
   from: string;
   to: string;
   previous: { from: string; to: string };

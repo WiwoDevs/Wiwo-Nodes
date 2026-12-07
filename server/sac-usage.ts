@@ -7,7 +7,7 @@
  * visibles con todo su historial. La edita solo un admin principal, como la visibilidad de clientes.
  */
 import type { Brand, CatalogStore, Channel, Interaction } from "./types.js";
-import { isReceivedMessage } from "./figures.js";
+import { isReceivedMessage, santiagoDate } from "./figures.js";
 
 /**
  * Cuentas que el equipo indicó que se usan en SAC (noviembre 2026). El calce es por nombre o
@@ -124,7 +124,7 @@ export function planSacUsageForNewAccounts(brands: Brand[]): SacUsageSeedPlan["m
 }
 
 export interface MessageVolumeRow {
-  /** Día UTC (AAAA-MM-DD), como Reportes. */
+  /** Día de Chile (AAAA-MM-DD, America/Santiago), como Reportes. */
   date: string;
   brandId: string;
   accountId: string;
@@ -137,7 +137,7 @@ export interface MessageVolumeRow {
 
 /**
  * Mensajes recibidos: interacciones entrantes de clientes visibles creadas entre `from` y `to`
- * (días UTC, inclusive), agrupadas por día, cuenta y red. Excluye `source: "planilla"` (registros
+ * (días de Chile, inclusive), agrupadas por día, cuenta y red. Excluye `source: "planilla"` (registros
  * cargados a mano desde el Excel: ya se atendieron fuera y su fecha es la de la bitácora) para
  * contar solo lo que llegó por Metricool. Cuenta todo lo entrante, también el spam y el ruido:
  * es volumen recibido, no casos SAC (esos están en Reportes).
@@ -152,10 +152,8 @@ export function messageVolumeRows(
   for (const item of interactions) {
     // Regla única de «recibido» (server/figures.ts): entrante, sin planilla ni historial importado.
     if (!isReceivedMessage(item) || !visibleBrandIds.has(item.brandId)) continue;
-    const time = Date.parse(item.createdAt);
-    if (!Number.isFinite(time)) continue;
-    const date = new Date(time).toISOString().slice(0, 10);
-    if (date < from || date > to) continue;
+    const date = santiagoDate(item.createdAt);
+    if (!date || date < from || date > to) continue;
     const key = `${date}|${item.accountId}|${item.channel}`;
     const row = rows.get(key) ?? { date, brandId: item.brandId, accountId: item.accountId, channel: item.channel, dms: 0, comments: 0, reviews: 0, total: 0 };
     if (item.type === "dm") row.dms += 1;

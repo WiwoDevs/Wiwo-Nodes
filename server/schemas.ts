@@ -146,7 +146,7 @@ export const brandSacUsageSchema = z.object({
 
 const isoDay = z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Usa el formato AAAA-MM-DD.");
 
-/** Mensajes recibidos del tablero de Clientes: días UTC inclusive, como Reportes (máx. 366 días). */
+/** Mensajes recibidos del tablero de Clientes: días de Chile inclusive, como Reportes (máx. 366 días). */
 export const messageVolumeQuerySchema = z.object({
   from: isoDay,
   to: isoDay,

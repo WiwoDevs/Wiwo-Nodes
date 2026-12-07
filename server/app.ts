@@ -162,7 +162,7 @@ import {
 } from "./ai-agent.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { buildSmartDisplay, criticalReasonOf, openCriticalCases } from "./smart-display.js";
-import { santiagoDayStart, sacNetworkScope } from "./figures.js";
+import { santiagoDate, santiagoDayRange, santiagoDayStart, sacNetworkScope } from "./figures.js";
 
 /** La alerta de críticos permite archivar los de más de 7 días. */
 const CRITICAL_ARCHIVE_AFTER_MS = 7 * 24 * 60 * 60_000;
@@ -2232,7 +2232,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       .filter((brand) => brand.active && brand.account.active)
       .map((brand) => {
         const inbound = store.interactions.filter((item) => item.brandId === brand.id && item.direction === "inbound");
-        const dates = inbound.map((item) => item.createdAt.slice(0, 10)).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+        const dates = inbound.map((item) => santiagoDate(item.createdAt)).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
         return {
           brandKey: brand.id,
           brandLabel: brand.name,
@@ -2335,14 +2335,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     };
   });
 
-  /** Excel del mes para METRIQ: el mismo archivo que se descarga desde Reportes (días UTC). */
+  /** Excel del mes para METRIQ: el mismo archivo que se descarga desde Reportes (días de Chile). */
   app.get("/api/integrations/sac-export", async (request, reply) => {
     const query = integrationMonthQuerySchema.parse(request.query);
     const period = monthPeriod(query.month);
     if (query.brandId) await integrationBrands(query.brandId);
     const workbook = await buildInteractionsWorkbook(repository, {
-      from: `${period.from}T00:00:00.000Z`,
-      to: `${period.to}T23:59:59.999Z`,
+      ...santiagoDayRange(period.from, period.to),
       ...(query.brandId ? { brandId: query.brandId } : {}),
     });
     return reply
@@ -4158,7 +4157,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
 
   /**
    * Concordancia de la IA en sombra con las marcas manuales y con las reglas en un mes (días
-   * UTC, como Reportes). Es la evidencia para decidir si la clasificación pasa a contar.
+   * de Chile, como Reportes). Es la evidencia para decidir si la clasificación pasa a contar.
    */
   app.get("/api/ai/agreement", async (request) => {
     const actor = requirePermission(config, request, "metrics.read");
@@ -4173,8 +4172,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const interactions = (await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {
       ...(query.brandId ? { brandId: query.brandId } : {}),
     }))).filter((item) => visible.has(item.brandId)
-      && item.createdAt.slice(0, 10) >= period.from
-      && item.createdAt.slice(0, 10) <= period.to);
+      && santiagoDate(item.createdAt) >= period.from
+      && santiagoDate(item.createdAt) <= period.to);
     return {
       data: {
         month: period.month,
@@ -4808,7 +4807,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
 
   /**
    * Mensajes recibidos del tablero de Clientes: entrantes de clientes visibles entre `from` y `to`
-   * (días UTC, inclusive), por día, cuenta y red. Sin los registros cargados a mano (`planilla`).
+   * (días de Chile, inclusive), por día, cuenta y red. Sin los registros cargados a mano (`planilla`).
    * Mismo acceso que la sección Clientes: `brands.manage` o `metrics.read`.
    */
   /**
@@ -4865,8 +4864,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const snapshot = await repository.snapshotCatalog();
     const brands = filterBrandsForActor(actor, snapshot.brands).filter((brand) => brand.active && brand.account.active);
     const interactions = await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {
-      from: `${query.from}T00:00:00.000Z`,
-      to: `${query.to}T23:59:59.999Z`,
+      ...santiagoDayRange(query.from, query.to),
       excludeSources: ["planilla"],
     }));
     const rows = messageVolumeRows(interactions, new Set(brands.map((brand) => brand.id)), query.from, query.to);

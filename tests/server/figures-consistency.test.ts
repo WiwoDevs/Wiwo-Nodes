@@ -11,7 +11,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type SacFlowApp } from "../../server/app.js";
 import { loadConfig } from "../../server/config.js";
-import { buildInteractionStats, isReceivedMessage, sacNetworkScope, santiagoDayStart } from "../../server/figures.js";
+import { buildInteractionStats, isReceivedMessage, sacNetworkScope, santiagoDate, santiagoDayRange, santiagoDayStart } from "../../server/figures.js";
+import { chileDate, chileDayRange, chileMonth } from "../../src/lib/chile-day.js";
 import { messageVolumeRows } from "../../server/sac-usage.js";
 import { buildSmartDisplay } from "../../server/smart-display.js";
 import type { Brand, Interaction } from "../../server/types.js";
@@ -164,6 +165,20 @@ describe("Regla única de «recibido»", () => {
     expect(santiagoDayStart(NOW).toISOString()).toBe("2026-11-30T03:00:00.000Z");
     expect(santiagoDayStart(new Date("2026-11-30T02:30:00.000Z")).toISOString()).toBe("2026-11-29T03:00:00.000Z");
   });
+
+  it("el tablero de Clientes y Reportes cuentan por día de Chile, también al cambiar la hora", () => {
+    // Un mensaje de las 22:30 de Chile es de ese día, no del siguiente (en UTC ya es el otro día).
+    expect(santiagoDate("2026-12-01T01:30:00.000Z")).toBe("2026-11-30");
+    expect(santiagoDayRange("2026-11-01", "2026-11-30")).toEqual({ from: "2026-11-01T03:00:00.000Z", to: "2026-12-01T02:59:59.999Z" });
+    // Inicio del horario de verano (6/9/2026): la medianoche no existe y el día empieza a la 01:00.
+    expect(santiagoDayRange("2026-09-06", "2026-09-06")).toEqual({ from: "2026-09-06T04:00:00.000Z", to: "2026-09-07T02:59:59.999Z" });
+    // Fin del horario de verano (5/4/2026): el 4 de abril dura 25 horas.
+    expect(santiagoDayRange("2026-04-04", "2026-04-04")).toEqual({ from: "2026-04-04T03:00:00.000Z", to: "2026-04-05T03:59:59.999Z" });
+    // La web usa los mismos días (selector de meses de Reportes, «hoy» del tablero, Excel del mes).
+    expect(chileDate(Date.parse("2026-12-01T01:30:00.000Z"))).toBe("2026-11-30");
+    expect(chileMonth(Date.parse("2026-12-01T01:30:00.000Z"))).toBe("2026-11");
+    expect(chileDayRange("2026-09-06", "2026-09-06")).toEqual(santiagoDayRange("2026-09-06", "2026-09-06"));
+  });
 });
 
 function row(id: string, extra: Partial<WebInteraction> = {}): WebInteraction {
@@ -237,9 +252,10 @@ describe("API: cifras de recibidos en el mismo período", () => {
       "x-sac-role": "admin",
       "x-sac-brand-ids": "*",
     };
-    const today = new Date().toISOString().slice(0, 10);
-    const yearAgo = new Date(Date.now() - 360 * 86_400_000).toISOString().slice(0, 10);
-    const summary = await app.inject({ method: "GET", url: `/api/stats/summary?from=${yearAgo}T00:00:00.000Z&to=${today}T23:59:59.999Z`, headers });
+    const today = santiagoDate(Date.now());
+    const yearAgo = santiagoDate(Date.now() - 360 * 86_400_000);
+    const range = santiagoDayRange(yearAgo, today);
+    const summary = await app.inject({ method: "GET", url: `/api/stats/summary?from=${range.from}&to=${range.to}`, headers });
     const volume = await app.inject({ method: "GET", url: `/api/stats/messages?from=${yearAgo}&to=${today}`, headers });
     expect(summary.statusCode).toBe(200);
     expect(volume.statusCode).toBe(200);

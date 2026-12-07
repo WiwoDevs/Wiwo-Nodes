@@ -1616,7 +1616,7 @@ export async function setBrandSacUsage(brandId: string, channels: SocialPlatform
   if (!response.ok) await throwApiError(response);
 }
 
-/** Mensajes recibidos por día UTC, cuenta y red (tablero de Clientes; sin registros de planilla). */
+/** Mensajes recibidos por día de Chile, cuenta y red (tablero de Clientes; sin registros de planilla). */
 export interface MessageVolumeRow {
   date: string;
   brandId: string;
