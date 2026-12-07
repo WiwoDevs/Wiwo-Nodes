@@ -251,20 +251,20 @@ export function AiAgentView({ onToast, isAdmin = false }: { onToast: (toast: Toa
               <label className="switch-setting">
                 <span className="switch-setting__copy">
                   <strong>La IA responde sola los mensajes directos de {selected.brandName}</strong>
-                  <small>Solo mensajes nuevos desde que se enciende, de las últimas 24 horas. Nunca WhatsApp; los comentarios, solo por privado en los posts elegidos (más abajo). Si una persona del equipo responde en una conversación, la IA no se mete.</small>
+                  <small>Solo mensajes nuevos desde que se enciende, de las últimas 24 horas, en Instagram, Facebook y WhatsApp (los de WiWO Talk). Los comentarios, solo por privado en los posts elegidos (Comentarios a DM). Si una persona del equipo responde en una conversación, la IA no se mete.</small>
                 </span>
                 <input type="checkbox" role="switch" checked={draft.enabled} onChange={(event) => update((agent) => { agent.enabled = event.target.checked; })} disabled={saving || (!selected.agent.enabled && (!overview?.aiReady || !selected.aiAllowed))} />
               </label>
               <fieldset className="ai-agent-channels">
                 <legend>Redes</legend>
-                {(["instagram", "facebook"] as const).map((channel) => (
+                {(selected.channels?.length ? selected.channels : (["instagram", "facebook", "whatsapp"] as const)).map((channel) => (
                   <label key={channel}>
                     <input
                       type="checkbox"
                       checked={draft.channels.includes(channel)}
                       onChange={(event) => update((agent) => { agent.channels = event.target.checked ? [...new Set([...agent.channels, channel])] : agent.channels.filter((item) => item !== channel); })}
                     />
-                    {channel === "instagram" ? "Instagram" : "Facebook"}
+                    {channel === "instagram" ? "Instagram" : channel === "facebook" ? "Facebook" : "WhatsApp"}
                   </label>
                 ))}
               </fieldset>

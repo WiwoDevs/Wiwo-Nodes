@@ -152,12 +152,23 @@ describe("asistente IA por marca", () => {
     const beforeEnabling = message("antes", "2026-11-30T11:00:00.000Z");
     const handedOff = message("traspaso", "2026-11-30T14:30:00.000Z", { metricoolRef: { conversationId: "traspaso", aiAgent: { handoffAt: "2026-11-30T14:31:00.000Z" } } });
     const comment = message("comentario", "2026-11-30T14:00:00.000Z", { type: "comment" });
+    // WhatsApp vinculado directo (Baileys): nunca; WiWO Talk: sí, salvo el historial importado.
     const whatsapp = message("wa", "2026-11-30T14:00:00.000Z", { channel: "whatsapp" });
+    const talk = message("talk", "2026-11-30T14:00:00.000Z", {
+      channel: "whatsapp",
+      metricoolRef: { conversationId: "talk", whatsapp: { provider: "wiwo_talk", lineId: "c1", chatId: "x1" } } as Interaction["metricoolRef"],
+    });
+    const talkHistory = message("talk-historial", "2026-11-30T14:00:00.000Z", {
+      channel: "whatsapp",
+      metricoolRef: { conversationId: "talk-h", whatsapp: { provider: "wiwo_talk", lineId: "c1", chatId: "x2", history: true } } as Interaction["metricoolRef"],
+    });
     const humanReplied = message("persona", "2026-11-30T14:00:00.000Z", {
       audit: [{ id: "x", at: "2026-11-30T14:10:00.000Z", action: "reply_sent", actor: "agent", detail: "" }],
     });
-    const candidates = agentCandidates(agent, [fresh, beforeEnabling, handedOff, comment, whatsapp, humanReplied], now);
-    expect(candidates.map((item) => item.id)).toEqual(["nuevo"]);
+    const candidates = agentCandidates(agent, [fresh, beforeEnabling, handedOff, comment, whatsapp, talk, talkHistory, humanReplied], now);
+    expect(candidates.map((item) => item.id).sort()).toEqual(["nuevo", "talk"]);
+    // Sin WhatsApp marcado en la marca, tampoco WiWO Talk.
+    expect(agentCandidates({ ...agent, channels: ["instagram", "facebook"] }, [talk], now)).toEqual([]);
     expect(agentCandidates({ ...agent, enabled: false }, [fresh], now)).toEqual([]);
   });
 

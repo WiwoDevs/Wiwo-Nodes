@@ -2221,12 +2221,15 @@ export async function setTeamHiddenBrands(email: string, brandIds: string[]): Pr
   return (await response.json() as { data: TeamClientVisibility }).data;
 }
 
+/** Redes donde el asistente responde mensajes directos (WhatsApp, solo por WiWO Talk). */
+export type AiAgentChannel = "instagram" | "facebook" | "whatsapp";
+
 /** Asistente IA por marca (ver server/ai-agent.ts). */
 export interface BrandAiAgentConfig {
   brandId: string;
   enabled: boolean;
   enabledAt?: string;
-  channels: Array<"instagram" | "facebook">;
+  channels: Array<AiAgentChannel>;
   persona: {
     name: string;
     tone: string;
@@ -2269,7 +2272,7 @@ export interface AiAgentsOverview {
   aiReason?: string;
   /** El servidor permite envíos automáticos; si no, el asistente queda en modo práctica. */
   sendsAllowed: boolean;
-  agents: Array<{ brandName: string; accountId: string; aiAllowed: boolean; agent: BrandAiAgentConfig }>;
+  agents: Array<{ brandName: string; accountId: string; aiAllowed: boolean; channels?: AiAgentChannel[]; agent: BrandAiAgentConfig }>;
 }
 
 export type AiAgentPreview =

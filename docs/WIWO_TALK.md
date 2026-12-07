@@ -27,7 +27,7 @@ Cliente ──WhatsApp── WiWO Talk (subcuenta) ──workflow "Customer Repl
   - Solo se responde con texto: adjuntos y citas responden `422 WIWO_TALK_TEXT_ONLY`.
   - Un rechazo explícito de HighLevel (4xx, por ejemplo fuera de la ventana de 24 h de Meta) deja la entrega `failed` con su código.
   - Sin respuesta clara, la entrega queda `uncertain` y se concilia a mano; nunca se reenvía sola.
-- **Sin envío automático.** Como todo WhatsApp: solo sale lo que aprobó una persona (`WHATSAPP_HUMAN_ONLY`), y respeta el ajuste individual de WhatsApp de cada persona.
+- **Envío automático solo del Asistente IA.** Lo envía una persona (respetando su ajuste individual de WhatsApp) o, si la cuenta tiene el Asistente IA encendido con WhatsApp marcado (pedido del usuario, diciembre 2026), la IA con sus mismas reglas de traspaso a una persona. Ningún otro proceso responde solo (`WHATSAPP_HUMAN_ONLY`). La IA queda en modo práctica solo con `SAC_FLOW_DISABLE_OUTBOUND_SENDS`; el número vinculado directo (Baileys) nunca envía solo.
 - **Leído.** Abrir el chat lo marca leído en wiwo.sac y deja la conversación en 0 no leídos en WiWO Talk (`PUT /conversations/:id`).
 
 ## Conectar una subcuenta

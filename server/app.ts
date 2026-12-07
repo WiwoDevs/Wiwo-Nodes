@@ -142,6 +142,8 @@ import {
 } from "./ai-reply-draft.js";
 import {
   AGENT_CHANNELS,
+  AGENT_META_CHANNELS,
+  agentWhatsAppAllowed,
   AgentReplyError,
   AiAgentRunner,
   agentNoticeTexts,
@@ -4152,9 +4154,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // Supervisores y admins ajustan la personalidad, la prueban y deciden si responde sola los DMs.
   // Envía por la ruta de respuesta con el actor de servicio; sin envíos automáticos permitidos en el
   // servidor queda en modo práctica (deja escrito lo que habría respondido). Ver server/ai-agent.ts.
-  const aiAgentCanSend = () => !config.demoMode
+  // WhatsApp (WiWO Talk) no pasa por Metricool: solo manda el interruptor general de envíos.
+  const aiAgentCanSend = (interaction?: Pick<Interaction, "channel">) => !config.demoMode
     && !config.operations.outboundSendsDisabled
-    && !config.operations.metricoolMutationsDisabled
+    && (interaction?.channel === "whatsapp" || !config.operations.metricoolMutationsDisabled)
     && Boolean(config.security.apiKey);
   const aiAllowedForBrand = (brandId: string) => config.ai.brandIds === "all" || config.ai.brandIds.includes(brandId);
   const aiAgentStatus = () => ({
@@ -4184,6 +4187,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           brandName: brand.name,
           accountId: brand.account.id,
           aiAllowed: aiAllowedForBrand(brand.id),
+          // Redes de la cuenta donde el asistente puede responder (las casillas de la pantalla).
+          channels: AGENT_CHANNELS.filter((channel) => brand.account.channels.includes(channel)),
           agent: saved.get(brand.id) ?? defaultAgent(brand),
         })),
       },
@@ -4429,7 +4434,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       const actor = requireRole(config, request, "admin");
       const brands = filterBrandsForActor(actor, (await repository.snapshotCatalog()).brands)
         .filter((brand) => brand.active && brand.account.active)
-        .filter((brand) => brand.account.channels.some((channel) => AGENT_CHANNELS.includes(channel)))
+        .filter((brand) => brand.account.channels.some((channel) => AGENT_META_CHANNELS.includes(channel)))
         .map((brand) => ({ id: brand.id, name: brand.name }))
         .sort((a, b) => a.name.localeCompare(b.name, "es"));
       return { actor, brands };
@@ -5322,7 +5327,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         throw new ApiError(403, "AI_AGENT_SERVICE_ONLY", "Solo el asistente IA interno puede enviar como asistente.");
       }
       const agent = (await repository.listBrandAiAgents()).find((item) => item.brandId === interaction.brandId);
-      if (!agent?.enabled || interaction.type !== "dm" || !AGENT_CHANNELS.includes(interaction.channel) || !agent.channels.includes(interaction.channel)) {
+      if (!agent?.enabled || interaction.type !== "dm" || !AGENT_CHANNELS.includes(interaction.channel) || !agent.channels.includes(interaction.channel)
+        || !agentWhatsAppAllowed(interaction)) {
         throw new ApiError(409, "AI_AGENT_NOT_ENABLED", "El asistente IA no está encendido para esta conversación.");
       }
       if (body.aiAgentNotice) {
@@ -5374,7 +5380,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           "El cortacorriente de envíos está activo; solo se pueden guardar borradores.",
         );
       }
-      if (isWhatsApp && (!body.approvedByHuman || actor.source === "service")) {
+      // El asistente IA de la marca puede responder WhatsApp de WiWO Talk (pedido del usuario,
+      // diciembre 2026), respetando el interruptor general de envíos; nada más envía solo.
+      if (agentSend && talkReference && config.operations.outboundSendsDisabled) {
+        throw new ApiError(423, "OUTBOUND_SENDS_DISABLED", "El cortacorriente de envíos está activo; solo se pueden guardar borradores.");
+      }
+      if (isWhatsApp && !(agentSend && talkReference) && (!body.approvedByHuman || actor.source === "service")) {
         throw new ApiError(
           409,
           "WHATSAPP_HUMAN_ONLY",
