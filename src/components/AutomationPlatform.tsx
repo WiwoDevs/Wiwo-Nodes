@@ -94,7 +94,7 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { ThinkingOrb, OrbLoader, BusyOrb } from "./ThinkingOrb";
 
 export type AutomationSection = "home" | "workflows" | "executions" | "templates" | "credentials";
-export type AutomationHomeDestination = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "interactions" | "accounts";
+export type AutomationHomeDestination = "platform-home" | "automation-executions" | "workflow" | "interactions" | "accounts";
 
 type ToastPayload = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
 type AutomationPlatformProps = {

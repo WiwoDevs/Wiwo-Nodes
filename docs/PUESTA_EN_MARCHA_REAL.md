@@ -81,7 +81,7 @@ su rol. Admin no se edita y la administración (usuarios y roles, credenciales, 
 automático, auditoría) no se puede delegar.
 
 El menú lateral muestra a cada persona solo lo que sus permisos le dejan usar (basta uno):
-Inicio, Bandeja SAC y Gestión DMs/comentarios para todos; **Resumen SAC** y **Reportes** con *Ver
+Inicio, Bandeja SAC y Gestión DMs/comentarios para todos; **Dashboard** y **Reportes** con *Ver
 métricas y cola*; **Configuración** con *Configurar respuestas*;
 **Cuentas** con *Gestionar marcas* o *Ver métricas y cola*; **Automatización**, **Ejecuciones** y
 **Plantillas** con *Editar automatizaciones*; **Credenciales** y **Usuarios** solo Admin. Con los

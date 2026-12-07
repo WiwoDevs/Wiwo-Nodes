@@ -2,19 +2,22 @@
  * Dashboard (pedido del usuario, diciembre 2026: «pasar lo del dashboard de Resumen SAC a algo
  * aparte, agregando lo que hay en Clientes de los mensajes recibidos, que vaya rotando tipo
  * desvanecerse»): sección propia en Operación SAC pensada para una pantalla. Alterna, con un fundido,
- * el Smart Display «SAC en vivo» y el tablero «Mensajes recibidos» de Clientes, cada 20 s. Se puede
+ * el Smart Display «SAC en vivo», el tablero «Mensajes recibidos» de Clientes y la tabla
+ * «Rendimiento por marca» (que vino de Resumen SAC cuando se quitó del menú), cada 20 s. Se puede
  * pausar, elegir una vista, ver en pantalla completa y cambiar entre «En SAC» y «Todas» (vale para
  * las dos). Cada vista se actualiza sola mientras está abierta.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowsIn, ArrowsOut, Pause, Play } from "@phosphor-icons/react";
-import type { BrandAccount } from "../types";
+import type { BrandAccount, BrandPerformance } from "../types";
+import { BrandPerformanceSlide } from "./BrandPerformanceSlide";
 import { ClientsDashboard, type UsageScope } from "./ClientsDashboard";
 import { SmartDisplay } from "./SmartDisplay";
 
 const SLIDES = [
   { id: "live", label: "SAC en vivo" },
   { id: "received", label: "Mensajes recibidos" },
+  { id: "brands", label: "Rendimiento por marca" },
 ] as const;
 
 /** Segundos que se muestra cada vista antes de pasar a la siguiente. */
@@ -24,9 +27,15 @@ const isInactive = (account: BrandAccount) => account.brandActive === false || a
 
 export function LiveDashboardView({
   accounts,
+  brandPerformance = [],
   onOpenAccount,
+  onSelectBrand,
 }: {
   accounts: BrandAccount[];
+  /** Totales por marca de todo el historial (`GET /api/stats`). */
+  brandPerformance?: BrandPerformance[];
+  /** Rendimiento por marca: abrir el cliente en Clientes. */
+  onSelectBrand?: (accountId: string) => void;
   /** Smart Display: abrir los mensajes directos de una cuenta con casos críticos. */
   onOpenAccount?: (accountId: string) => void;
 }) {
@@ -39,6 +48,10 @@ export function LiveDashboardView({
     () => activeAccounts.filter((account) => scope === "all" || Boolean(account.sacChannels?.length)),
     [activeAccounts, scope],
   );
+  const scopedPerformance = useMemo(() => {
+    const ids = new Set(scopedAccounts.flatMap((account) => [account.id, account.brandId].filter((id): id is string => Boolean(id))));
+    return brandPerformance.filter((brand) => ids.has(brand.accountId) || ids.has(brand.brandId));
+  }, [brandPerformance, scopedAccounts]);
 
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -145,6 +158,16 @@ export function LiveDashboardView({
           inert={slide !== 1}
         >
           <ClientsDashboard accounts={scopedAccounts} scope={scope} refreshEveryMs={60_000} />
+        </div>
+        <div
+          className={`live-dashboard__slide${slide === 2 ? " is-active" : ""}`}
+          id="live-dashboard-slide-brands"
+          role="tabpanel"
+          aria-labelledby="live-dashboard-tab-brands"
+          aria-hidden={slide !== 2}
+          inert={slide !== 2}
+        >
+          <BrandPerformanceSlide brands={scopedPerformance} onSelectBrand={onSelectBrand} />
         </div>
       </div>
     </section>

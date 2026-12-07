@@ -3434,6 +3434,15 @@ input[type="search"]::-ms-clear { display: none; }
 }
 .live-dashboard__slide.is-active { opacity: 1; visibility: visible; transition: opacity .9s ease, visibility 0s; }
 .live-dashboard__slide .smart-display { margin-bottom: 0; }
+/* Rendimiento por marca (vino de Resumen SAC, que se quitó del menú; pedido del usuario, diciembre 2026). */
+.brand-performance-slide { display: grid; gap: 14px; margin: 0; padding: 18px; }
+.brand-performance-slide__eyebrow { margin: 0; color: var(--neo-muted-fg); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.brand-performance-slide__header h2 { margin: 2px 0 0; color: var(--neo-fg); font-size: 22px; }
+.brand-performance-slide__scroll { max-height: min(64vh, 620px); overflow: auto; }
+.brand-performance-slide__scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--neo-card); }
+.brand-performance-slide__empty { margin: 0; color: var(--neo-muted-fg); }
+.live-dashboard.is-fullscreen .brand-performance-slide { height: 100%; grid-template-rows: auto minmax(0, 1fr); font-size: 1.1em; }
+.live-dashboard.is-fullscreen .brand-performance-slide__scroll { max-height: none; min-height: 0; }
 @media (prefers-reduced-motion: reduce) {
   .live-dashboard__slide, .live-dashboard__slide.is-active { transition: none; }
   .live-dashboard__progress { animation: none; transform: scaleX(1); opacity: .4; }

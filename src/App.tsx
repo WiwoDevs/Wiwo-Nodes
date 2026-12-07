@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowsClockwise,
   Buildings,
-  ChartLineUp,
   PresentationChart,
   Robot,
   PaperPlaneTilt,
@@ -28,7 +27,6 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AccountsView } from "./components/AccountsView";
-import { DashboardView } from "./components/DashboardView";
 import { ReportsView } from "./components/ReportsView";
 import { InteractionDetailPanel } from "./components/InteractionDetailPanel";
 import { InteractionsView, type InteractionsViewProps } from "./components/InteractionsView";
@@ -132,7 +130,7 @@ const AutomationPlatform = lazy(() =>
   import("./components/AutomationPlatform").then((module) => ({ default: module.AutomationPlatform })),
 );
 
-type ViewId = "platform-home" | "automation-executions" | "workflow" | "dashboard" | "live-dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm";
+type ViewId = "platform-home" | "automation-executions" | "workflow" | "live-dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm";
 type EditorTab = "editor" | "executions" | "evaluations";
 
 /**
@@ -210,7 +208,6 @@ const navigation: Array<{
   { id: "manual-whatsapp", label: "DM WhatsApp", railLabel: "DM Whats­App", icon: WhatsappLogo, group: "Bandejas" },
   { id: "manual-comments", label: "Comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas" },
   { id: "live-dashboard", label: "Dashboard", railLabel: "Dash­board", icon: MonitorPlay, group: "Operación SAC" },
-  { id: "dashboard", label: "Resumen SAC", icon: ChartLineUp, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
   { id: "ai-agent", label: "Asistente IA", railLabel: "Asis­tente IA", icon: Robot, group: "Operación SAC" },
   { id: "comment-dm", label: "Comentarios a DM", railLabel: "Comen­tarios a DM", icon: PaperPlaneTilt, group: "Operación SAC" },
@@ -226,7 +223,6 @@ const navigation: Array<{
  * validar cada acción.
  */
 const VIEW_PERMISSIONS: Partial<Record<ViewId, Permission[]>> = {
-  dashboard: ["metrics.read"],
   "live-dashboard": ["metrics.read"],
   reports: ["metrics.read"],
   workflow: ["workflow.edit", "workflow.publish"],
@@ -256,11 +252,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   },
   "live-dashboard": {
     title: "Dashboard",
-    description: "SAC en vivo y mensajes recibidos, rotando para una pantalla",
-  },
-  dashboard: {
-    title: "Resumen SAC",
-    description: "Volumen, pendientes y tiempos de respuesta por cuenta",
+    description: "SAC en vivo, mensajes recibidos y rendimiento por marca, rotando para una pantalla",
   },
   reports: {
     title: "Reportes",
@@ -2574,28 +2566,12 @@ export function App({ onSignOut, sessionActor }: {
           </Suspense>
         ) : null}
 
-        {view === "dashboard" ? (
-          <div className="content-page">
-            <DashboardView
-              kpis={visibleData.kpis}
-              brandPerformance={visibleData.brandPerformance}
-              recentInteractions={visibleData.recentInteractions}
-              isRefreshing={isRunning}
-              canSync={canSync}
-              canExport={canExport}
-              onRefresh={() => execute("sync")}
-              onExport={exportExcel}
-              onViewAllAccounts={() => { if (canSeeView("accounts")) setView("accounts"); }}
-              onViewAllInteractions={() => setView("interactions")}
-              onSelectBrand={() => { if (canSeeView("accounts")) setView("accounts"); }}
-              onOpenInteraction={openInteractionDetail}
-            />
-          </div>
-        ) : null}
         {view === "live-dashboard" ? (
           <div className="content-page">
             <LiveDashboardView
               accounts={visibleData.accounts}
+              brandPerformance={visibleData.brandPerformance}
+              onSelectBrand={canSeeView("accounts") ? () => setView("accounts") : undefined}
               onOpenAccount={(accountId) => {
                 // Abre los mensajes directos de esa cuenta y la deja elegida (no se cambia sola).
                 manualAccountSettled.current = true;
