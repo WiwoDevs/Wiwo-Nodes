@@ -150,7 +150,7 @@ describe("POST /api/help/ask", () => {
     const app = await makeApp({ SAC_FLOW_AI_ENABLED: "true", BYTEPLUS_API_KEY: "test-key-not-real" }, provider);
     const response = await ask(app, "viewer", "¿Cómo respondo un comentario?");
     expect(response.statusCode).toBe(200);
-    expect(response.json().data).toEqual({ answer: "Ve a **Bandeja SAC** y abre el caso.", source: "ia" });
+    expect(response.json().data).toEqual({ answer: "Ve a **Bandeja SAC** y abre el caso.", source: "ia", sections: [] });
     expect(response.json().meta.externalWrites).toBe(false);
     expect(requests[0]!.system).toContain("- Responder: no");
 

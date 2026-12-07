@@ -1073,9 +1073,24 @@ Informe de un error de la interfaz desde la pantalla de recuperación (`src/comp
 
 ### `POST /api/help/ask`
 
-Asistente de ayuda de wiwo.sac (el orbe de la barra superior), para cualquier sesión (rol `viewer` o superior). Cuerpo `{ messages: Array<{ role: "user" | "assistant", content }>, view? }`: hasta 12 turnos de hasta 2.000 caracteres (12.000 en total), el último de la persona; `view` es el id de la sección abierta. Responde `{ data: { answer, source: "ia" | "guia" }, meta: { externalWrites: false } }`.
+Asistente de ayuda de wiwo.sac (el orbe de la barra superior), para cualquier sesión (rol `viewer` o superior). Cuerpo `{ messages: Array<{ role: "user" | "assistant", content }>, view? }`: hasta 12 turnos de hasta 2.000 caracteres (12.000 en total), el último de la persona; `view` es el id de la sección abierta. Responde `{ data: { answer, source: "ia" | "guia", sections }, meta: { externalWrites: false } }`; `sections` son ids de secciones del menú que la respuesta ofrece abrir (el modelo escribe marcadores `[ir:<id>]`, el servidor los quita del texto y solo acepta ids del menú actual; la web dibuja `Ir a …` solo para las que la sesión puede abrir). La web usa la versión en streaming (abajo); esta queda para clientes simples.
 
 SOLO ORIENTA: no ejecuta acciones, no navega y no ve casos, mensajes ni cifras. `server/help-assistant.ts` arma el prompt con la guía de uso (`SAC_GUIDE`), el rol, los permisos efectivos de la sesión (cada permiso del catálogo con SÍ/no), si es admin y la sección abierta; la conversación se enmascara (`redactPersonalData`) y sale al mismo proveedor de IA (`completeText`, texto libre), sin datos de clientes, por eso no depende de `SAC_FLOW_AI_BRAND_IDS`. Con la IA apagada, las cuatro preguntas sugeridas tienen respuestas escritas según los permisos (`source: "guia"`) y cualquier otra pregunta responde `503 AI_NOT_AVAILABLE`; si el proveedor falla, una sugerida cae a la guía y otra responde `503 AI_HELP_FAILED`. Límite: 30 preguntas por persona cada 10 minutos (`429 HELP_RATE_LIMITED`, en memoria de la API). `400 VALIDATION_ERROR` con una conversación inválida. El registro `help_assistant` lleva sección, turnos, tokens y latencia, nunca la pregunta ni la respuesta. `GET /api/ai/availability` incluye `helpAssistant: "ia" | "guia"`.
+
+### `POST /api/help/stream`
+
+La misma consulta en streaming (Server-Sent Events por POST, como el orbe de WiWO Ops); mismo cuerpo, permisos y límite que `/api/help/ask`. Los errores ANTES de abrir el stream vuelven como JSON con su código real (`400 VALIDATION_ERROR`, `401`, `429 HELP_RATE_LIMITED`, `503 AI_NOT_AVAILABLE` con la IA apagada y una pregunta sin respuesta escrita). Abierto el stream (`Content-Type: text/event-stream`, `retry: 15000`, comentario `: ping` cada 15 s), todo viaja como eventos:
+
+- `inicio` `{ fuente: "ia" | "guia" }`
+- `delta` `{ t }`: un trozo del texto (Markdown simple: párrafos, listas, **negrita**), ya sin marcadores `[ir:…]` (un marcador partido entre trozos se retiene hasta completarse).
+- `fin` `{ fuente, secciones, uso? }`: `secciones` validadas como en `/ask`; `uso` = `{ entrada, salida }` tokens con IA.
+- `error` `{ code, message }`: `AI_HELP_FAILED` o `INTERNAL_ERROR`; si el proveedor falla antes de escribir y la pregunta es una sugerida, en su lugar llega la respuesta de la guía.
+
+Con la IA apagada la respuesta escrita llega en un solo `delta`. Si la persona detiene la respuesta o cierra el panel, la conexión se corta y la generación se cancela (registro `help_assistant_stopped`). La respuesta tiene un tope de 6.000 caracteres. Los registros solo llevan cifras, nunca la pregunta ni la respuesta.
+
+### `POST /api/help/feedback`
+
+Valoración de una respuesta del asistente («¿Te sirvió?»). Rol `viewer` o superior. Cuerpo `{ value: "up" | "down", source: "ia" | "guia", view? }`; responde `204` y solo deja el registro `help_feedback` con el voto, la fuente, la sección y la versión del prompt (`sac-help-v2`). No guarda el texto.
 
 ### `GET /api/ai/availability`
 

@@ -4,6 +4,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
 import "./styles/thinking-orb.css";
+import "./styles/ops-orb.css";
 import "./styles/wiwo-ecosystem.css";
 import { App } from "./App";
 import { AuthGate } from "./components/AuthGate";

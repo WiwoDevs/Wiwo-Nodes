@@ -124,7 +124,9 @@ Detalle completo, riesgos y tabla de síntomas: [WHATSAPP.md](WHATSAPP.md#operac
 
 ## Asistente de wiwo.sac (orbe de ayuda)
 
-- **Qué es:** el orbe de la barra superior abre un asistente que responde cómo se usa wiwo.sac según el rol de cada persona. Solo orienta: no hace cambios ni ve casos.
+- **Qué es:** el botón redondo con el degradado de marca abajo a la derecha (o Ctrl/Cmd+J) abre un asistente que responde cómo se usa wiwo.sac según el rol de cada persona. Solo orienta: no hace cambios ni ve casos; sus botones «Ir a…» solo abren secciones que la persona ya puede ver.
+- **Streaming:** la respuesta llega por `POST /api/help/stream` (Server-Sent Events). Detrás de un proxy, el stream necesita que no se acumule la respuesta: la API ya manda `X-Accel-Buffering: no` y un `: ping` cada 15 s; si las respuestas aparecen de golpe al final, revisa el buffering del proxy. Detener o cerrar el panel corta la generación.
+- **Valoraciones:** cada 👍/👎 deja el registro `help_feedback` (voto, fuente, sección y versión del prompt); sirve para ver qué preguntas responde mal la guía.
 - **Con IA:** usa el mismo proveedor que la clasificación (`SAC_FLOW_AI_ENABLED`, `BYTEPLUS_API_KEY`). No envía datos de clientes, así que no depende de las marcas autorizadas. Cada consulta deja el registro `help_assistant` (tokens y latencia, nunca el texto).
 - **Sin IA:** responde solo las cuatro preguntas sugeridas con respuestas escritas; para el resto dice que la IA está apagada.
 - **Límite:** 30 preguntas por persona cada 10 minutos (se reinicia con la API).

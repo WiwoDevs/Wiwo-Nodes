@@ -575,6 +575,11 @@ export function App({ onSignOut, sessionActor }: {
     const required = VIEW_PERMISSIONS[destination];
     return !required || required.some((permission) => can(navActor, permission));
   }, [navActor]);
+  /** Secciones que el asistente de ayuda puede ofrecer con «Ir a…»: solo las que esta sesión abre. */
+  const helpSections = useMemo(
+    () => navigation.filter((item) => canSeeView(item.id)).map((item) => ({ id: item.id, label: item.label })),
+    [canSeeView],
+  );
   // Los plazos de Meta vencen solos: un reloj por minuto recalcula los contadores "en plazo".
   const minuteTick = useMinuteTick();
   // Por atender en plazo, igual que el Inicio: lo vencido ya no es trabajo del día y la Bandeja lo
@@ -2874,6 +2879,8 @@ export function App({ onSignOut, sessionActor }: {
         viewTitle={page.title}
         hidden={detailPresentation === "panel" && (Boolean(selectedInteractionDetail) || isLoadingDetail)}
         liftAbove={isManualView(view) ? ".manual-inbox-composer" : undefined}
+        sections={helpSections}
+        onNavigate={(destination) => void navigateToView(destination as ViewId)}
       />
 
       <ConfirmHost />

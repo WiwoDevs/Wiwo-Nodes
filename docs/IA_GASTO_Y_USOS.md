@@ -38,7 +38,7 @@ Al abrir un caso abierto en la **Bandeja** o en **Gestión DMs/comentarios**, el
 
 ### Asistente de wiwo.sac
 
-El orbe de la barra superior abre un asistente, como el de WiwoMetriQ, que responde cómo se usa wiwo.sac: dónde está cada función, qué permite el rol de quien pregunta y qué significa cada estado. Tiene preguntas sugeridas y sabe en qué sección está la persona. **Solo orienta**: no hace cambios, no envía mensajes y no ve casos ni clientes; a la IA solo le llegan la guía de uso, el rol, los permisos y la pregunta (con datos personales enmascarados si alguien los pega). Con la IA apagada, responde las preguntas sugeridas con respuestas escritas.
+El orbe de abajo a la derecha (Ctrl/Cmd+J) abre un asistente, rehecho como el de WiWO Ops, que responde cómo se usa wiwo.sac: dónde está cada función, qué permite el rol de quien pregunta y qué significa cada estado. Tiene preguntas sugeridas y sabe en qué sección está la persona. **Solo orienta**: no hace cambios, no envía mensajes y no ve casos ni clientes; a la IA solo le llegan la guía de uso, el rol, los permisos y la pregunta (con datos personales enmascarados si alguien los pega). Con la IA apagada, responde las preguntas sugeridas con respuestas escritas. La respuesta llega en streaming y se puede detener: lo que no se genera no se cobra.
 
 **Costo:** cada pregunta usa unos 2.800 tokens de entrada (sobre todo la guía) y unos 200 de salida, en 2 a 3 segundos: unos **USD 0,001 por pregunta** en hora punta, o **USD 1,10 por cada 1.000 preguntas**. Hay un límite de 30 preguntas por persona cada 10 minutos.
 

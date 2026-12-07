@@ -128,7 +128,11 @@ import {
   HelpAssistantError,
   HelpRateLimiter,
   helpRequestSchema,
+  helpFeedbackSchema,
+  HELP_PROMPT_VERSION,
+  streamHelpAssistant,
   offlineHelpAnswer,
+  offlineHelpSections,
 } from "./help-assistant.js";
 import { isMetricoolContentUnavailable } from "./metricool-content.js";
 import { createAiProvider, type AiProvider } from "./ai-provider.js";
@@ -4222,32 +4226,32 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   const helpRateLimiter = new HelpRateLimiter();
+  /** Quién pregunta, como lo ve el asistente: rol, permisos efectivos y si es admin. */
+  const helpActorOf = (actor: ActorContext) => ({
+    role: actor.role,
+    roleName: actor.roleName ?? actor.role,
+    permissions: PERMISSION_KEYS.filter((permission) => actorCan(actor, permission)),
+    masterAdmin: actor.role === "admin",
+  });
+  const AI_HELP_OFF_MESSAGE = "El asistente con IA está apagado en este servidor. Prueba con las preguntas sugeridas o consulta a un Admin.";
+
   app.post("/api/help/ask", async (request) => {
     const actor = requireRole(config, request, "viewer");
     const body = helpRequestSchema.parse(request.body ?? {});
     if (!helpRateLimiter.take(actor.userId)) {
       throw new ApiError(429, "HELP_RATE_LIMITED", "Alcanzaste el límite de consultas. Intenta nuevamente en unos minutos.");
     }
-    const helpActor = {
-      role: actor.role,
-      roleName: actor.roleName ?? actor.role,
-      permissions: PERMISSION_KEYS.filter((permission) => actorCan(actor, permission)),
-      masterAdmin: actor.role === "admin",
-    };
+    const helpActor = helpActorOf(actor);
     const question = body.messages.at(-1)!.content;
     const offline = offlineHelpAnswer(question, helpActor);
     const meta = { ...apiMeta(config), externalWrites: false };
     if (!aiProviderState.ready) {
-      if (offline) return { data: { answer: offline, source: "guia" as const }, meta };
-      throw new ApiError(
-        503,
-        "AI_NOT_AVAILABLE",
-        "El asistente con IA está apagado en este servidor. Prueba con las preguntas sugeridas o consulta a un Admin.",
-      );
+      if (offline) return { data: { answer: offline, source: "guia" as const, sections: offlineHelpSections(question) }, meta };
+      throw new ApiError(503, "AI_NOT_AVAILABLE", AI_HELP_OFF_MESSAGE);
     }
     const startedAt = Date.now();
     try {
-      const { answer, usage } = await askHelpAssistant(body.messages, helpActor, body.view, aiProviderState.provider);
+      const { answer, sections, usage } = await askHelpAssistant(body.messages, helpActor, body.view, aiProviderState.provider);
       // Solo cifras: ni la pregunta ni la respuesta van al registro.
       request.log.info({
         event: "help_assistant",
@@ -4258,13 +4262,137 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         outputTokens: usage.outputTokens,
         ms: Date.now() - startedAt,
       }, "Consulta al asistente de ayuda.");
-      return { data: { answer, source: "ia" as const }, meta };
+      return { data: { answer, source: "ia" as const, sections }, meta };
     } catch (error) {
       if (!(error instanceof HelpAssistantError)) throw error;
       request.log.warn({ event: "help_assistant_failed", by: actor.userId }, "El asistente de ayuda no respondió.");
-      if (offline) return { data: { answer: offline, source: "guia" as const }, meta };
+      if (offline) return { data: { answer: offline, source: "guia" as const, sections: offlineHelpSections(question) }, meta };
       throw new ApiError(503, "AI_HELP_FAILED", "El asistente no pudo responder en este momento. Puedes volver a intentar.");
     }
+  });
+
+  /**
+   * El asistente en streaming (Server-Sent Events por POST), con el contrato del orbe de WiWO Ops:
+   * los errores ANTES de abrir el stream vuelven como JSON con su código HTTP real (400, 401, 429,
+   * 503); una vez abierto todo viaja como eventos: `inicio`, `delta` (texto), `fin` (fuente,
+   * secciones validadas, consumo) o `error`. Un comentario `: ping` cada 15 s mantiene la conexión a
+   * través de proxies, y si la persona se va (cierra o detiene) se corta la generación para no gastar
+   * tokens en una respuesta que nadie lee.
+   */
+  app.post("/api/help/stream", async (request, reply) => {
+    const actor = requireRole(config, request, "viewer");
+    const body = helpRequestSchema.parse(request.body ?? {});
+    if (!helpRateLimiter.take(actor.userId)) {
+      throw new ApiError(429, "HELP_RATE_LIMITED", "Alcanzaste el límite de consultas. Intenta nuevamente en unos minutos.");
+    }
+    const helpActor = helpActorOf(actor);
+    const question = body.messages.at(-1)!.content;
+    const offline = offlineHelpAnswer(question, helpActor);
+    if (!aiProviderState.ready && !offline) throw new ApiError(503, "AI_NOT_AVAILABLE", AI_HELP_OFF_MESSAGE);
+
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+      "X-Request-Id": request.id,
+    });
+    const send = (event: string, data: unknown) => {
+      if (!raw.writableEnded && !raw.destroyed) raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    raw.write("retry: 15000\n\n");
+    const ping = setInterval(() => {
+      if (!raw.writableEnded && !raw.destroyed) raw.write(": ping\n\n");
+    }, 15_000);
+    ping.unref?.();
+    // Se escucha el cierre de la RESPUESTA: el de la petición llega en un POST apenas se termina de
+    // leer el cuerpo y cortaría todas las respuestas.
+    const abort = new AbortController();
+    raw.on("close", () => {
+      clearInterval(ping);
+      if (!raw.writableEnded) abort.abort();
+    });
+    const finish = () => {
+      clearInterval(ping);
+      if (!raw.writableEnded) raw.end();
+    };
+
+    if (!aiProviderState.ready) {
+      send("inicio", { fuente: "guia" });
+      send("delta", { t: offline });
+      send("fin", { fuente: "guia", secciones: offlineHelpSections(question) });
+      finish();
+      return;
+    }
+
+    send("inicio", { fuente: "ia" });
+    const startedAt = Date.now();
+    let streamed = 0;
+    try {
+      const { sections, usage } = await streamHelpAssistant(
+        body.messages,
+        helpActor,
+        body.view,
+        aiProviderState.provider,
+        (text) => {
+          streamed += text.length;
+          send("delta", { t: text });
+        },
+        abort.signal,
+      );
+      // Solo cifras: ni la pregunta ni la respuesta van al registro.
+      request.log.info({
+        event: "help_assistant",
+        by: actor.userId,
+        view: body.view,
+        turns: body.messages.length,
+        streamed: true,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        ms: Date.now() - startedAt,
+      }, "Consulta al asistente de ayuda.");
+      send("fin", { fuente: "ia", secciones: sections, uso: { entrada: usage.inputTokens, salida: usage.outputTokens } });
+    } catch (error) {
+      if (abort.signal.aborted) {
+        request.log.info({ event: "help_assistant_stopped", by: actor.userId, ms: Date.now() - startedAt }, "La persona detuvo la respuesta del asistente.");
+      } else {
+        request.log.warn({ event: "help_assistant_failed", by: actor.userId, streamed: streamed > 0 }, "El asistente de ayuda no respondió.");
+        // Sin texto enviado todavía, la respuesta escrita (si la hay) reemplaza al error.
+        if (!streamed && offline) {
+          send("delta", { t: offline });
+          send("fin", { fuente: "guia", secciones: offlineHelpSections(question) });
+        } else {
+          send("error", {
+            code: error instanceof HelpAssistantError ? "AI_HELP_FAILED" : "INTERNAL_ERROR",
+            message: streamed
+              ? "La respuesta se cortó antes de terminar. Puedes volver a preguntar."
+              : "El asistente no pudo responder en este momento. Puedes volver a intentar.",
+          });
+        }
+      }
+    } finally {
+      finish();
+    }
+  });
+
+  /** «¿Te sirvió?» de cada respuesta: solo el valor, la fuente y la sección van al registro. */
+  app.post("/api/help/feedback", async (request, reply) => {
+    const actor = requireRole(config, request, "viewer");
+    const body = helpFeedbackSchema.parse(request.body ?? {});
+    if (helpRateLimiter.take(`feedback:${actor.userId}`)) {
+      request.log.info({
+        event: "help_feedback",
+        by: actor.userId,
+        value: body.value,
+        source: body.source,
+        view: body.view,
+        prompt: HELP_PROMPT_VERSION,
+      }, "Valoración del asistente de ayuda.");
+    }
+    return reply.code(204).send();
   });
 
   // ── Asistente IA por marca (pedido del usuario, noviembre 2026) ───────────────────────────
