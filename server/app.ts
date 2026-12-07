@@ -1895,6 +1895,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    */
   const INBOX_CONTACTS_CACHE_MS = 10_000;
   const inboxContactsCache = new Map<string, { at: number; contacts: Promise<ReturnType<typeof groupInboxContacts>> }>();
+  /**
+   * Historial operativo completo por alcance, para los críticos abiertos sin límite de antigüedad
+   * (alerta de la barra y Smart Display). Se comparte por unos segundos y se descarta con cada
+   * cambio de la bandeja, igual que la lista de contactos.
+   */
+  const operationalHistoryCache = new Map<string, { at: number; interactions: Promise<Interaction[]> }>();
+  const cachedOperationalHistory = (filters: InteractionFilters) => {
+    const key = JSON.stringify(filters);
+    const now = Date.now();
+    const cached = operationalHistoryCache.get(key);
+    if (cached && now - cached.at < INBOX_CONTACTS_CACHE_MS) return cached.interactions;
+    const interactions = repository.listInteractions(filters);
+    operationalHistoryCache.set(key, { at: now, interactions });
+    interactions.catch(() => operationalHistoryCache.delete(key));
+    for (const [entryKey, entry] of operationalHistoryCache) {
+      if (now - entry.at >= INBOX_CONTACTS_CACHE_MS) operationalHistoryCache.delete(entryKey);
+    }
+    return interactions;
+  };
   const cachedInboxContacts = (filters: InteractionFilters) => {
     const key = JSON.stringify(filters);
     const now = Date.now();
@@ -1915,7 +1934,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * aleatorio evita que un reinicio de la API repita una revisión anterior.
    */
   const inboxRevision = () => inboxChanges.revision();
-  inboxChanges.onBump(() => inboxContactsCache.clear());
+  inboxChanges.onBump(() => {
+    inboxContactsCache.clear();
+    operationalHistoryCache.clear();
+  });
   const REVISION_NEUTRAL_PATHS = /^\/api\/(auth\/|session(\?|$))/;
   /** Escrituras que terminaron sin cambiar nada (p. ej. una lectura en vivo sin mensajes nuevos). */
   const unchangedRequests = new WeakSet<FastifyRequest>();
@@ -3744,15 +3766,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.get("/api/inbox/critical", async (request) => {
     const actor = requireRole(config, request, "viewer");
     const snapshot = await repository.snapshotCatalog();
-    const now = new Date();
-    const interactions = await repository.listInteractions(operationalInteractionFilters(actor, snapshot.brands, {
-      from: new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString(),
-      to: now.toISOString(),
-    }));
+    const interactions = await cachedOperationalHistory(operationalInteractionFilters(actor, snapshot.brands, {}));
     const cases = openCriticalCases({
       brands: filterBrandsForActor(actor, snapshot.brands),
       interactions: actor.whatsappEnabled === false ? interactions.filter((item) => item.channel !== "whatsapp") : interactions,
-      now,
     });
     return { data: cases, meta: { ...apiMeta(config), total: cases.length } };
   });
@@ -4649,8 +4666,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       to: now.toISOString(),
       excludeSources: ["planilla"],
     }));
+    // Críticos sin límite de antigüedad: el historial operativo completo (compartido con la alerta).
+    const criticalInteractions = await cachedOperationalHistory(operationalInteractionFilters(actor, snapshot.brands, {}));
     return {
-      data: buildSmartDisplay({ brands, allBrands: visible, interactions, from, to: now, now }),
+      data: buildSmartDisplay({ brands, allBrands: visible, interactions, criticalInteractions, from, to: now, now }),
       meta: { ...apiMeta(config), scope: query.scope, period: query.period },
     };
   });

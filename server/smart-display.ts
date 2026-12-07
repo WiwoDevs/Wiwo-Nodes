@@ -117,7 +117,7 @@ export interface SmartDisplayData {
   answered: { total: number; dms: number; comments: number };
   themes: Record<"comments" | "dms", Record<SmartTheme, number>>;
   critical: {
-    /** Conversaciones con un crítico abierto (últimos 7 días). */
+    /** Conversaciones con un crítico abierto (sin límite de antigüedad). */
     total: number;
     dms: number;
     comments: number;
@@ -146,18 +146,16 @@ export interface OpenCriticalCase {
 /**
  * Alerta de críticos (pedido del usuario, diciembre 2026: «una alerta que parpadee y que no se vaya
  * hasta que los mensajes se hayan respondido», para todos y todas las cuentas): los mismos críticos
- * abiertos del Smart Display (palabra gatillo, últimos 7 días, uno por conversación, el más
- * reciente), de las cuentas visibles y activas, sin registros a mano ni historial importado. Un
- * caso deja de estar aquí en cuanto alguien lo responde o lo resuelve. Del más reciente al más antiguo.
+ * abiertos del Smart Display (palabra gatillo, uno por conversación, el más reciente), de las
+ * cuentas visibles y activas, sin registros a mano ni historial importado. Sin límite de antigüedad
+ * (pedido del usuario, diciembre 2026: «que siga hasta que alguien lo responda»): un caso deja de
+ * estar aquí solo cuando alguien lo responde o lo resuelve. Del más reciente al más antiguo.
  */
-export function openCriticalCases(input: { brands: Brand[]; interactions: Interaction[]; now?: Date }): OpenCriticalCase[] {
-  const now = input.now ?? new Date();
+export function openCriticalCases(input: { brands: Brand[]; interactions: Interaction[] }): OpenCriticalCase[] {
   const brands = new Map(input.brands.filter((brand) => brand.active && brand.account.active).map((brand) => [brand.id, brand]));
-  const since = now.getTime() - 7 * 24 * 60 * 60_000;
   const latest = new Map<string, { item: Interaction; trigger: string }>();
   for (const item of input.interactions) {
     if (!brands.has(item.brandId) || item.source === "planilla" || isImportedHistory(item)) continue;
-    if (Date.parse(item.createdAt) < since) continue;
     const trigger = criticalReasonOf(item);
     if (!trigger) continue;
     const key = `${item.accountId}:${conversationKey(item)}`;
@@ -182,12 +180,15 @@ export function openCriticalCases(input: { brands: Brand[]; interactions: Intera
 /**
  * Cifras del Smart Display. `brands` son las cuentas visibles del alcance (ya filtradas por En SAC
  * si corresponde); `interactions` las de esas cuentas. Los temas cuentan lo recibido en el período;
- * los críticos, lo que sigue abierto (de los últimos 7 días, aunque sea de antes del período).
+ * los críticos, todo lo que sigue abierto, sin límite de antigüedad (`criticalInteractions`: el
+ * historial operativo completo de esas cuentas; sin él se usan `interactions`).
  */
 export function buildSmartDisplay(input: {
   brands: Brand[];
   allBrands: Brand[];
   interactions: Interaction[];
+  /** Historial completo para los críticos abiertos (sin límite de antigüedad). */
+  criticalInteractions?: Interaction[];
   from: Date;
   to: Date;
   now?: Date;
@@ -207,12 +208,16 @@ export function buildSmartDisplay(input: {
     themes[item.type === "dm" ? "dms" : "comments"][themeOf(item)] += 1;
   }
 
-  // Críticos abiertos de los últimos 7 días: uno por conversación (el más reciente). Lo respondido o
-  // resuelto no se muestra.
-  const since = now.getTime() - 7 * 24 * 60 * 60_000;
+  // Críticos abiertos, sin límite de antigüedad: uno por conversación (el más reciente). Lo
+  // respondido o resuelto no se muestra.
+  const criticalInbound = input.criticalInteractions
+    ? input.criticalInteractions.filter((item) => brandIds.has(item.brandId)
+      && item.direction === "inbound"
+      && item.source !== "planilla"
+      && !isImportedHistory(item))
+    : inbound;
   const detections = new Map<string, { item: Interaction; trigger: string }>();
-  for (const item of inbound) {
-    if (Date.parse(item.createdAt) < since) continue;
+  for (const item of criticalInbound) {
     const trigger = criticalReasonOf(item);
     if (!trigger) continue;
     const key = `${item.accountId}:${conversationKey(item)}`;

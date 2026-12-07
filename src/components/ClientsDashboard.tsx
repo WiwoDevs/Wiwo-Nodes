@@ -73,7 +73,10 @@ export function ClientsDashboard({
   scope,
   totalsAccounts,
   onTotalsChange,
+  refreshEveryMs,
 }: {
+  /** Vuelve a leer el período cada tanto (Dashboard en pantalla), sin mostrar la carga otra vez. */
+  refreshEveryMs?: number;
   /** Cuentas que entran en el tablero (ya filtradas por uso y por cuenta de Metricool). */
   accounts: BrandAccount[];
   scope: UsageScope;
@@ -91,6 +94,14 @@ export function ClientsDashboard({
   const [loadedRange, setLoadedRange] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    if (!refreshEveryMs) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setRefreshTick((tick) => tick + 1);
+    }, refreshEveryMs);
+    return () => window.clearInterval(timer);
+  }, [refreshEveryMs]);
 
   const range = periodRange(mode, day, month, rangeFrom, rangeTo);
   const rangeKey = range ? `${range.from}|${range.to}` : null;
@@ -112,7 +123,7 @@ export function ClientsDashboard({
     return () => abort.abort();
     // rangeKey resume el período: el objeto range cambia en cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rangeKey]);
+  }, [rangeKey, refreshTick]);
 
   /** Redes que cuentan por cuenta: con «En SAC», solo las marcadas. */
   const countedChannels = useMemo(() => new Map(accounts.map((account) => [
