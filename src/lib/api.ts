@@ -2431,7 +2431,8 @@ export interface SmartDisplayData {
     total: number;
     dms: number;
     comments: number;
-    accounts: Array<{ brandId: string; accountId: string; name: string; dms: number; comments: number; latestAt: string }>;
+    /** Cuentas con críticos abiertos y las palabras que los dispararon (funa, demanda…). */
+    accounts: Array<{ brandId: string; accountId: string; name: string; dms: number; comments: number; triggers: string[]; latestAt: string }>;
   };
   generatedAt: string;
 }

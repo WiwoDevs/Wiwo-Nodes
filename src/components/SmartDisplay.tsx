@@ -6,13 +6,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowsOut, ArrowsIn, ChatCircleText, ChatsCircle, Siren, CheckCircle } from "@phosphor-icons/react";
-import { getSmartDisplay, type SmartDisplayData, type SmartTheme } from "../lib/api";
+import { getSmartDisplay, INBOX_STREAM_URL, type SmartDisplayData, type SmartTheme } from "../lib/api";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 const THEMES: Array<{ id: SmartTheme; label: string; hint: string }> = [
-  { id: "social", label: "Social", hint: "Funas, polémicas, denuncias públicas" },
+  { id: "social", label: "Social", hint: "Funas, boicots, denuncias públicas, discriminación" },
   { id: "reclamo", label: "Reclamos", hint: "Quejas y mensajes negativos" },
-  { id: "sensible", label: "Sensibles", hint: "Legal, pagos, fraude, salud, datos personales" },
+  { id: "sensible", label: "Sensibles", hint: "Demandas, Sernac, estafas, amenazas, pagos, salud" },
   { id: "general", label: "Generales", hint: "Producto, precios, stock, despacho, tiendas" },
   { id: "positivo", label: "Positivos", hint: "Saludos y agradecimientos" },
   { id: "menciones", label: "Menciones y archivos", hint: "Menciones en historias, reacciones, fotos sin texto" },
@@ -26,6 +26,7 @@ const PERIODS = [
 ] as const;
 
 const formatCount = (value: number) => new Intl.NumberFormat("es-CL").format(value);
+
 
 /** Detalle del mosaico «Mensajes respondidos»: qué parte de lo recibido ya tiene respuesta. */
 function answeredDetail(data: SmartDisplayData): string {
@@ -63,6 +64,42 @@ export function SmartDisplay({ onOpenAccount }: { onOpenAccount?: (accountId: st
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  // Cada cambio de la bandeja (mensaje nuevo, respuesta, resolución) llega por el aviso en vivo del
+  // servidor (solo la revisión, nunca datos de casos): se recalcula a los pocos segundos.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    let source: EventSource | null = null;
+    let pending: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(() => void loadRef.current(), 3_000);
+    };
+    const open = () => {
+      if (source || document.visibilityState !== "visible") return;
+      source = new EventSource(INBOX_STREAM_URL);
+      source.addEventListener("revision", schedule);
+    };
+    const close = () => {
+      source?.close();
+      source = null;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        open();
+        void loadRef.current();
+      } else close();
+    };
+    open();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(pending);
+      document.removeEventListener("visibilitychange", onVisibility);
+      close();
+    };
+  }, []);
 
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement === rootRef.current);
@@ -165,7 +202,7 @@ export function SmartDisplay({ onOpenAccount }: { onOpenAccount?: (accountId: st
                   </span>
                   <span className="smart-display__account-copy">
                     <strong>{row.name}</strong>
-                    <small>Último {age(row.latestAt, now)}</small>
+                    <small>{row.triggers.join(", ")} · último {age(row.latestAt, now)}</small>
                   </span>
                   <span className="smart-display__account-counts">
                     {row.dms ? <em><ChatsCircle size={14} weight="bold" aria-hidden="true" /> {row.dms} DM{row.dms === 1 ? "" : "s"}</em> : null}
