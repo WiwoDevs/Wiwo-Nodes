@@ -55,7 +55,7 @@ export function isSocialText(text: string): boolean {
 const RECLAMO_PATTERNS = [
   /\bpesim/, /\bel peor\b|\bde lo peor\b|\blos peores\b/, /\bmal servicio\b|\bmala atencion\b|\bpesima atencion\b/,
   /\bno (me )?(han|ha) (dado|respondido|contestado|llegado|devuelto|solucionado|resuelto)/, /\bno (me )?(contesta|contestan|responde|responden)\b/,
-  /\bnadie (me )?(responde|contesta|ayuda|soluciona)/, /\bsin (respuesta|solucion)\b/, /\bdias habiles\b/, /\breclam/, /\bqueja/,
+  /\bnadie (me )?(responde|contesta|ayuda|soluciona)/, /\bsin (respuesta|solucion)\b/, /\b(?:pasaron|han pasado|pasado|van|llevo|llevamos|mas de|ya son)\s+(?:\w+\s+){0,2}dias habiles\b/, /\breclam/, /\bqueja/,
   /\bdecepcion/, /\bno se han puesto en contacto\b/, /\btodavia no (me )?(llega|llego|responden)/, /\breembols/, /\bdevolucion/,
 ];
 

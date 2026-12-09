@@ -53,6 +53,25 @@ const NEGATIVE_PATTERNS = [
   /\bno (?:me )?(?:llego|llegó|responden)/,
 ];
 
+/**
+ * Fórmulas de cortesía con «molestar» que no son enojo: «los molesto para consultar», «disculpe la
+ * molestia», «sin ánimo de molestar», «si no es molestia». Se quitan antes de buscar tono negativo
+ * (reporte del usuario, diciembre 2026: «Los molesto para hacerles una consulta» salía como reclamo).
+ */
+const COURTESY_BOTHER = [
+  /\b(?:disculp\w*|perdon\w*|lamento|siento|excus\w*)\s+(?:(?:por|de)\s+)?(?:la|las|tanta|tantas|esta|estas|cualquier)?\s*molestias?\b/g,
+  /\b(?:me\s+)?(?:los|las|lo|la|te|le|les)\s+molesto\b/g,
+  /\bmolestar(?:te|l[oae]s?|les)?\b/g,
+  /\bno\s+(?:es|sera|fue)\s+(?:ninguna\s+|mucha\s+)?molestia\b/g,
+];
+
+/** El texto suena enojado o a reclamo según las reglas (sin las fórmulas de cortesía). */
+export function soundsNegative(text: string): boolean {
+  let value = normalized(text);
+  for (const pattern of COURTESY_BOTHER) value = value.replace(pattern, " ");
+  return NEGATIVE_PATTERNS.some((pattern) => pattern.test(value));
+}
+
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 const NON_ACTIONABLE_CONTENT_REASON = "NON_ACTIONABLE_CONTENT";
 
@@ -87,7 +106,7 @@ function classify(interaction: Interaction): {
   const existing = canonical(interaction.category);
   const intent = matched?.intent || (existing && existing !== "sin_clasificar" ? existing : "otro");
   const negative = interaction.sentiment === "negative"
-    || NEGATIVE_PATTERNS.some((pattern) => pattern.test(text))
+    || soundsNegative(text)
     || HUMAN_INTENTS.has(intent);
   const sentiment: Sentiment = negative ? "negative" : interaction.sentiment;
   const confidence = matched
@@ -101,6 +120,15 @@ function classify(interaction: Interaction): {
         ? "medium"
         : "low";
   return { intent, sentiment, confidence, risk };
+}
+
+/**
+ * El tono negativo de un mensaje solo lo ponen estas reglas (Metricool y WhatsApp llegan
+ * neutros) y, una vez puesto, se arrastra. Dice si las reglas actuales lo seguirían marcando
+ * negativo, mirando solo el texto y la categoría, para corregir lo que una regla anterior marcó mal.
+ */
+export function ruleWouldMarkNegative(interaction: Interaction): boolean {
+  return classify({ ...interaction, sentiment: "neutral" }).sentiment === "negative";
 }
 
 export function conversationKey(interaction: Interaction): string {

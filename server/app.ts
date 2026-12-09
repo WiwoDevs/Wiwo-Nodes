@@ -242,6 +242,7 @@ import {
   evaluateSacInteraction,
   processSacInteractions,
   reconcileConversationResponses,
+  ruleWouldMarkNegative,
 } from "./sac-automation.js";
 import { queueEligibleAutoReplies } from "./auto-reply-outbox.js";
 import { registerAutomationRoutes } from "./automation-routes.js";
@@ -1296,6 +1297,32 @@ async function autoLinkMetricoolCatalog(
  * Precarga la marca «En SAC» (server/sac-usage.ts) la primera vez: solo si ninguna cuenta la tiene
  * y hay cuentas que calzan por nombre y red. Después solo la cambia un admin principal en Clientes.
  */
+/**
+ * Corrige, una vez por arranque, el tono negativo que una regla anterior puso mal (reporte del
+ * usuario, diciembre 2026: «Los molesto para hacerles una consulta» quedaba como Reclamo y Alta).
+ * Solo toca mensajes entrantes que el protocolo clasificó (auditoría `classified` del flujo) y que
+ * las reglas actuales ya no marcarían negativos; los vuelve a neutral sin cambiar su estado ni su
+ * versión. Lo que una persona decidió no pasa por aquí: el tono solo lo ponen las reglas.
+ */
+async function repairRuleSentiment(repository: SacFlowRepository): Promise<number> {
+  const needsRepair = (interaction: Interaction) => interaction.direction === "inbound"
+    && interaction.sentiment === "negative"
+    && interaction.audit.some((entry) => entry.action === "classified" && entry.actor === "workflow")
+    && !ruleWouldMarkNegative(interaction);
+  const ids = (await repository.listInteractions({ sentiment: "negative" })).filter(needsRepair).map((interaction) => interaction.id);
+  if (!ids.length) return 0;
+  const wanted = new Set(ids);
+  return repository.mutateInteractions(ids, (store) => {
+    let fixed = 0;
+    for (const interaction of store.interactions) {
+      if (!wanted.has(interaction.id) || !needsRepair(interaction)) continue;
+      interaction.sentiment = "neutral";
+      fixed += 1;
+    }
+    return fixed;
+  });
+}
+
 async function seedSacUsage(repository: SacFlowRepository): Promise<SacUsageSeedPlan | undefined> {
   const catalog = await repository.snapshotCatalog();
   if (!shouldSeedSacUsage(catalog)) {
@@ -1810,6 +1837,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // En live, las marcas de ejemplo no deben verse ni contar como cuentas sin conectar.
   const retiredDemoBrands = await retireDemoSeedBrands(config, repository);
   const sacUsageSeed = await seedSacUsage(repository);
+  const repairedSentiments = await repairRuleSentiment(repository);
   // Cuentas «En SAC» para acotar a los agentes: en memoria (60 s) para no sumar una lectura del
   // almacén a cada pedido; se refresca al marcar, importar o conectar cuentas.
   let sacScopeCache: { at: number; all: string[]; inSac: Set<string> } | undefined;
@@ -1849,6 +1877,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       marked: sacUsageSeed.matches.length,
       unmatched: sacUsageSeed.unmatched.map((item) => `${item.cliente} (${item.redes.join(", ")}): ${item.motivo === "sin_cuenta" ? "sin cuenta" : "red no conectada"}`),
     }, "Marca «En SAC» precargada en Clientes.");
+  }
+  if (repairedSentiments) {
+    app.log.info({ event: "rule_sentiment_repaired", count: repairedSentiments }, "Tono negativo corregido en mensajes que ya no son reclamo.");
   }
   // Números de WhatsApp: estado vivo (QR, código, señal del worker) en memoria de este proceso.
   const whatsappLines = new WhatsAppLineService(repository, { demoMode: config.demoMode });
