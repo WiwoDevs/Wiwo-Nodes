@@ -572,7 +572,9 @@ function mapStatus(interaction: ApiInteraction): InteractionStatus {
  */
 function mapPriority(interaction: ApiInteraction): InteractionPriority {
   if (interaction.critical) return "urgent";
-  if (interaction.theme === "reclamo" || interaction.sentiment === "negative" || interaction.category === "reclamo") return "high";
+  // El tema (servidor) ya reúne tono negativo, categoría reclamo y la opinión de la IA.
+  if (interaction.theme) return interaction.theme === "reclamo" ? "high" : "normal";
+  if (interaction.sentiment === "negative" || interaction.category === "reclamo") return "high";
   return "normal";
 }
 
