@@ -38,7 +38,9 @@ import {
   listAiAgents,
   previewAiAgent,
   saveAiAgent,
+  suggestAiAgentPersona,
   type AgentDataField,
+  type AiAgentPersonaSuggestion,
   type AiAgentPreview,
   type AiAgentsOverview,
   type BrandAiAgentConfig,
@@ -71,6 +73,62 @@ const minutes = (value: string, max: number) => Math.min(max, Math.max(0, Math.r
 const clip = (value: string, size: number) => (value.length > size ? `${value.slice(0, size).trimEnd()}…` : value);
 
 /** Una fila del acordeón de ajustes: ícono, título, resumen en una línea y su contenido. */
+/** Propuesta de personalidad de la IA: lo de ahora al lado de lo propuesto, con sus razones. */
+function PersonaProposal({ suggestion, current, onApply, onDiscard }: {
+  suggestion: AiAgentPersonaSuggestion;
+  current: BrandAiAgentConfig["persona"];
+  onApply: () => void;
+  onDiscard: () => void;
+}) {
+  const { stats } = suggestion;
+  const basis = [
+    stats.replies ? `${stats.replies} respuesta${stats.replies === 1 ? "" : "s"} del equipo` : null,
+    stats.posts ? `${stats.posts} publicaci${stats.posts === 1 ? "ón" : "ones"}` : null,
+  ].filter(Boolean).join(" y ") || "la información de la marca";
+  const facts = stats.replies ? [
+    stats.tu || stats.usted ? `trata de ${stats.tu >= stats.usted ? "tú" : "usted"} en ${Math.max(stats.tu, stats.usted)} de ${stats.replies}` : null,
+    `emojis en ${stats.emojiShare} %`,
+    stats.medianWords ? `unas ${stats.medianWords} palabras por respuesta` : null,
+  ].filter(Boolean).join(" · ") : "";
+  const newWords = suggestion.neverSay.filter((word) => !current.neverSay.some((item) => item.toLocaleLowerCase("es") === word.toLocaleLowerCase("es")));
+  const rows: Array<{ label: string; now: string; next: string }> = [
+    { label: "Tono y claridad", now: current.tone || "—", next: suggestion.tone },
+    { label: "Trato", now: current.formality === "usted" ? "Usted" : "Tú", next: suggestion.formality === "usted" ? "Usted" : "Tú" },
+    { label: "Emojis", now: current.emojis ? "Sí" : "No", next: suggestion.emojis ? "Sí" : "No" },
+    ...(suggestion.greeting ? [{ label: "Saludo", now: current.greeting || "—", next: suggestion.greeting }] : []),
+    ...(suggestion.signOff ? [{ label: "Despedida", now: current.signOff || "—", next: suggestion.signOff }] : []),
+    ...(newWords.length ? [{ label: "Nunca dice (se agrega)", now: current.neverSay.join(", ") || "—", next: newWords.join(", ") }] : []),
+  ];
+  return (
+    <section className="aia-proposal" aria-label="Personalidad propuesta por la IA">
+      <header>
+        <strong>Propuesta de la IA</strong>
+        <small>Según {basis}{facts ? `: ${facts}` : ""}.</small>
+      </header>
+      <dl>
+        {rows.map((row) => (
+          <div key={row.label} className={row.now === row.next ? "is-same" : ""}>
+            <dt>{row.label}</dt>
+            <dd>
+              <span className="aia-proposal__next">{row.next}</span>
+              {row.now !== row.next ? <span className="aia-proposal__now">Ahora: {row.now}</span> : <span className="aia-proposal__now">Sin cambios</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {suggestion.reasons.length ? (
+        <ul className="aia-proposal__reasons">
+          {suggestion.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+      ) : null}
+      <div className="aia-proposal__actions">
+        <button type="button" className="button button--primary" onClick={onApply}>Aplicar</button>
+        <button type="button" className="button button--secondary" onClick={onDiscard}>Descartar</button>
+      </div>
+    </section>
+  );
+}
+
 function Section({ id, icon, title, summary, open, onToggle, children }: {
   id: SectionId;
   icon: ReactNode;
@@ -117,6 +175,8 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
   const [learning, setLearning] = useState(false);
   const [learnPages, setLearnPages] = useState<Array<{ url: string; ok: boolean; reason?: string }> | null>(null);
   const [openSection, setOpenSection] = useState<SectionId | null>(null);
+  const [personaSuggestion, setPersonaSuggestion] = useState<AiAgentPersonaSuggestion | null>(null);
+  const [suggestingPersona, setSuggestingPersona] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -139,6 +199,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
     setPreview(null);
     setTested("");
     setLearnPages(null);
+    setPersonaSuggestion(null);
   }, [selected]);
   const dirty = Boolean(draft && selected && JSON.stringify(draft) !== JSON.stringify(selected.agent));
   const pickerOptions = useMemo(() => (overview?.agents ?? []).map((item) => ({
@@ -195,6 +256,37 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
     } finally {
       setImproving(null);
     }
+  }
+
+  /** «Ajustar con IA»: la IA propone la personalidad según cómo responde el equipo a esta marca. */
+  async function suggestPersona() {
+    if (!draft) return;
+    setSuggestingPersona(true);
+    setPersonaSuggestion(null);
+    try {
+      setPersonaSuggestion(await suggestAiAgentPersona(draft));
+      setOpenSection("persona");
+    } catch (error) {
+      onToast({ tone: "warning", title: "No se pudo ajustar la personalidad", detail: error instanceof Error ? error.message : "Error desconocido." });
+    } finally {
+      setSuggestingPersona(false);
+    }
+  }
+
+  /** Pasa la propuesta al formulario; se guarda con «Guardar», como cualquier otro cambio. */
+  function applyPersona(suggestion: AiAgentPersonaSuggestion) {
+    update((agent) => {
+      agent.persona.tone = suggestion.tone;
+      agent.persona.formality = suggestion.formality;
+      agent.persona.emojis = suggestion.emojis;
+      if (suggestion.greeting) agent.persona.greeting = suggestion.greeting;
+      if (suggestion.signOff) agent.persona.signOff = suggestion.signOff;
+      const words = new Map(agent.persona.neverSay.map((word) => [word.toLocaleLowerCase("es"), word]));
+      for (const word of suggestion.neverSay) if (!words.has(word.toLocaleLowerCase("es"))) words.set(word.toLocaleLowerCase("es"), word);
+      agent.persona.neverSay = [...words.values()].slice(0, 30);
+    });
+    setPersonaSuggestion(null);
+    onToast({ tone: "success", title: "Personalidad aplicada", detail: "Revísala y pulsa «Guardar» para que la IA la use." });
   }
 
   async function learnWebsite() {
@@ -372,6 +464,20 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
                   open={openSection === "persona"}
                   onToggle={toggleSection}
                 >
+                  <div className="aia-persona-auto">
+                    <p><strong>Personalidad automática</strong><small>La IA lee cómo responde el equipo a {selected.brandName}, sus publicaciones y lo que puede contar, y propone tono, claridad, trato, emojis, saludo y despedida. Revisas y guardas.</small></p>
+                    <button type="button" className="button button--secondary" onClick={() => void suggestPersona()} disabled={suggestingPersona || !aiEnabled} title={aiEnabled ? "Proponer la personalidad según esta marca" : "La IA no está disponible para esta marca"}>
+                      {suggestingPersona ? <BusyOrb /> : <MagicWand size={16} weight="bold" aria-hidden="true" />} {suggestingPersona ? "Analizando la marca…" : "Ajustar con IA"}
+                    </button>
+                  </div>
+                  {personaSuggestion ? (
+                    <PersonaProposal
+                      suggestion={personaSuggestion}
+                      current={draft.persona}
+                      onApply={() => applyPersona(personaSuggestion)}
+                      onDiscard={() => setPersonaSuggestion(null)}
+                    />
+                  ) : null}
                   <div className="aia-grid">
                     <label className="cdm-field"><span>Nombre con que se presenta <small>(opcional)</small></span><input value={draft.persona.name} maxLength={60} placeholder={`Ej.: Sofi de ${selected.brandName}`} onChange={(event) => update((agent) => { agent.persona.name = event.target.value; })} /></label>
                     <div className="cdm-field">
