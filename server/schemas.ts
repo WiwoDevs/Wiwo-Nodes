@@ -551,6 +551,11 @@ export const brandAiAgentLearnSchema = z.object({
   urls: z.array(z.string().trim().min(8).max(500)).min(1).max(5),
 }).strict();
 
+/** «Ajustar con IA» la personalidad: se manda el asistente como está en pantalla (sin guardar). */
+export const brandAiAgentPersonaSchema = z.object({
+  agent: brandAiAgentSchema,
+}).strict();
+
 /** Mejorar con IA un texto del asistente (mensaje por defecto, saludo, traspaso). */
 export const brandAiAgentImproveSchema = z.object({
   text: z.string().trim().min(1).max(1_000),

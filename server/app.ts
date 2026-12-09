@@ -64,6 +64,7 @@ import {
   brandAiAgentPreviewSchema,
   brandAiAgentImproveSchema,
   brandAiAgentLearnSchema,
+  brandAiAgentPersonaSchema,
   commentDmSuggestSchema,
   userWhatsAppSchema,
   notificationsSeenSchema,
@@ -161,6 +162,7 @@ import {
   sensitiveForAgent,
   wantsHuman,
 } from "./ai-agent.js";
+import { PersonaSuggestionError, suggestAgentPersona } from "./ai-agent-persona.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { buildSmartDisplay, criticalReasonOf, openCriticalCases } from "./smart-display.js";
 import { santiagoDate, santiagoDayRange, santiagoDayStart, sacNetworkScope } from "./figures.js";
@@ -4558,6 +4560,32 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       return { data: { text }, meta: { ...apiMeta(config), externalWrites: false } };
     } catch (error) {
       if (error instanceof AgentReplyError) throw new ApiError(502, "AI_AGENT_FAILED", error.message);
+      throw error;
+    }
+  });
+
+  // «Ajustar con IA» la personalidad: la IA lee cómo responde el equipo a los clientes de esta marca,
+  // sus publicaciones y lo que puede contar, y propone tono, trato, emojis, saludo, despedida y
+  // palabras a evitar. No guarda nada (lo aplica y guarda una persona). Una propuesta cada 20 s por persona.
+  const personaCooldown = new Map<string, number>();
+  app.post("/api/brands/:brandId/ai-agent/persona-suggest", async (request) => {
+    const actor = requireRole(config, request, "supervisor");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAiAgentPersonaSchema.parse(request.body ?? {});
+    if (!aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    if (!aiAllowedForBrand(brand.id)) throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    const last = personaCooldown.get(actor.userId) ?? 0;
+    if (Date.now() - last < 20_000) throw new ApiError(429, "PERSONA_TOO_SOON", "Espera unos segundos antes de pedir otra propuesta.");
+    personaCooldown.set(actor.userId, Date.now());
+    const interactions = await repository.listInteractions({ brandId: brand.id });
+    try {
+      const suggestion = await suggestAgentPersona({ brand, agent: { ...body.agent, brandId: brand.id }, interactions }, aiProviderState.provider);
+      // Solo cifras: ni las respuestas leídas ni la propuesta van al registro.
+      request.log.info({ event: "ai_agent_persona_suggested", brandId: brand.id, replies: suggestion.stats.replies, posts: suggestion.stats.posts }, "Personalidad propuesta con IA.");
+      return { data: suggestion, meta: { ...apiMeta(config), externalWrites: false } };
+    } catch (error) {
+      if (error instanceof PersonaSuggestionError) throw new ApiError(error.code === "PERSONA_NO_DATA" ? 422 : 502, error.code, error.message);
       throw error;
     }
   });

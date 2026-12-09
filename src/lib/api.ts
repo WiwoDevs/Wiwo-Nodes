@@ -2418,6 +2418,25 @@ export async function improveAiAgentText(agent: BrandAiAgentConfig, text: string
   return (await response.json() as { data: { text: string } }).data.text;
 }
 
+/** Personalidad propuesta por la IA para la marca (no se guarda: se aplica al formulario). */
+export interface AiAgentPersonaSuggestion {
+  tone: string;
+  formality: "tu" | "usted";
+  emojis: boolean;
+  greeting: string;
+  signOff: string;
+  neverSay: string[];
+  reasons: string[];
+  stats: { replies: number; posts: number; emojiShare: number; usted: number; tu: number; medianWords: number };
+}
+
+/** «Ajustar con IA»: propone la personalidad según cómo responde el equipo a esta marca. */
+export async function suggestAiAgentPersona(agent: BrandAiAgentConfig): Promise<AiAgentPersonaSuggestion> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(agent.brandId)}/ai-agent/persona-suggest`, jsonInit("POST", { agent: agentPayload(agent) }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: AiAgentPersonaSuggestion }).data;
+}
+
 export interface AiAgentLearnResult {
   knowledge: string;
   pages: Array<{ url: string; ok: boolean; reason?: string }>;

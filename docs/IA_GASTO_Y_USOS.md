@@ -42,6 +42,12 @@ El orbe de abajo a la derecha (Ctrl/Cmd+J) abre un asistente, rehecho como el de
 
 **Costo:** cada pregunta usa unos 2.800 tokens de entrada (sobre todo la guía) y unos 200 de salida, en 2 a 3 segundos: unos **USD 0,001 por pregunta** en hora punta, o **USD 1,10 por cada 1.000 preguntas**. Hay un límite de 30 preguntas por persona cada 10 minutos.
 
+### Personalidad del Asistente IA ajustada con IA
+
+En **Asistente IA → Personalidad**, el botón **«Ajustar con IA»** propone la personalidad de esa marca: lee las últimas 40 respuestas que el equipo le dio a sus clientes (nunca las que escribió la IA, ni plantillas repetidas, ni planillas), los textos de sus últimas publicaciones, «Lo que puede contar» y las respuestas aprobadas, y propone tono (con qué tan claras y largas deben ser las respuestas), tú o usted, emojis, saludo, despedida y palabras a evitar, con sus razones y conteos (por ejemplo, en cuántas respuestas el equipo trata de tú). Todo sale enmascarado y el nombre o usuario del cliente se cambia por `{nombre}`. **No guarda nada**: la propuesta aparece al lado de lo actual, «Aplicar» la pasa al formulario y hay que pulsar «Guardar».
+
+**Costo:** unos 4.000 tokens de entrada y 300 de salida por propuesta: menos de **USD 0,002** cada vez. Una propuesta cada 20 s por persona.
+
 ### Spam y ruido
 
 Además de caso o ruido, la IA dice **qué tipo de ruido** es cada mensaje: reacción social, etiquetas o concurso, spam promocional o estafa que suplanta a Meta. Esa señal se suma a reglas que no usan IA (el mismo comentario repetido por una cuenta, el mismo texto desde varias cuentas, comentarios que solo etiquetan). En la Bandeja y en Gestión comentarios aparece el aviso **Posible spam** con el motivo, el spam va al final de la fila y un supervisor puede **descartarlo en lote** después de confirmar. Lo que solo sugiere la IA se muestra pero nunca se oculta por defecto. Detectar el tipo de ruido no agrega llamadas: viene en la misma clasificación.
