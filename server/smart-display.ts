@@ -3,7 +3,8 @@
  * con las cuentas activas, los mensajes del período agrupados por tema y los casos críticos que
  * siguen abiertos, por cuenta.
  *
- * Grupos de tema (sin IA, sobre el texto y la clasificación que ya hace el protocolo SAC):
+ * Grupos de tema (sobre el texto y la clasificación del protocolo SAC; para Reclamo también la IA en
+ * sombra, ver `aiComplaintOpinion`):
  * - social: funas, polémicas, boicots, denuncias públicas, discriminación;
  * - reclamo: reclamos y mensajes negativos;
  * - sensible: legal, fraude, pagos, salud, seguridad, amenazas, datos personales;
@@ -42,6 +43,32 @@ const GENERAL_CATEGORIES = new Set(["precio", "stock", "despacho", "seguimiento_
 const POSITIVE_CATEGORIES = new Set(["saludo", "agradecimiento", "felicitacion"]);
 const OPEN_STATUSES = new Set(["new", "pending", "drafted", "escalated"]);
 
+/**
+ * Opinión de la IA en sombra sobre si el mensaje es un reclamo (pedido del usuario, diciembre 2026:
+ * «que la IA detecte mensajes que sí son reclamos»). Solo mueve el tema Reclamo, y con él la
+ * prioridad Alta; nunca la revisión humana, lo crítico, lo sensible ni los Reportes.
+ * - `complaint`: la IA lo ve como reclamo o crítica negativa (confianza ≥ 0,7) aunque las reglas no.
+ * - `not_complaint`: la IA está segura (≥ 0,85) de que es otra cosa con tono no negativo; corrige lo
+ *   que las reglas tomaron por reclamo. Nunca en reseñas (las estrellas mandan).
+ * Sin clasificación de la IA (marca no autorizada o IA apagada) decide solo la regla.
+ */
+const AI_ADD_CONFIDENCE = 0.7;
+const AI_REMOVE_CONFIDENCE = 0.85;
+const AI_COMPLAINT_CATEGORIES = new Set(["reclamo", "critica"]);
+const AI_GENERAL_CATEGORIES = new Set([
+  "consulta_producto", "precio", "stock", "despacho", "seguimiento_pedido", "postventa",
+  "pago_facturacion", "horarios_ubicacion", "contacto", "consulta_general",
+]);
+
+export function aiComplaintOpinion(interaction: Pick<Interaction, "aiTriage"> & { type?: Interaction["type"] }): "complaint" | "not_complaint" | undefined {
+  const ai = interaction.aiTriage;
+  if (!ai || ai.ruido) return undefined;
+  const says = AI_COMPLAINT_CATEGORIES.has(ai.categoria) || ai.tonalidad === "negative";
+  if (says) return ai.confianza >= AI_ADD_CONFIDENCE ? "complaint" : undefined;
+  if (interaction.type === "review") return undefined;
+  return ai.confianza >= AI_REMOVE_CONFIDENCE ? "not_complaint" : undefined;
+}
+
 function plain(text: string): string {
   return text.toLocaleLowerCase("es-CL").normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
@@ -79,7 +106,7 @@ const POSITIVE_PATTERNS = [
 /** Palabras gatillo que son de exposición pública (van a Social); las demás (legales, fraude…) a Sensibles. */
 const SOCIAL_TRIGGERS = new Set(["funa", "exponer", "boicot", "discriminación", "acoso", "denuncia"]);
 
-export function themeOf(interaction: Pick<Interaction, "text" | "category" | "sentiment" | "automation" | "metricoolRef">): SmartTheme {
+export function themeOf(interaction: Pick<Interaction, "text" | "category" | "sentiment" | "automation" | "metricoolRef"> & Partial<Pick<Interaction, "aiTriage" | "type">>): SmartTheme {
   if (isSocialText(interaction.text)) return "social";
   const trigger = criticalTriggerOf(interaction.text);
   if (trigger) return SOCIAL_TRIGGERS.has(trigger) ? "social" : "sensible";
@@ -87,11 +114,18 @@ export function themeOf(interaction: Pick<Interaction, "text" | "category" | "se
   if (kind === "story_mention" || kind === "reaction" || kind === "unsupported" || kind === "unavailable") return "menciones";
   const category = interaction.automation?.intent || interaction.category || "";
   if (SENSITIVE_CATEGORIES.has(category)) return "sensible";
-  if (category === "reclamo" || interaction.sentiment === "negative") return "reclamo";
+  const ai = aiComplaintOpinion(interaction);
+  if (ai === "complaint") return "reclamo";
+  const rulesMayComplain = ai !== "not_complaint";
+  if (rulesMayComplain && (category === "reclamo" || interaction.sentiment === "negative")) return "reclamo";
   if (GENERAL_CATEGORIES.has(category)) return "general";
   if (POSITIVE_CATEGORIES.has(category)) return "positivo";
+  if (ai === "not_complaint" && interaction.aiTriage) {
+    if (interaction.aiTriage.categoria === "agradecimiento") return "positivo";
+    if (AI_GENERAL_CATEGORIES.has(interaction.aiTriage.categoria)) return "general";
+  }
   const text = plain(interaction.text).trim();
-  if (RECLAMO_PATTERNS.some((pattern) => pattern.test(text))) return "reclamo";
+  if (rulesMayComplain && RECLAMO_PATTERNS.some((pattern) => pattern.test(text))) return "reclamo";
   if (GENERAL_PATTERNS.some((pattern) => pattern.test(text))) return "general";
   if (POSITIVE_PATTERNS.some((pattern) => pattern.test(text) || pattern.test(interaction.text))) return "positivo";
   // Un archivo sin texto (foto, audio, video) es una mención de contenido, no una consulta.

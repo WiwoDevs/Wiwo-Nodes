@@ -103,3 +103,33 @@ describe("corrección de lo ya marcado", () => {
     expect(ruleWouldMarkNegative(byId.get("cortes")!)).toBe(false);
   });
 });
+
+describe("la IA en sombra agrega o corrige el tema Reclamo", () => {
+  const ai = (categoria: string, tonalidad: "positive" | "neutral" | "negative", confianza: number, extra = {}) => ({
+    categoria, tonalidad, esCasoSac: true, requiereDerivacion: false, sensible: false, confianza,
+    clasificadoEn: "2026-12-01T12:00:00.000Z", proveedor: "test", modelo: "test", promptVersion: "sac-triage-v3", ...extra,
+  }) as Interaction["aiTriage"];
+
+  it("agrega Reclamo cuando la IA lo ve y las reglas no", () => {
+    const item = inbound("Compré el cargador hace un mes y dejó de cargar, quiero una solución", { aiTriage: ai("reclamo", "negative", 0.9) });
+    expect(themeOf(item)).toBe("reclamo");
+  });
+
+  it("corrige Reclamo cuando la IA está segura de que es una consulta", () => {
+    const item = inbound("¿Cómo pido un reembolso si me arrepiento?", { aiTriage: ai("postventa", "neutral", 0.92) });
+    expect(themeOf({ ...item, aiTriage: undefined })).toBe("reclamo");
+    expect(themeOf(item)).toBe("general");
+  });
+
+  it("con poca confianza, ruido o reseñas decide la regla", () => {
+    expect(themeOf(inbound("Pésimo servicio", { aiTriage: ai("consulta_general", "neutral", 0.6) }))).toBe("reclamo");
+    expect(themeOf(inbound("Hola, quería saber el precio", { aiTriage: ai("reclamo", "negative", 0.5) }))).not.toBe("reclamo");
+    expect(themeOf(inbound("Pésimo servicio", { aiTriage: ai("no_aplica", "neutral", 0.95, { ruido: "spam_promocional" }) }))).toBe("reclamo");
+    expect(themeOf(inbound("Malo", { type: "review", sentiment: "negative", aiTriage: ai("consulta_general", "neutral", 0.95) }))).toBe("reclamo");
+  });
+
+  it("nunca quita lo crítico ni lo sensible", () => {
+    expect(themeOf(inbound("Los voy a demandar", { aiTriage: ai("consulta_general", "neutral", 0.99) }))).not.toBe("general");
+    expect(themeOf(inbound("Me cobraron dos veces", { category: "pago", aiTriage: ai("consulta_general", "neutral", 0.99) }))).toBe("sensible");
+  });
+});

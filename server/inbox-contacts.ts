@@ -151,9 +151,12 @@ export interface InboxPostSummary {
   highPendingCount: number;
 }
 
-/** Alta prioridad, igual que en la web (mapPriority): tema reclamo, tono negativo o categoría reclamo. */
+/**
+ * Alta prioridad, igual que en la web (mapPriority): el tema Reclamo, que ya reúne el tono negativo,
+ * la categoría reclamo y la opinión de la IA (que puede agregarlo o corregirlo).
+ */
 function isHighPriority(interaction: Interaction): boolean {
-  return themeOf(interaction) === "reclamo" || interaction.sentiment === "negative" || interaction.category === "reclamo";
+  return themeOf(interaction) === "reclamo";
 }
 
 function safePublicUrl(value: string | undefined): string | undefined {
