@@ -705,7 +705,10 @@ export function App({ onSignOut, sessionActor }: {
   const manualPendingCounts = useMemo(() => {
     const counts: Record<ManualSurface, Record<string, { inWindow: number; total: number }>> = { dm: {}, comment: {}, whatsapp: {} };
     const now = Date.now();
-    for (const interaction of visibleData.interactions) {
+    // La persona con DMs y comentarios cuenta en Mensajes directos por su chat (`dmView`).
+    const rows = visibleData.interactions.flatMap((interaction) =>
+      interaction.kind !== "dm" && interaction.dmView ? [interaction, interaction.dmView] : [interaction]);
+    for (const interaction of rows) {
       // Misma regla que el Inicio y la Bandeja (src/lib/work-counts.ts).
       if (!isOpenWork(interaction) || (interaction.kind !== "dm" && interaction.kind !== "comment")) continue;
       const surface: ManualSurface = interaction.platform === "whatsapp" ? "whatsapp" : interaction.kind;

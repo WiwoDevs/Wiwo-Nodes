@@ -160,6 +160,23 @@ function PostContextPreview({
   );
 }
 
+/**
+ * Historial de la persona separado en comentarios (y reseñas) y DMs, con el tipo del caso
+ * primero (pedido del usuario, diciembre 2026: «que sean dos diferentes»).
+ */
+function historyGroups(detail: InteractionDetail) {
+  const isPublic = (kind: string) => kind === "comment" || kind === "review";
+  const publicMessages = detail.conversationHistory.filter((message) => isPublic(message.kind));
+  const dms = detail.conversationHistory.filter((message) => !isPublic(message.kind));
+  const groups = [
+    { key: "public", title: publicMessages.some((message) => message.kind === "review") && !publicMessages.some((message) => message.kind === "comment")
+      ? "Reseñas de esta persona"
+      : "Comentarios en publicaciones de esta persona", messages: publicMessages },
+    { key: "dm", title: "DMs de esta persona", messages: dms },
+  ].filter((group) => group.messages.length);
+  return isPublic(detail.kind) ? groups : groups.reverse();
+}
+
 export function InteractionDetailPanel({
   detail,
   isLoading = false,
@@ -521,7 +538,10 @@ export function InteractionDetailPanel({
 
           <section className="case-message-card">
             <header>
-              <strong>{detail.direction === "outbound" ? "Mensaje enviado por el equipo" : "Mensaje recibido"}</strong>
+              <strong>{detail.direction === "outbound" ? "Mensaje enviado por el equipo"
+                : detail.kind === "comment" ? "Comentario recibido en una publicación"
+                : detail.kind === "review" ? "Reseña recibida"
+                : "DM recibido"}</strong>
               <span>
                 <time dateTime={detail.receivedAt}>{formatDate(detail.receivedAt)}</time>
                 {hasConversationHistory ? (
@@ -550,16 +570,16 @@ export function InteractionDetailPanel({
             </small>
           </section>
 
-          {historyExpanded ? (
-            <section className="case-conversation-history" aria-label="Historial de conversación">
+          {historyExpanded ? historyGroups(detail).map((group) => (
+            <section className="case-conversation-history" aria-label={group.title} key={group.key}>
               <header>
                 <div>
-                  <strong>Historial de conversación</strong>
-                  <small>{detail.conversationHistory.length} mensajes recientes de esta persona</small>
+                  <strong>{group.title}</strong>
+                  <small>{group.messages.length} {group.key === "dm" ? (group.messages.length === 1 ? "mensaje reciente" : "mensajes recientes") : (group.messages.length === 1 ? "comentario reciente" : "comentarios recientes")}</small>
                 </div>
               </header>
               <ol>
-                {detail.conversationHistory.map((message) => (
+                {group.messages.map((message) => (
                   <li className={`case-conversation-message case-conversation-message--${message.direction}`} key={message.id}>
                     <div>
                       <strong>{message.direction === "inbound" ? detail.customerName : `${detail.brandName} · Equipo`}</strong>
@@ -574,7 +594,7 @@ export function InteractionDetailPanel({
                 ))}
               </ol>
             </section>
-          ) : null}
+          )) : null}
 
           {latestDelivery ? (
             <section className={`case-delivery-card case-delivery-card--${latestDelivery.status}`}>

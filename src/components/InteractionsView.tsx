@@ -215,6 +215,21 @@ function StatusMark({ status }: { status: InteractionStatus }) {
 }
 
 
+/**
+ * Mensajes de la persona separados en comentarios y DMs cuando tiene de ambos (pedido del
+ * usuario, diciembre 2026); con un solo tipo se muestran sin título.
+ */
+function threadGroups(messages: ConversationMessage[]) {
+  const isPublic = (message: ConversationMessage) => message.kind === "comment" || message.kind === "review";
+  const publicMessages = messages.filter(isPublic);
+  const dms = messages.filter((message) => !isPublic(message));
+  if (!publicMessages.length || !dms.length) return [{ key: "all", title: "", messages }];
+  return [
+    { key: "dm", title: "DMs de esta persona", messages: dms },
+    { key: "public", title: "Comentarios en publicaciones de esta persona", messages: publicMessages },
+  ];
+}
+
 export function InteractionsView({
   interactions,
   accounts,
@@ -924,18 +939,23 @@ export function InteractionsView({
                       ) : thread === "error" ? (
                         <p className="inbox-feed__thread-note">No se pudieron cargar los mensajes. Ábrelo para verlos.</p>
                       ) : (
-                        <ol className="inbox-feed__messages">
-                          {thread.map((message) => (
-                            <li key={message.id} className={`inbox-feed__message inbox-feed__message--${message.direction}`}>
-                              <span className="inbox-feed__message-who">
-                                {message.direction === "outbound" ? (message.respondedBy ? message.respondedBy : "Equipo") : interaction.customerName}
-                                {" · "}
-                                {new Date(message.createdAt).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
-                              </span>
-                              <ContentContext text={message.text} context={message.contentContext} compact />
-                            </li>
-                          ))}
-                        </ol>
+                        threadGroups(thread).map((group) => (
+                          <div className="inbox-feed__group" key={group.key}>
+                            {group.title ? <p className="inbox-feed__group-title">{group.title}</p> : null}
+                            <ol className="inbox-feed__messages">
+                              {group.messages.map((message) => (
+                                <li key={message.id} className={`inbox-feed__message inbox-feed__message--${message.direction}`}>
+                                  <span className="inbox-feed__message-who">
+                                    {message.direction === "outbound" ? (message.respondedBy ? message.respondedBy : "Equipo") : interaction.customerName}
+                                    {" · "}
+                                    {new Date(message.createdAt).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                                  </span>
+                                  <ContentContext text={message.text} context={message.contentContext} transcript={message.voiceTranscript} compact />
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        ))
                       )}
                       <div className="inbox-feed__thread-actions">
                         {interaction.assignee ? <small>A cargo: {interaction.assignee}</small> : null}

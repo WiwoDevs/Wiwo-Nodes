@@ -181,6 +181,16 @@ type ApiInboxContact = {
   commentCount: number;
   reviewCount: number;
   threadCount: number;
+  /** Su conversación por DM cuando la fila se rige por un comentario (ver server/inbox-contacts.ts). */
+  dm?: {
+    replyTarget?: ApiInteraction;
+    latestInboundId?: string;
+    latest: ApiInboxContact["latest"];
+    latestInboundAt?: string;
+    messageCount: number;
+    pendingCount: number;
+    noiseCount: number;
+  };
   assignmentConflict: boolean;
   noiseCount?: number;
   /** WhatsApp: mensajes del cliente sin abrir desde la última respuesta. */
@@ -682,8 +692,28 @@ function mapAccounts(
 
 function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Interaction[] {
   const brandById = new Map(brands.map((brand) => [brand.id, brand]));
+  // La misma persona vista solo por sus DMs: es la fila que usa Mensajes directos cuando la fila
+  // general se rige por un comentario. No se suma a la Bandeja ni a los conteos.
+  const mapOne = (contact: ApiInboxContact): Interaction => {
+    const base = mapContact(contact);
+    if (!contact.dm) return base;
+    const dm = mapContact({
+      ...contact,
+      ...contact.dm,
+      replyTarget: contact.dm.replyTarget,
+      latestInboundId: contact.dm.latestInboundId,
+      latestInboundAt: contact.dm.latestInboundAt,
+      dmCount: contact.dm.messageCount,
+      commentCount: 0,
+      reviewCount: 0,
+      threadCount: 1,
+      dm: undefined,
+    });
+    return { ...base, dmView: dm };
+  };
+  return contacts.map(mapOne).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 
-  return contacts.map((contact) => {
+  function mapContact(contact: ApiInboxContact): Interaction {
     const replyTarget = contact.replyTarget;
     const brand = brandById.get(contact.brandId);
     const brandName = brand?.name ?? contact.brandId;
@@ -748,7 +778,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
             ? "Respuesta de la cuenta detectada en Metricool."
             : undefined),
     };
-  }).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
+  }
 }
 
 function mapRawInteractions(interactions: ApiInteraction[], brandName: string): Interaction[] {

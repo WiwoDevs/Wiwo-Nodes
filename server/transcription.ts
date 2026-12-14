@@ -76,6 +76,15 @@ function allowedMetaUrl(value: string): URL | undefined {
 }
 
 /** Tipo de audio por sus primeros bytes (Meta a veces lo sirve como octet-stream o video/mp4). */
+/** Tipos de pista de un MP4 (`soun`, `vide`…), leídos de sus cajas `hdlr`. */
+function mp4TrackKinds(data: Buffer): Set<string> {
+  const kinds = new Set<string>();
+  for (let index = data.indexOf("hdlr"); index >= 0 && index + 16 <= data.length; index = data.indexOf("hdlr", index + 4)) {
+    kinds.add(data.subarray(index + 12, index + 16).toString("latin1"));
+  }
+  return kinds;
+}
+
 export function sniffAudio(data: Buffer): string | undefined {
   const starts = (...bytes: number[]) => bytes.every((byte, index) => data[index] === byte);
   if (starts(0x4f, 0x67, 0x67, 0x53)) return "audio/ogg";
@@ -84,8 +93,11 @@ export function sniffAudio(data: Buffer): string | undefined {
   if (starts(0x1a, 0x45, 0xdf, 0xa3)) return "audio/webm";
   if (data.subarray(4, 8).toString("latin1") === "ftyp") {
     const brand = data.subarray(8, 12).toString("latin1");
-    // Las notas de voz de Instagram llegan como MP4 de solo audio (M4A); un video real no se transcribe.
-    return /^M4A|^M4B/.test(brand) ? "audio/mp4" : undefined;
+    if (/^M4A|^M4B/.test(brand)) return "audio/mp4";
+    // Instagram manda las notas de voz como `video/mp4` con marca genérica (isom): se reconocen
+    // por sus pistas (solo sonido, ninguna de video). Un video real no se transcribe.
+    const tracks = mp4TrackKinds(data);
+    return tracks.has("soun") && !tracks.has("vide") ? "audio/mp4" : undefined;
   }
   return undefined;
 }

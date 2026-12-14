@@ -60,6 +60,10 @@ describe("texto de la nota de voz", () => {
     expect(sniffAudio(OGG)).toBe("audio/ogg");
     expect(sniffAudio(M4A)).toBe("audio/mp4");
     expect(sniffAudio(MP4_VIDEO)).toBeUndefined();
+    // Instagram manda las notas de voz como video/mp4 «isom» con una sola pista de sonido.
+    const handler = (kind: string) => Buffer.concat([Buffer.from("hdlr"), Buffer.alloc(8), Buffer.from(kind), Buffer.alloc(12)]);
+    expect(sniffAudio(Buffer.concat([MP4_VIDEO, handler("soun")]))).toBe("audio/mp4");
+    expect(sniffAudio(Buffer.concat([MP4_VIDEO, handler("vide"), handler("soun")]))).toBeUndefined();
   });
 });
 

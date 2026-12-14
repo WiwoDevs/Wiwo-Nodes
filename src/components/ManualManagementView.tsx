@@ -587,10 +587,13 @@ export function ManualManagementView({
   );
   const accountInteractions = useMemo(
     () => selectedAccountId
-      ? interactions.filter((interaction) => interaction.accountId === selectedAccountId
-        && allowedKinds.includes(interaction.kind))
+      ? interactions
+        // Persona con DMs y comentarios cuya fila general es un comentario: en los DMs se ve su chat.
+        .map((interaction) => surfaceKind === "dm" && interaction.kind !== "dm" && interaction.dmView ? interaction.dmView : interaction)
+        .filter((interaction) => interaction.accountId === selectedAccountId
+          && allowedKinds.includes(interaction.kind))
       : [],
-    [allowedKinds, interactions, selectedAccountId],
+    [allowedKinds, interactions, selectedAccountId, surfaceKind],
   );
   const visibleDetail = detail?.accountId === selectedAccountId
     && allowedKinds.includes(detail.kind)
