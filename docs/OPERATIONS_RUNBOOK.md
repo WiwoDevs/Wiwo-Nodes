@@ -122,6 +122,14 @@ Detalle completo, riesgos y tabla de síntomas: [WHATSAPP.md](WHATSAPP.md#operac
 - **No llega el correo al responsable:** se reconoce por su nombre o correo en Usuarios y roles; si dos personas tienen el mismo nombre, solo escriben los supervisores.
 - **No hay aviso:** el mensaje decía «a la brevedad» u otro plazo no concreto; revisar el mensaje de traspaso en Asistente IA.
 
+## Casos críticos (correo)
+
+- **Qué es:** cada minuto, los críticos abiertos (la misma regla de la alerta roja y Bandeja SAC → Críticos) que llegaron en las últimas 24 h y aún no se avisaron generan un correo por persona con la lista: marca, red, tipo, palabra gatillo y hora. Nunca el texto ni el nombre del cliente.
+- **A quién:** supervisores y admins (rol en Usuarios y roles o en `SAC_FLOW_AUTH_ADMIN_EMAILS`/`SAC_FLOW_AUTH_SUPERVISOR_EMAILS`), sin los clientes ocultos para esa persona y sin WhatsApp para quien lo tiene apagado. Los agentes no reciben correo; ven la alerta roja.
+- **Una vez por mensaje:** se guarda `metricoolRef.criticalEmailedAt`. Al encender el SMTP no se escribe por críticos de más de 24 h. Si el SMTP falla para todos, reintenta al minuto siguiente.
+- **Encender:** el mismo `SAC_FLOW_SMTP_URL`, `SAC_FLOW_MAIL_FROM` y `SAC_FLOW_PUBLIC_URL` del plazo prometido (puede ser el SMTP que usa Ops). Reiniciar la API.
+- **Señales:** `critical_email_sent` (casos y correos) y `critical_email_failed` (solo el tipo de error).
+
 ## Asistente de wiwo.sac (orbe de ayuda)
 
 - **Qué es:** el botón redondo con el degradado de marca abajo a la derecha (o Ctrl/Cmd+J) abre un asistente que responde cómo se usa wiwo.sac según el rol de cada persona. Solo orienta: no hace cambios ni ve casos; sus botones «Ir a…» solo abren secciones que la persona ya puede ver.

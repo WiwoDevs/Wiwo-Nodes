@@ -588,6 +588,8 @@ export interface Interaction {
     customerPictureUrl?: string;
     /** Asistente IA de la marca sobre este mensaje del cliente (respuesta enviada o traspaso a una persona). */
     aiAgent?: InteractionAiAgentState;
+    /** Cuándo se avisó por correo que este mensaje es un caso crítico (server/critical-alerts.ts). */
+    criticalEmailedAt?: string;
     contentContext?: InteractionContentContext;
     post?: {
       id: string;
