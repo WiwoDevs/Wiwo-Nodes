@@ -45,6 +45,7 @@ import {
   UsersThree,
   ClockCounterClockwise,
   SquaresFour,
+  Star,
   Stack,
   Trash,
   UserFocus,
@@ -91,6 +92,8 @@ import { isOpenWork } from "../lib/work-counts";
 import { lowValueRank } from "../lib/low-value";
 import { confirmAction } from "../lib/confirm";
 import type { WorkScope } from "../lib/work-scope";
+import { useMyAccounts } from "../lib/my-accounts";
+import { BrandMultiPicker } from "./BrandMultiPicker";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { ThinkingOrb, OrbLoader, BusyOrb } from "./ThinkingOrb";
 
@@ -107,6 +110,9 @@ type AutomationPlatformProps = {
   interactions: Interaction[];
   /** Alcance del Inicio: solo cuentas En SAC o todas (sin cuentas marcadas no se muestra). */
   workScope?: WorkScope;
+  /** Todas las cuentas que la persona ve, para elegir «Mis cuentas». */
+  allAccounts?: BrandAccount[];
+  myAccountCount?: number;
   sacAccountCount?: number;
   onWorkScopeChange?: (scope: WorkScope) => void;
   isOperationalLoading: boolean;
@@ -145,6 +151,37 @@ const groupIcons = {
   data: Database,
   sac: Stack,
 };
+
+/** Elige «Mis cuentas»: las que la persona quiere atender; quedan primero y separadas en los selectores. */
+function MyAccountsPicker({ accounts, onChosen }: { accounts: BrandAccount[]; onChosen: (count: number) => void }) {
+  const [myAccountIds, setMyAccountIds] = useMyAccounts();
+  const options = useMemo(() => [...accounts]
+    .sort((left, right) => left.name.localeCompare(right.name, "es"))
+    .map((account) => {
+      const handle = (account.accountHandle || account.channels[0]?.username || "").replace(/^@/, "");
+      return { id: account.id, name: account.name, detail: handle ? `@${handle}` : undefined };
+    }), [accounts]);
+  const value = useMemo(() => myAccountIds.filter((id) => accounts.some((account) => account.id === id)), [accounts, myAccountIds]);
+  return (
+    <div className="my-accounts-picker">
+      <BrandMultiPicker
+        options={options}
+        value={value}
+        label="Mis cuentas"
+        emptyMeansAll={false}
+        emptySummary="Elegir mis cuentas"
+        clearLabel="Quitar todas"
+        triggerIcon={<Star size={14} weight={value.length ? "fill" : "regular"} aria-hidden="true" />}
+        onChange={(next) => {
+          // Conserva las elegidas que hoy no se ven (p. ej. una cuenta oculta un tiempo).
+          const hidden = myAccountIds.filter((id) => !accounts.some((account) => account.id === id));
+          setMyAccountIds([...next, ...hidden]);
+          onChosen(next.length);
+        }}
+      />
+    </div>
+  );
+}
 
 function formatDate(value?: string): string {
   if (!value) return "Sin ejecuciones";
@@ -561,6 +598,8 @@ export function AutomationPlatform({
   accounts,
   interactions,
   workScope,
+  allAccounts,
+  myAccountCount = 0,
   sacAccountCount = 0,
   onWorkScopeChange,
   isOperationalLoading,
@@ -800,9 +839,13 @@ export function AutomationPlatform({
           </h2>
           <p className="sac-home-lead">Lo que necesita atención, primero.</p>
           {workScope && onWorkScopeChange ? (
-            <div className="work-scope-toggle" role="group" aria-label="Cuentas que se cuentan en el Inicio">
-              <button type="button" aria-pressed={workScope === "sac"} onClick={() => onWorkScopeChange("sac")}>Cuentas En SAC ({sacAccountCount})</button>
-              <button type="button" aria-pressed={workScope === "all"} onClick={() => onWorkScopeChange("all")}>Todas las cuentas</button>
+            <div className="work-scope-row">
+              <div className="work-scope-toggle" role="group" aria-label="Cuentas que se cuentan en el Inicio">
+                {myAccountCount ? <button type="button" aria-pressed={workScope === "mine"} onClick={() => onWorkScopeChange("mine")}>Mis cuentas ({myAccountCount})</button> : null}
+                {sacAccountCount ? <button type="button" aria-pressed={workScope === "sac"} onClick={() => onWorkScopeChange("sac")}>Cuentas En SAC ({sacAccountCount})</button> : null}
+                <button type="button" aria-pressed={workScope === "all"} onClick={() => onWorkScopeChange("all")}>Todas las cuentas</button>
+              </div>
+              {allAccounts?.length ? <MyAccountsPicker accounts={allAccounts} onChosen={(count) => onWorkScopeChange(count ? "mine" : sacAccountCount ? "sac" : "all")} /> : null}
             </div>
           ) : null}
           <p>{isAgentHome ? "Toma el caso que vence antes, respóndelo y pasa al siguiente. Tus casos aparecen primero." : "Prioriza los DMs y comentarios que vencen antes y revisa las cuentas con alertas."}</p>

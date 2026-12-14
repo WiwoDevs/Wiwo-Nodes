@@ -22,6 +22,7 @@ import {
 } from "@phosphor-icons/react";
 import type { BrandAccount } from "../types";
 import { ProfileAvatar } from "./ProfileAvatar";
+import { useMyAccounts } from "../lib/my-accounts";
 
 type AccountFilterProps = {
   accounts: BrandAccount[];
@@ -62,7 +63,7 @@ type Option = {
   /** Texto de búsqueda y de la variante compacta. */
   detail: string;
   count?: number;
-  group?: "sac" | "other";
+  group?: "mine" | "sac" | "other";
   account?: BrandAccount;
   /** Usuario solo cuando aporta (distinto del nombre). */
   handle?: string;
@@ -133,6 +134,7 @@ export function AccountFilter({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [myAccountIds] = useMyAccounts();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -141,15 +143,27 @@ export function AccountFilter({
   const detailed = variant === "detailed";
 
   const options = useMemo<Option[]>(() => {
-    // Con cuentas marcadas «En SAC» (Clientes), esas van primero en su propio grupo.
+    // «Mis cuentas» (las que la persona eligió atender) van primero; luego las marcadas «En SAC»
+    // (Clientes) en su propio grupo, y al final las demás.
+    const mine = new Set(myAccountIds.filter((id) => accounts.some((account) => account.id === id)));
     const grouped = accounts.some((account) => account.sacChannels?.length) && accounts.some((account) => !account.sacChannels?.length);
+    const groupOf = (account: BrandAccount): Option["group"] => mine.has(account.id)
+      ? "mine"
+      : grouped ? (account.sacChannels?.length ? "sac" : "other") : mine.size ? "other" : undefined;
+    const rank = (account: BrandAccount) => ({ mine: 0, sac: 1, other: 2 })[groupOf(account) ?? "other"];
     const sorted = [...accounts].sort((left, right) =>
-      (grouped ? Number(Boolean(right.sacChannels?.length)) - Number(Boolean(left.sacChannels?.length)) : 0)
+      rank(left) - rank(right)
       || (sortByCount ? (inWindowCounts[right.id] ?? 0) - (inWindowCounts[left.id] ?? 0) : 0)
       || (sortByCount ? (expiredCounts?.[right.id] ?? 0) - (expiredCounts?.[left.id] ?? 0) : 0)
       || left.name.localeCompare(right.name, "es"));
     return [
       ...(hideAll ? [] : [{ id: "all", name: allLabel, detail: `${accounts.length} cuentas` }]),
+      ...(sacOption && mine.size ? [{
+        id: "mine",
+        name: "Solo mis cuentas",
+        detail: `${mine.size} ${mine.size === 1 ? "cuenta que elegiste" : "cuentas que elegiste"} atender`,
+        count: [...mine].reduce((sum, id) => sum + (inWindowCounts[id] ?? 0), 0),
+      }] : []),
       ...(sacOption && grouped ? [{
         id: "sac",
         name: "Solo cuentas En SAC",
@@ -170,11 +184,11 @@ export function AccountFilter({
           account,
           handle: handleAdds ? `@${rawHandle}` : undefined,
           platforms,
-          ...(grouped ? { group: account.sacChannels?.length ? "sac" as const : "other" as const } : {}),
+          ...(groupOf(account) ? { group: groupOf(account) } : {}),
         };
       }),
     ];
-  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, sacOption, sortByCount]);
+  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, myAccountIds, sacOption, sortByCount]);
 
   const visible = useMemo(() => {
     const term = normalize(query.trim());
@@ -332,9 +346,11 @@ export function AccountFilter({
             {visible.map((option, index) => [
               option.group && option.group !== visible[index - 1]?.group ? (
                 <li key={`grupo-${option.group}`} role="presentation" className="account-filter__group">
-                  {option.group === "sac"
-                    ? `${detailed ? "Cuentas En SAC" : "En SAC"} (${visible.filter((item) => item.group === "sac").length})`
-                    : `Otras cuentas (${visible.filter((item) => item.group === "other").length})`}
+                  {option.group === "mine"
+                    ? `Mis cuentas (${visible.filter((item) => item.group === "mine").length})`
+                    : option.group === "sac"
+                      ? `${detailed ? "Cuentas En SAC" : "En SAC"} (${visible.filter((item) => item.group === "sac").length})`
+                      : `Otras cuentas (${visible.filter((item) => item.group === "other").length})`}
                 </li>
               ) : null,
               <li

@@ -4765,3 +4765,9 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar--chat .page-heading { display: none; }
   .topbar--chat { gap: 12px; }
 }
+/* «Mis cuentas» en el Inicio: el alcance y el botón para elegirlas en una sola fila. */
+.work-scope-row { position: relative; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 2px; }
+.work-scope-row .work-scope-toggle { margin: 0; }
+.my-accounts-picker .brand-multi { width: auto; }
+.my-accounts-picker .brand-multi__trigger { gap: 6px; min-width: 0; min-height: 40px; border-radius: 999px; background: var(--neo-card); }
+.my-accounts-picker .brand-multi__panel { right: auto; left: 0; }
