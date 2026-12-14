@@ -13,6 +13,7 @@ import { z, ZodError } from "zod";
 import { loadConfig, resolveMetricoolAccount, type AppConfig } from "./config.js";
 import { PostImageRecovery } from "./post-image-recovery.js";
 import { createSmtpMailer, PromisedContactAlerts, type Mailer } from "./promised-contact-alerts.js";
+import { CriticalAlerts } from "./critical-alerts.js";
 import { buildInteractionsWorkbook } from "./excel-export.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
@@ -303,6 +304,7 @@ export interface SacFlowApp extends FastifyInstance {
     commentDm?: CommentDmService;
     /** Correos del plazo prometido por la IA vencido (en pruebas se llama a runOnce). */
     promisedContact?: PromisedContactAlerts;
+    criticalAlerts?: CriticalAlerts;
   };
 }
 
@@ -4724,6 +4726,23 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.sacFlow.promisedContact = promisedContact;
   if (!config.demoMode) promisedContact.start();
   app.addHook("onClose", async () => promisedContact.stop());
+
+  // Críticos nuevos: correo a supervisores y admins (si hay SMTP), con la regla de la alerta roja.
+  const criticalAlerts = new CriticalAlerts({
+    repository,
+    loadCases: async () => {
+      const snapshot = await repository.snapshotCatalog();
+      const contacts = await cachedInboxContacts({ excludeSources: OPERATIONAL_EXCLUDED_SOURCES });
+      return openCriticalCases({ brands: snapshot.brands, contacts });
+    },
+    serverRoles: { adminEmails: config.auth.adminEmails, supervisorEmails: config.auth.supervisorEmails },
+    ...(mailer ? { mailer } : {}),
+    ...(config.mail.appUrl ? { appUrl: config.mail.appUrl } : {}),
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.criticalAlerts = criticalAlerts;
+  if (!config.demoMode) criticalAlerts.start();
+  app.addHook("onClose", async () => criticalAlerts.stop());
 
   // ── Respuesta privada a comentarios por WiWO Talk (pedido del usuario, diciembre 2026) ─────
   // El workflow de la subcuenta avisa de cada comentario; wiwo.sac decide y deja la respuesta en el
