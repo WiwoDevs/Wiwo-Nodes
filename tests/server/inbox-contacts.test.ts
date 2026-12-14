@@ -59,6 +59,12 @@ describe("inbox contacts: persona con DMs y comentarios", () => {
     const [onlyDm] = groupInboxContacts([audio, bot]);
     expect(onlyDm?.dm).toBeUndefined();
   });
+
+  it("la vista previa de una nota de voz lleva lo que dijo el cliente", () => {
+    const audio = interaction({ id: "dm-voz", type: "dm", text: "Archivo adjunto", metricoolRef: { actorId: "customer-1", conversationId: "c-3", voiceTranscript: { status: "done", text: "quiero cambiar mi pedido", at: "2026-12-14T15:20:00.000Z" } } });
+    const [contact] = groupInboxContacts([audio]);
+    expect(contact?.latest.voiceTranscript).toBe("quiero cambiar mi pedido");
+  });
 });
 
 describe("inbox contacts: follow-up target", () => {
