@@ -35,6 +35,7 @@ import {
 import { ContentContext } from "./ContentContext";
 import { BusyOrb } from "./ThinkingOrb";
 import type { WorkScope } from "../lib/work-scope";
+import { useMyAccounts } from "../lib/my-accounts";
 import { lowValueRank } from "../lib/low-value";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { ClassificationTags } from "./ClassificationTags";
@@ -287,11 +288,11 @@ export function InteractionsView({
   const [searchQuery, setSearchQuery] = useState("");
   // Una cuenta puntual recordada se respeta; si no, el filtro sigue el alcance del Inicio.
   const [accountFilter, setAccountFilterState] = useState(
-    () => stored.account && stored.account !== "all" && stored.account !== "sac" ? stored.account : workScope ?? stored.account ?? "all",
+    () => stored.account && stored.account !== "all" && stored.account !== "sac" && stored.account !== "mine" ? stored.account : workScope ?? stored.account ?? "all",
   );
   const setAccountFilter = useCallback((value: string) => {
     setAccountFilterState(value);
-    if ((value === "sac" || value === "all") && onWorkScopeChange) onWorkScopeChange(value);
+    if ((value === "mine" || value === "sac" || value === "all") && onWorkScopeChange) onWorkScopeChange(value);
   }, [onWorkScopeChange]);
   const [platformFilter, setPlatformFilter] = useState<FilterValue<SocialPlatform>>((stored.platform as FilterValue<SocialPlatform>) || "all");
   const [kindFilter, setKindFilter] = useState<FilterValue<InteractionKind>>((stored.kind as FilterValue<InteractionKind>) || "all");
@@ -354,14 +355,21 @@ export function InteractionsView({
     () => new Set(accounts.filter((account) => account.sacChannels?.length).map((account) => account.id)),
     [accounts],
   );
+  // «Solo mis cuentas» (valor "mine"): las que la persona eligió atender en este navegador.
+  const [myAccountList] = useMyAccounts();
+  const myAccountIds = useMemo(
+    () => new Set(myAccountList.filter((id) => accounts.some((account) => account.id === id))),
+    [accounts, myAccountList],
+  );
+  const groupIds = accountFilter === "mine" ? myAccountIds : accountFilter === "sac" ? sacAccountIds : null;
   const matchesAccountFilter = useCallback((accountId: string) => accountFilter === "all"
-    || (accountFilter === "sac" ? sacAccountIds.has(accountId) : accountId === accountFilter), [accountFilter, sacAccountIds]);
+    || (groupIds ? groupIds.has(accountId) : accountId === accountFilter), [accountFilter, groupIds]);
   // Una cuenta recordada que ya no está (desactivada, sin acceso) vuelve a "todas".
   useEffect(() => {
     if (!accounts.length || accountFilter === "all") return;
-    const known = accountFilter === "sac" ? sacAccountIds.size > 0 : accounts.some((account) => account.id === accountFilter);
-    if (!known) setAccountFilterState("all");
-  }, [accountFilter, accounts, sacAccountIds]);
+    const known = groupIds ? groupIds.size > 0 : accounts.some((account) => account.id === accountFilter);
+    if (!known) setAccountFilterState(accountFilter === "mine" && sacAccountIds.size ? "sac" : "all");
+  }, [accountFilter, accounts, groupIds, sacAccountIds]);
   const [selectedContactKeys, setSelectedContactKeys] = useState<Set<string>>(() => new Set());
   // Referencia de tiempo para los plazos; se renueva con cada actualización de la bandeja.
   // Los plazos vencen solos: se recalcula con cada cambio y cada minuto.
@@ -476,7 +484,7 @@ export function InteractionsView({
   ];
   // Alcance para archivar o descartar: una cuenta, las «En SAC» o todas.
   const bulkScope = (): { accountId?: string; accountIds?: string[]; type?: "dm" | "comment" } => ({
-    ...(accountFilter === "sac" ? { accountIds: [...sacAccountIds] } : accountFilter !== "all" ? { accountId: accountFilter } : {}),
+    ...(groupIds ? { accountIds: [...groupIds] } : accountFilter !== "all" ? { accountId: accountFilter } : {}),
     ...(kindFilter === "dm" || kindFilter === "comment" ? { type: kindFilter } : {}),
   });
 

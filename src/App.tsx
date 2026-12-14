@@ -121,6 +121,7 @@ import { confirmAction } from "./lib/confirm";
 import { useMinuteTick } from "./lib/use-minute-tick";
 import { greetingNameOf } from "./lib/greeting";
 import { readWorkScope, writeWorkScope, type WorkScope } from "./lib/work-scope";
+import { useMyAccounts } from "./lib/my-accounts";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { OrbLoader, BusyOrb } from "./components/ThinkingOrb";
 
@@ -599,16 +600,28 @@ export function App({ onSignOut, sessionActor }: {
       .map((account) => account.id)),
     [operationalData?.accounts],
   );
-  const workScope: WorkScope = sacAccountIds.size ? workScopeChoice : "all";
+  // «Mis cuentas»: las que la persona eligió atender (solo las que puede ver y siguen activas).
+  const [myAccountList] = useMyAccounts();
+  const myAccountIds = useMemo(
+    () => new Set(myAccountList.filter((id) => (operationalData?.accounts ?? []).some((account) => account.id === id
+      && account.brandActive !== false && account.accountActive !== false))),
+    [myAccountList, operationalData?.accounts],
+  );
+  // Mientras cargan las cuentas se respeta la elección (si no, la Bandeja partiría en «todas»).
+  const accountsLoaded = Boolean(operationalData?.accounts?.length);
+  const workScope: WorkScope = workScopeChoice === "mine" && (myAccountIds.size || !accountsLoaded)
+    ? "mine"
+    : workScopeChoice !== "all" && (sacAccountIds.size || !accountsLoaded) ? "sac" : "all";
+  const scopeAccountIds = workScope === "mine" ? myAccountIds : workScope === "sac" ? sacAccountIds : null;
   const changeWorkScope = useCallback((scope: WorkScope) => {
     setWorkScopeChoice(scope);
     writeWorkScope(scope);
   }, []);
   const scopedInteractions = useMemo(
-    () => workScope === "sac"
-      ? (operationalData?.interactions ?? []).filter((interaction) => sacAccountIds.has(interaction.accountId))
+    () => scopeAccountIds
+      ? (operationalData?.interactions ?? []).filter((interaction) => scopeAccountIds.has(interaction.accountId))
       : operationalData?.interactions ?? [],
-    [operationalData?.interactions, sacAccountIds, workScope],
+    [operationalData?.interactions, scopeAccountIds],
   );
   /** Por responder en plazo y vencidos por cuenta, para Clientes (misma regla que el selector de cuentas). */
   const pendingByAccount = useMemo(
@@ -1179,9 +1192,9 @@ export function App({ onSignOut, sessionActor }: {
     if (current && manualAccountSettled.current) return;
     // Por defecto, la cuenta con más casos en plazo de la superficie que se está viendo (DMs o
     // comentarios o WhatsApp), igual que el orden del selector; luego la de más pendientes.
-    // Las cuentas «En SAC» van primero, como en el selector.
+    // «Mis cuentas» y luego las «En SAC» van primero, como en el selector.
     const surface = manualSurfaceOf(view);
-    const inSac = (account: BrandAccount) => (account.sacChannels?.length ? 1 : 0);
+    const inSac = (account: BrandAccount) => (myAccountList.includes(account.id) ? 2 : account.sacChannels?.length ? 1 : 0);
     const score = (accountId: string) => {
       const counts = manualPendingCounts[surface][accountId];
       return [counts?.inWindow ?? 0, counts?.total ?? 0] as const;
@@ -1193,7 +1206,7 @@ export function App({ onSignOut, sessionActor }: {
     })[0]!;
     if (best.id !== manualAccountId) setManualAccountId(best.id);
     if (operationalData?.interactions.length) manualAccountSettled.current = true;
-  }, [manualAccountId, manualPendingCounts, operationalData?.accounts, operationalData?.interactions.length, view, whatsappAccounts]);
+  }, [manualAccountId, manualPendingCounts, myAccountList, operationalData?.accounts, operationalData?.interactions.length, view, whatsappAccounts]);
 
   async function refreshExecutions() {
     setLoadingExecutions(true);
@@ -2567,10 +2580,12 @@ export function App({ onSignOut, sessionActor }: {
               canAdmin={canEditAutomations}
               canOperate={canRunAutomations}
               canSupervise={canReadMetrics}
-              accounts={workScope === "sac" ? operationalAccounts.filter((account) => sacAccountIds.has(account.id)) : operationalAccounts}
+              accounts={scopeAccountIds ? operationalAccounts.filter((account) => scopeAccountIds.has(account.id)) : operationalAccounts}
+              allAccounts={operationalAccounts}
               interactions={scopedInteractions}
-              workScope={sacAccountIds.size ? workScope : undefined}
+              workScope={workScope}
               sacAccountCount={sacAccountIds.size}
+              myAccountCount={myAccountIds.size}
               onWorkScopeChange={changeWorkScope}
               isOperationalLoading={isLoadingData}
               onNavigate={(destination) => { if (canSeeView(destination)) setView(destination); }}

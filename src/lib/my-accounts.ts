@@ -1,0 +1,68 @@
+/**
+ * «Mis cuentas»: las cuentas que cada persona elige atender (pedido del usuario, diciembre 2026:
+ * «yo quiero responder Vans, Converse y stevemadden. Que las selecciono y esas 3 veré, pero también
+ * puedo ver las otras, pero que estén separadas»). Es una preferencia por navegador: ordena y separa
+ * las cuentas en los selectores y ofrece el alcance «Mis cuentas» en el Inicio y la Bandeja; nunca
+ * cambia permisos ni oculta otras cuentas.
+ */
+import { useCallback, useSyncExternalStore } from "react";
+
+const STORAGE_KEY = "wiwo-nodes-my-accounts";
+const CHANGE_EVENT = "wiwo-nodes-my-accounts-change";
+const EMPTY: string[] = [];
+
+let cachedRaw: string | null = null;
+let cachedIds: string[] = EMPTY;
+
+export function parseMyAccounts(raw: string | null): string[] {
+  if (!raw) return EMPTY;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return EMPTY;
+    return [...new Set(parsed.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200))].slice(0, 500);
+  } catch {
+    return EMPTY;
+  }
+}
+
+export function readMyAccounts(): string[] {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // Sin almacenamiento: sin cuentas elegidas.
+  }
+  if (raw !== cachedRaw) {
+    cachedRaw = raw;
+    cachedIds = parseMyAccounts(raw);
+  }
+  return cachedIds;
+}
+
+export function writeMyAccounts(ids: string[]): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...new Set(ids)]));
+  } catch {
+    // Sin almacenamiento: dura hasta recargar.
+    cachedRaw = JSON.stringify([...new Set(ids)]);
+    cachedIds = parseMyAccounts(cachedRaw);
+  }
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
+function subscribe(onChange: () => void): () => void {
+  const onStorage = (event: StorageEvent) => { if (event.key === STORAGE_KEY) onChange(); };
+  window.addEventListener(CHANGE_EVENT, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** Cuentas elegidas por la persona en este navegador, sincronizadas entre componentes y pestañas. */
+export function useMyAccounts(): [string[], (ids: string[]) => void] {
+  const ids = useSyncExternalStore(subscribe, readMyAccounts, () => EMPTY);
+  const set = useCallback((next: string[]) => writeMyAccounts(next), []);
+  return [ids, set];
+}
