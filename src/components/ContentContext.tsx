@@ -133,13 +133,15 @@ function ImageLightbox({ url, label, onClose }: { url: string; label: string; on
   );
 }
 
-function MediaPreview({ url, index }: { url: string; index: number }) {
+function MediaPreview({ url, index, voice = false }: { url: string; index: number; voice?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const inferred = mediaType(url);
+  // Una nota de voz transcrita se dibuja como audio aunque el enlace no diga qué es: Instagram la
+  // manda como video/mp4 y salía un reproductor de video negro (revisión en producción, diciembre 2026).
   const [mode, setMode] = useState<"image" | "video" | "audio" | "link">(
-    inferred === "unknown" ? "image" : inferred,
+    voice && (inferred === "unknown" || inferred === "video") ? "audio" : inferred === "unknown" ? "image" : inferred,
   );
-  const label = `Archivo adjunto ${index + 1}`;
+  const label = voice ? `Nota de voz ${index + 1}` : `Archivo adjunto ${index + 1}`;
 
   return (
     <span className="content-context__media-item">
@@ -195,7 +197,10 @@ export function ContentContext({ text, context, compact = false, transcript }: C
     return <span className="content-context__text">{text}</span>;
   }
 
-  const label = kind === "attachment" && mediaUrls.length > 1
+  const voice = Boolean(spoken) && kind === "attachment";
+  const label = voice
+    ? "Nota de voz"
+    : kind === "attachment" && mediaUrls.length > 1
     ? `${mediaUrls.length} archivos adjuntos`
     : LABELS[kind];
   const showText = !isSemanticPlaceholder(text, kind);
@@ -208,7 +213,7 @@ export function ContentContext({ text, context, compact = false, transcript }: C
       ) : null}
       {!compact && mediaUrls.length ? (
         <span className="content-context__media">
-          {mediaUrls.map((url, index) => <MediaPreview key={url} url={url} index={index} />)}
+          {mediaUrls.map((url, index) => <MediaPreview key={url} url={url} index={index} voice={voice} />)}
         </span>
       ) : null}
       {!compact && spoken ? (

@@ -918,7 +918,7 @@ export function InteractionsView({
                         </span>
                         <span className="inbox-feed__preview">
                           {interaction.conversationSummary?.latestDirection === "outbound" ? <b>Equipo: </b> : null}
-                          <ContentContext text={interaction.preview} context={interaction.contentContext} compact />
+                          <ContentContext text={interaction.preview} context={interaction.contentContext} transcript={interaction.voiceTranscript} compact />
                         </span>
                       </span>
                       <span className="inbox-feed__meta">

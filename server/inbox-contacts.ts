@@ -77,6 +77,8 @@ export interface InboxContactLatest {
   type: InteractionType;
   contentContext: InteractionContentContext;
   postContext?: PublicPostContext;
+  /** Lo que dijo el cliente si su último mensaje es una nota de voz transcrita. */
+  voiceTranscript?: string;
 }
 
 export interface InboxContactSummary {
@@ -482,6 +484,7 @@ function contactLatest(latest: Interaction): InboxContactLatest {
     type: latest.type,
     contentContext: metricoolContentContextForDisplay(latest.text, latest.metricoolRef?.contentContext),
     postContext: publicPostContext(latest),
+    ...(latest.direction === "inbound" && voiceTranscriptOf(latest) ? { voiceTranscript: voiceTranscriptOf(latest) } : {}),
   };
 }
 

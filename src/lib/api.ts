@@ -174,6 +174,7 @@ type ApiInboxContact = {
     status: ApiInteraction["status"];
     postContext?: InteractionPostContext;
     contentContext?: InteractionContentContext;
+    voiceTranscript?: string;
   };
   messageCount: number;
   pendingCount: number;
@@ -748,6 +749,8 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       automation: replyTarget?.automation,
       postContext: replyTarget?.postContext ?? contact.latest.postContext,
       contentContext: contact.latest.contentContext,
+      // La vista previa es el último mensaje: si es una nota de voz, se lee lo que dijo.
+      ...(contact.latest.voiceTranscript ? { voiceTranscript: contact.latest.voiceTranscript } : {}),
       noise: replyTarget?.noise,
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
       // Crítico si la persona tiene cualquier crítico abierto, aunque no sea el caso a responder.
