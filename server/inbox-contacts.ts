@@ -112,6 +112,23 @@ export interface InboxContactSummary {
    * no coincidían). El posible spam detectado por reglas no cuenta.
    */
   critical?: { id: string; reason: string; at: string; type: InteractionType };
+  /**
+   * Persona con DMs y comentarios cuya fila se rige por un comentario (o una reseña): su
+   * conversación por DM, para que aparezca en Mensajes directos (antes desaparecía de ahí porque la
+   * fila tomaba el tipo del comentario pendiente; reporte del usuario, diciembre 2026).
+   */
+  dm?: InboxContactSurface;
+}
+
+/** Lo mismo que una fila de persona, limitado a sus DMs. */
+export interface InboxContactSurface {
+  replyTarget?: PublicInboxInteraction;
+  latestInboundId?: string;
+  latest: InboxContactLatest;
+  latestInboundAt?: string;
+  messageCount: number;
+  pendingCount: number;
+  noiseCount: number;
 }
 
 /** No leídos de un chat de WhatsApp: lo del cliente después de lo último del equipo, sin abrir. */
@@ -431,6 +448,43 @@ export function groupInboxPosts(
     || right.postKey.localeCompare(left.postKey));
 }
 
+function contactSurface(
+  ordered: Interaction[],
+  noise: Map<string, NoiseSignal>,
+): InboxContactSurface | undefined {
+  const latest = ordered[0];
+  if (!latest) return undefined;
+  const openInbound = ordered.filter((interaction) =>
+    interaction.direction === "inbound" && OPEN_STATUSES.has(interaction.status));
+  const realOpen = openInbound.filter((interaction) => !noise.has(interaction.id));
+  const replyTarget = [...(realOpen.length ? realOpen : openInbound)].sort(comparePriority)[0];
+  const display = ordered.find((interaction) => interaction.direction === "inbound") ?? latest;
+  return {
+    replyTarget: replyTarget ? publicInboxInteraction(replyTarget, noise.get(replyTarget.id)) : undefined,
+    ...(!replyTarget && latest.direction === "outbound" && display.direction === "inbound"
+      ? { latestInboundId: display.id }
+      : {}),
+    latestInboundAt: ordered.find((interaction) => interaction.direction === "inbound")?.createdAt,
+    latest: contactLatest(latest),
+    messageCount: ordered.length,
+    pendingCount: openInbound.length,
+    noiseCount: openInbound.length - realOpen.length,
+  };
+}
+
+function contactLatest(latest: Interaction): InboxContactLatest {
+  return {
+    id: latest.id,
+    direction: latest.direction,
+    text: metricoolContentForDisplay(latest.text),
+    createdAt: latest.createdAt,
+    status: latest.status,
+    type: latest.type,
+    contentContext: metricoolContentContextForDisplay(latest.text, latest.metricoolRef?.contentContext),
+    postContext: publicPostContext(latest),
+  };
+}
+
 export function groupInboxContacts(
   interactions: Interaction[],
   noise: Map<string, NoiseSignal> = detectNoise(interactions),
@@ -480,16 +534,7 @@ export function groupInboxContacts(
         ? { latestInboundId: display.id }
         : {}),
       latestInboundAt: ordered.find((interaction) => interaction.direction === "inbound")?.createdAt,
-      latest: {
-        id: latest.id,
-        direction: latest.direction,
-        text: metricoolContentForDisplay(latest.text),
-        createdAt: latest.createdAt,
-        status: latest.status,
-        type: latest.type,
-        contentContext: metricoolContentContextForDisplay(latest.text, latest.metricoolRef?.contentContext),
-        postContext: publicPostContext(latest),
-      },
+      latest: contactLatest(latest),
       messageCount: ordered.length,
       pendingCount: openInbound.length,
       dmCount: ordered.filter((interaction) => interaction.type === "dm").length,
@@ -502,6 +547,9 @@ export function groupInboxContacts(
       ...(criticalItem ? {
         critical: { id: criticalItem.id, reason: criticalReasonOf(criticalItem)!, at: criticalItem.createdAt, type: criticalItem.type },
       } : {}),
+      ...((replyTarget?.type ?? latest.type) !== "dm" && ordered.some((interaction) => interaction.type === "dm")
+        ? { dm: contactSurface(ordered.filter((interaction) => interaction.type === "dm"), noise) }
+        : {}),
     };
   }).sort((left, right) =>
     Date.parse(right.latest.createdAt) - Date.parse(left.latest.createdAt)

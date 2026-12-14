@@ -301,6 +301,11 @@ export interface NoiseSignal {
 }
 
 export interface Interaction {
+  /**
+   * La misma persona limitada a sus DMs, cuando esta fila se rige por un comentario o reseña:
+   * Mensajes directos la usa en lugar de la fila general.
+   */
+  dmView?: Interaction;
   id: string;
   version?: number;
   contactKey?: string;

@@ -1764,6 +1764,17 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   letter-spacing: .02em;
 }
 .content-context__voice-label { font-weight: 600; }
+
+/* Bandeja SAC: mensajes de la persona separados en DMs y comentarios. */
+.inbox-feed__group + .inbox-feed__group { margin-top: 10px; }
+.inbox-feed__group-title {
+  margin: 0 0 6px;
+  color: var(--neo-muted-fg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
 /* El texto del comentario trae pre-wrap (respeta saltos de línea en las tarjetas); en la cita se
    recorta a una sola línea con puntos suspensivos, así el compositor no pierde alto. */
 .manual-inbox-reply-target__quote .content-context,

@@ -46,6 +46,21 @@ function interaction(overrides: Partial<Interaction> = {}): Interaction {
   };
 }
 
+describe("inbox contacts: persona con DMs y comentarios", () => {
+  it("entrega su chat de DMs cuando la fila se rige por un comentario pendiente", () => {
+    const comment = interaction({ id: "old-comment", type: "comment", status: "pending", createdAt: "2026-12-01T15:00:00.000Z" });
+    const audio = interaction({ id: "dm-audio", type: "dm", status: "replied", text: "Archivo adjunto", createdAt: "2026-12-14T15:17:00.000Z", metricoolRef: { actorId: "customer-1", conversationId: "c-9" } });
+    const bot = interaction({ id: "dm-bot", type: "dm", direction: "outbound", status: "replied", createdAt: "2026-12-14T15:18:00.000Z", metricoolRef: { actorId: "customer-1", conversationId: "c-9" } });
+    const [contact] = groupInboxContacts([comment, audio, bot]);
+    expect(contact?.replyTarget?.id).toBe("old-comment");
+    // El bot respondió el audio: el chat queda sin pendiente y se abre en el último mensaje del cliente.
+    expect(contact?.dm).toMatchObject({ replyTarget: undefined, latestInboundId: "dm-audio", latest: { id: "dm-bot", type: "dm" }, messageCount: 2, pendingCount: 0 });
+
+    const [onlyDm] = groupInboxContacts([audio, bot]);
+    expect(onlyDm?.dm).toBeUndefined();
+  });
+});
+
 describe("inbox contacts: follow-up target", () => {
   it("points an answered conversation at the customer's last message, not the account's", () => {
     const question = interaction({ id: "dm-question", type: "dm", status: "replied", createdAt: "2026-11-18T14:02:35.000Z", metricoolRef: { conversationId: "c-1", actorId: "customer-1" } });
