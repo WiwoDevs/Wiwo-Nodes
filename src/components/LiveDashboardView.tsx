@@ -5,11 +5,14 @@
  * el Smart Display «SAC en vivo», el tablero «Mensajes recibidos» de Clientes y la tabla
  * «Rendimiento por marca» (que vino de Resumen SAC cuando se quitó del menú), cada 20 s. Se puede
  * pausar, elegir una vista, ver en pantalla completa y cambiar entre «En SAC» y «Todas» (vale para
- * las dos). Cada vista se actualiza sola mientras está abierta.
+ * las dos). Cada vista se actualiza sola mientras está abierta. «Mensajes recibidos» también se
+ * puede ver de una sola cuenta (pedido del usuario, diciembre 2026): elegirla pausa la rotación para
+ * que la vista no se vaya mientras se mira.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowsIn, ArrowsOut, Pause, Play } from "@phosphor-icons/react";
 import type { BrandAccount, BrandPerformance } from "../types";
+import { AccountFilter } from "./AccountFilter";
 import { BrandPerformanceSlide } from "./BrandPerformanceSlide";
 import { ClientsDashboard, type UsageScope } from "./ClientsDashboard";
 import { SmartDisplay } from "./SmartDisplay";
@@ -47,6 +50,15 @@ export function LiveDashboardView({
   const scopedAccounts = useMemo(
     () => activeAccounts.filter((account) => scope === "all" || Boolean(account.sacChannels?.length)),
     [activeAccounts, scope],
+  );
+  const [receivedAccountId, setReceivedAccountId] = useState("all");
+  const [receivedTotals, setReceivedTotals] = useState<Record<string, number>>({});
+  const onReceivedTotals = useCallback((totals: Record<string, number>) => setReceivedTotals(totals), []);
+  // Si la cuenta elegida sale del alcance (por ejemplo, al pasar a «En SAC»), vuelve a todas.
+  const receivedAccount = scopedAccounts.find((account) => account.id === receivedAccountId);
+  const receivedAccounts = useMemo(
+    () => (receivedAccount ? [receivedAccount] : scopedAccounts),
+    [receivedAccount, scopedAccounts],
   );
   const scopedPerformance = useMemo(() => {
     const ids = new Set(scopedAccounts.flatMap((account) => [account.id, account.brandId].filter((id): id is string => Boolean(id))));
@@ -157,7 +169,29 @@ export function LiveDashboardView({
           aria-hidden={slide !== 1}
           inert={slide !== 1}
         >
-          <ClientsDashboard accounts={scopedAccounts} scope={scope} refreshEveryMs={60_000} />
+          <div className="filter-field filter-field--compact live-dashboard__account">
+            <span className="filter-field__label">Cuenta</span>
+            <AccountFilter
+              accounts={scopedAccounts}
+              value={receivedAccount ? receivedAccount.id : "all"}
+              onChange={(next) => {
+                setReceivedAccountId(next);
+                if (next !== "all") setPaused(true);
+              }}
+              inWindowCounts={receivedTotals}
+              countLabel="Mensajes recibidos en el período"
+              countCaption="mensajes"
+              allLabel="Todas las cuentas"
+              sortByCount
+            />
+          </div>
+          <ClientsDashboard
+            accounts={receivedAccounts}
+            scope={scope}
+            totalsAccounts={scopedAccounts}
+            onTotalsChange={onReceivedTotals}
+            refreshEveryMs={60_000}
+          />
         </div>
         <div
           className={`live-dashboard__slide${slide === 2 ? " is-active" : ""}`}
