@@ -1,3 +1,4 @@
+import { voiceTranscriptOf } from "./voice-transcript.js";
 import { createHash } from "node:crypto";
 import { conversationKey } from "./sac-automation.js";
 import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPostThumbnail } from "./post-thumbnails.js";
@@ -48,6 +49,8 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   criticalReason?: string;
   /** Nombre de la persona del equipo que envió la última respuesta manual desde wiwo.sac. */
   respondedBy?: string;
+  /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */
+  voiceTranscript?: string;
   /** Comentario respondido por privado (DM) por la IA vía WiWO Talk, o lo que habría enviado en práctica. */
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
@@ -257,6 +260,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     postContext: publicPostContext(interaction),
     ...(noise ? { noise } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
+    ...(interaction.direction === "inbound" && voiceTranscriptOf(interaction) ? { voiceTranscript: voiceTranscriptOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(criticalReasonOf(interaction) ? { critical: true, criticalReason: criticalReasonOf(interaction) } : {}) } : {}),
     // Plazo que la IA le prometió al cliente, mientras el caso sigue esperando a una persona.
     ...(() => {

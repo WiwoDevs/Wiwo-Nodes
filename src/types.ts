@@ -344,6 +344,8 @@ export interface Interaction {
   criticalReason?: string;
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
+  /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */
+  voiceTranscript?: string;
   /** Comentario respondido por privado por la IA (o lo que habría enviado en práctica). */
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
@@ -481,6 +483,8 @@ export interface ConversationMessage {
   aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
   /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
   respondedBy?: string;
+  /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */
+  voiceTranscript?: string;
 }
 
 export type WhatsAppDeliveryState = "sent" | "delivered" | "read" | "played";

@@ -19,6 +19,7 @@ import { AiProviderError, type AiProvider, type AiUsage } from "./ai-provider.js
 import { conversationKey, greetingName } from "./sac-automation.js";
 import { currentDateText } from "./brand-time.js";
 import type { Brand, Interaction, SacApprovedAnswer } from "./types.js";
+import { messageText } from "./voice-transcript.js";
 
 export const DRAFT_PROMPT_VERSION = "sac-draft-v1";
 
@@ -129,7 +130,7 @@ export function draftCacheKey(interaction: Interaction, answers: SacApprovedAnsw
     provider.name,
     provider.model,
     interaction.id,
-    interaction.text,
+    messageText(interaction),
     answers.map((answer) => [answer.id, answer.answer, answer.expiresAt ?? ""]),
   ]));
   return hash.digest("hex");
@@ -137,7 +138,7 @@ export function draftCacheKey(interaction: Interaction, answers: SacApprovedAnsw
 
 function buildUserPayload(brand: Brand, interaction: Interaction, history: Interaction[], answers: SacApprovedAnswer[]): string {
   const conversation = history.flatMap((item) => {
-    const entries = [{ de: item.direction === "inbound" ? "cliente" : "marca", texto: masked(item.text, 500) }];
+    const entries = [{ de: item.direction === "inbound" ? "cliente" : "marca", texto: masked(messageText(item), 500) }];
     if (item.direction === "inbound" && item.responseText) entries.push({ de: "marca", texto: masked(item.responseText, 500) });
     return entries;
   }).filter((entry) => entry.texto).slice(-12);
@@ -155,7 +156,7 @@ function buildUserPayload(brand: Brand, interaction: Interaction, history: Inter
     respuestas_qa_aprobadas: answers.map((answer) => ({ id: answer.id, intencion: answer.intent, respuesta: qaText(answer, brand) })),
     ...(post ? { publicacion_comentada: masked(post, 400) } : {}),
     conversacion_previa: conversation,
-    mensaje_a_responder: masked(interaction.text, 1_000) || "(sin texto)",
+    mensaje_a_responder: masked(messageText(interaction), 1_000) || "(sin texto)",
   }, null, 1);
 }
 
@@ -241,7 +242,7 @@ export async function draftAiReply(
 
   const texto = fillName(parsed.texto.trim(), greetingName(interaction)).slice(0, 1_000);
   // El cliente puede citar su propio pedido o talla: eso no es un dato inventado.
-  const customerTexts = [interaction.text, ...history.filter((item) => item.direction === "inbound").map((item) => item.text)];
+  const customerTexts = [messageText(interaction), ...history.filter((item) => item.direction === "inbound").map((item) => messageText(item))];
   const facts = unverifiedFacts(texto, [...fuentes.map((source) => qaText(byId.get(source.id)!, brand)), ...customerTexts]);
   const advertencias = facts.length
     ? [`Verifica antes de enviar: ${facts.slice(0, 5).join(", ")} no aparece en el QA aprobado citado.`]

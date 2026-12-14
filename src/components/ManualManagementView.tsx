@@ -1302,7 +1302,7 @@ export function ManualManagementView({
                           {entry.postId
                             ? <b>{entry.latest.customerName}: </b>
                             : (entry.latest.conversationSummary?.latestDirection ?? entry.latest.direction) === "outbound" ? <b>Equipo: </b> : null}
-                          <ContentContext text={entry.latest.preview} context={entry.latest.contentContext} compact />
+                          <ContentContext text={entry.latest.preview} context={entry.latest.contentContext} transcript={entry.latest.voiceTranscript} compact />
                         </p>
                         {entry.postId ? <PostClassificationTags entry={entry} /> : <ClassificationTags interaction={entry.target} />}
                         <span className="manual-inbox-contact__meta">
@@ -1517,7 +1517,7 @@ export function ManualManagementView({
                                         <time dateTime={interaction.receivedAt}>{formatDateTime(interaction.receivedAt)}</time>
                                       </span>
                                     </span>
-                                    <p><ContentContext text={interaction.preview} context={interaction.contentContext} compact /></p>
+                                    <p><ContentContext text={interaction.preview} context={interaction.contentContext} transcript={interaction.voiceTranscript} compact /></p>
                                     <ClassificationTags interaction={interaction} />
                                     {interaction.commentDm?.text ? (
                                       <small className={`manual-inbox-message__ai${interaction.commentDm.practice ? " is-practice" : ""}`} title={interaction.commentDm.text}>
@@ -1592,7 +1592,7 @@ export function ManualManagementView({
                           {message.whatsapp?.quotedText ? (
                             <blockquote className="manual-inbox-message__quote">{message.whatsapp.quotedText}</blockquote>
                           ) : null}
-                          <ContentContext text={message.text} context={message.contentContext} />
+                          <ContentContext text={message.text} context={message.contentContext} transcript={message.voiceTranscript} />
                           {message.whatsapp?.deleted ? (
                             <small className="manual-inbox-message__deleted">El cliente borró este mensaje en WhatsApp.</small>
                           ) : null}
@@ -1664,7 +1664,7 @@ export function ManualManagementView({
                           {visibleDetail.assignedTo ? "Liberar" : "Asignarme"}
                         </button>
                         <span className="manual-inbox-reply-target__quote">
-                          <ContentContext text={visibleDetail.text} context={visibleDetail.contentContext} compact />
+                          <ContentContext text={visibleDetail.text} context={visibleDetail.contentContext} transcript={visibleDetail.voiceTranscript} compact />
                         </span>
                       </div>
                     ) : null}

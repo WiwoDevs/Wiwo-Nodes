@@ -7,6 +7,8 @@ interface ContentContextProps {
   text: string;
   context?: InteractionContentContext;
   compact?: boolean;
+  /** Transcripción de la nota de voz del cliente (Whisper). */
+  transcript?: string;
 }
 
 const LABELS: Record<InteractionContentKind, string> = {
@@ -180,8 +182,13 @@ function MediaPreview({ url, index }: { url: string; index: number }) {
   );
 }
 
-export function ContentContext({ text, context, compact = false }: ContentContextProps) {
+export function ContentContext({ text, context, compact = false, transcript }: ContentContextProps) {
   const kind = context?.kind ?? "text";
+  const spoken = transcript?.trim();
+  // En las listas, la nota de voz se lee por lo que dijo el cliente.
+  if (compact && spoken) {
+    return <span className="content-context__text"><b className="content-context__voice-label">Nota de voz: </b>{spoken}</span>;
+  }
   const mediaUrls = [...new Set((context?.mediaUrls ?? []).map(safeHttpsUrl).filter(Boolean))] as string[];
   const permalink = safeHttpsUrl(context?.permalink);
   if (kind === "text" && (compact || (!mediaUrls.length && !permalink))) {
@@ -202,6 +209,12 @@ export function ContentContext({ text, context, compact = false }: ContentContex
       {!compact && mediaUrls.length ? (
         <span className="content-context__media">
           {mediaUrls.map((url, index) => <MediaPreview key={url} url={url} index={index} />)}
+        </span>
+      ) : null}
+      {!compact && spoken ? (
+        <span className="content-context__transcript">
+          <small>Transcripción de la nota de voz</small>
+          <span>{spoken}</span>
         </span>
       ) : null}
       {!compact && mediaUrls.length === 0 && FALLBACKS[kind] ? (

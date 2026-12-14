@@ -532,7 +532,7 @@ export function InteractionDetailPanel({
                 ) : null}
               </span>
             </header>
-            <ContentContext text={detail.text} context={detail.contentContext} />
+            <ContentContext text={detail.text} context={detail.contentContext} transcript={detail.voiceTranscript} />
             <small className={`case-reply-window${providerReplyWindowExpired ? " case-reply-window--expired" : ""}`}>
               {followUpOpen
                 ? "Ya se respondió · puedes seguir escribiendo en esta conversación"
@@ -565,7 +565,7 @@ export function InteractionDetailPanel({
                       <strong>{message.direction === "inbound" ? detail.customerName : `${detail.brandName} · Equipo`}</strong>
                       <time dateTime={message.createdAt}>{formatDate(message.createdAt)}</time>
                     </div>
-                    <ContentContext text={message.text} context={message.contentContext} />
+                    <ContentContext text={message.text} context={message.contentContext} transcript={message.voiceTranscript} />
                     <small>{interactionKindLabel(message.kind)} · {platformLabel(message.platform)}</small>
                     {message.kind === "comment" && message.postContext ? (
                       <PostContextPreview postContext={message.postContext} compact />

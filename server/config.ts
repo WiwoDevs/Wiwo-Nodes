@@ -72,6 +72,12 @@ export interface AppConfig {
     from?: string;
     appUrl?: string;
   };
+  /** Whisper interno para notas de voz (vacío = apagado). */
+  transcription: {
+    url?: string;
+    key?: string;
+    intervalMs: number;
+  };
   operations: {
     inboxSyncEnabled: boolean;
     outboundSendsDisabled: boolean;
@@ -387,6 +393,11 @@ export function loadConfig(
   const mailFrom = env.SAC_FLOW_MAIL_FROM?.trim() || undefined;
   if (smtpUrl && !mailFrom) throw new Error("SAC_FLOW_SMTP_URL requiere SAC_FLOW_MAIL_FROM (remitente, p. ej. \"wiwo.sac <avisos@dominio>\").");
   const appUrl = (env.SAC_FLOW_PUBLIC_URL?.trim() || (googleRedirectUri ? new URL(googleRedirectUri).origin : "")).replace(/\/$/, "") || undefined;
+  // Whisper en el propio servidor para notas de voz: http(s)://servicio:puerto. Vacío = sin transcribir.
+  const transcriptionUrl = env.SAC_FLOW_TRANSCRIPTION_URL?.trim() || undefined;
+  if (transcriptionUrl && !/^https?:\/\//i.test(transcriptionUrl)) throw new Error("SAC_FLOW_TRANSCRIPTION_URL debe empezar con http:// o https://.");
+  const transcriptionKey = env.SAC_FLOW_TRANSCRIPTION_KEY?.trim() || undefined;
+  const transcriptionSeconds = Number(env.SAC_FLOW_TRANSCRIPTION_INTERVAL_SECONDS || 30);
   const sessionSecret = env.SAC_FLOW_AUTH_SESSION_SECRET?.trim() || undefined;
   if (sessionSecret && sessionSecret.length < 32) {
     throw new Error("SAC_FLOW_AUTH_SESSION_SECRET debe tener al menos 32 caracteres.");
@@ -512,6 +523,11 @@ export function loadConfig(
       ...(smtpUrl ? { smtpUrl } : {}),
       ...(mailFrom ? { from: mailFrom } : {}),
       ...(appUrl ? { appUrl } : {}),
+    },
+    transcription: {
+      ...(transcriptionUrl ? { url: transcriptionUrl } : {}),
+      ...(transcriptionKey ? { key: transcriptionKey } : {}),
+      intervalMs: Number.isFinite(transcriptionSeconds) && transcriptionSeconds >= 5 ? transcriptionSeconds * 1000 : 30_000,
     },
     operations: {
       inboxSyncEnabled,
