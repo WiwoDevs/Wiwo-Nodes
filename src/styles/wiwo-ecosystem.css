@@ -3434,6 +3434,7 @@ input[type="search"]::-ms-clear { display: none; }
 .live-dashboard.is-fullscreen { align-content: start; overflow: auto; padding: 28px; background: var(--neo-canvas); }
 .live-dashboard__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .live-dashboard__bar .work-scope-toggle { margin: 0; }
+.live-dashboard__account { width: min(100%, 320px); margin-bottom: 12px; }
 .live-dashboard__count { margin-left: 4px; color: var(--neo-muted-fg); font-weight: 600; }
 .live-dashboard__slides { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--neo-border); border-radius: 999px; background: var(--neo-card); }
 .live-dashboard__slides button {
