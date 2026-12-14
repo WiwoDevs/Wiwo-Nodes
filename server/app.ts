@@ -566,6 +566,29 @@ function requirePermission(config: AppConfig, request: FastifyRequest, permissio
   return actor;
 }
 
+/**
+ * Operación SAC (Dashboard, Reportes, Asistente IA, Comentarios a DM): admins, supervisores y quien
+ * tenga «Usar Operación SAC» (los agentes por defecto). Las cuentas siguen siendo las de su alcance.
+ */
+function canUseOperation(actor: ActorContext): boolean {
+  return actor.role === "admin" || actor.role === "supervisor" || actorCan(actor, "operation.use");
+}
+
+function requireOperation(config: AppConfig, request: FastifyRequest): ActorContext {
+  const actor = requestActor(config, request);
+  if (!canUseOperation(actor)) throw new ApiError(403, "FORBIDDEN", "Tu rol no permite: Usar Operación SAC.");
+  return actor;
+}
+
+/** Dashboard y Reportes: «Ver métricas» o «Usar Operación SAC». */
+function requireMetricsOrOperation(config: AppConfig, request: FastifyRequest): ActorContext {
+  const actor = requestActor(config, request);
+  if (!actorCan(actor, "metrics.read") && !canUseOperation(actor)) {
+    throw new ApiError(403, "FORBIDDEN", `Tu rol no permite: ${permissionLabel("metrics.read")}.`);
+  }
+  return actor;
+}
+
 function interactionVersion(interaction: Interaction): number {
   return Number.isInteger(interaction.version) && interaction.version > 0 ? interaction.version : 1;
 }
@@ -4153,7 +4176,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * del informe), con advertencias de datos para revisar antes de presentar. Solo lectura.
    */
   app.get("/api/reports/sac", async (request) => {
-    const actor = requirePermission(config, request, "metrics.read");
+    const actor = requireMetricsOrOperation(config, request);
     const query = sacMonthlyReportQuerySchema.parse(request.query);
     const period = monthPeriod(query.month);
     const snapshot = await repository.snapshotCatalog();
@@ -4484,7 +4507,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   };
 
   app.get("/api/ai-agents", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const saved = new Map((await repository.listBrandAiAgents()).map((agent) => [agent.brandId, agent]));
     const brands = filterBrandsForActor(actor, (await repository.snapshotCatalog()).brands)
       .filter((brand) => brand.active && brand.account.active)
@@ -4510,7 +4533,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   app.put("/api/brands/:brandId/ai-agent", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const { brandId } = brandParamsSchema.parse(request.params);
     const brand = await brandForAgent(actor, brandId);
     const body = brandAiAgentSchema.parse(request.body);
@@ -4545,7 +4568,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   app.post("/api/brands/:brandId/ai-agent/preview", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const { brandId } = brandParamsSchema.parse(request.params);
     const brand = await brandForAgent(actor, brandId);
     const body = brandAiAgentPreviewSchema.parse(request.body);
@@ -4587,7 +4610,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   app.post("/api/brands/:brandId/ai-agent/improve", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const { brandId } = brandParamsSchema.parse(request.params);
     const brand = await brandForAgent(actor, brandId);
     const body = brandAiAgentImproveSchema.parse(request.body);
@@ -4607,7 +4630,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // palabras a evitar. No guarda nada (lo aplica y guarda una persona). Una propuesta cada 20 s por persona.
   const personaCooldown = new Map<string, number>();
   app.post("/api/brands/:brandId/ai-agent/persona-suggest", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const { brandId } = brandParamsSchema.parse(request.params);
     const brand = await brandForAgent(actor, brandId);
     const body = brandAiAgentPersonaSchema.parse(request.body ?? {});
@@ -4633,7 +4656,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // clave. No guarda nada. Una sugerencia cada 5 s por persona.
   const suggestCooldown = new Map<string, number>();
   app.post("/api/brands/:brandId/ai-agent/comment-dm/suggest", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const { brandId } = brandParamsSchema.parse(request.params);
     const brand = await brandForAgent(actor, brandId);
     const body = commentDmSuggestSchema.parse(request.body);
@@ -4661,7 +4684,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   // Leer el sitio de la marca: como mucho una lectura cada 30 s por persona (descarga páginas y llama a la IA).
   const learnCooldown = new Map<string, number>();
   app.post("/api/brands/:brandId/ai-agent/learn", async (request) => {
-    const actor = requireRole(config, request, "supervisor");
+    const actor = requireOperation(config, request);
     const { brandId } = brandParamsSchema.parse(request.params);
     const brand = await brandForAgent(actor, brandId);
     const body = brandAiAgentLearnSchema.parse(request.body);
@@ -4792,7 +4815,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   registerCommentDmRoutes(app, {
     service: commentDm,
     requireSupervisorForBrand: async (request, brandId) => {
-      const actor = requireRole(config, request, "supervisor");
+      const actor = requireOperation(config, request);
       await brandForAgent(actor, brandId);
       return actor;
     },
@@ -4927,7 +4950,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * `period`: `today` (desde la medianoche de Chile), `24h` o `7d`. Ver server/smart-display.ts.
    */
   app.get("/api/stats/smart-display", async (request) => {
-    const actor = requirePermission(config, request, "metrics.read");
+    const actor = requireMetricsOrOperation(config, request);
     const query = z.object({
       scope: z.enum(["sac", "all"]).default("sac"),
       period: z.enum(["today", "24h", "7d"]).default("today"),
@@ -4968,7 +4991,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
 
   app.get("/api/stats/messages", async (request) => {
     const actor = requestActor(config, request);
-    if (!actorCan(actor, "metrics.read") && !actorCan(actor, "brands.manage")) {
+    if (!actorCan(actor, "metrics.read") && !actorCan(actor, "brands.manage") && !canUseOperation(actor)) {
       throw new ApiError(403, "FORBIDDEN", "Tu rol no permite ver las métricas de Clientes.");
     }
     const query = messageVolumeQuerySchema.parse(request.query);

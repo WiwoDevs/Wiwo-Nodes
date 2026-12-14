@@ -235,7 +235,8 @@ describe("API de la marca En SAC y del tablero de Clientes", () => {
     const jefa = await signIn("jefa@demo.test", "Jefa Principal");
     const agente = await signIn("agente@demo.test", "Agente Uno");
     const url = "/api/stats/messages?from=2000-01-01&to=2000-12-31";
-    expect((await app.inject({ method: "GET", url, headers: { cookie: agente } })).statusCode).toBe(403);
+    // Los agentes lo ven desde el Dashboard con «Usar Operación SAC» (diciembre 2026).
+    expect((await app.inject({ method: "GET", url, headers: { cookie: agente } })).statusCode).toBe(200);
     const result = await app.inject({ method: "GET", url, headers: { cookie: jefa } });
     expect(result.statusCode).toBe(200);
     expect(result.json()).toMatchObject({ data: { from: "2000-01-01", to: "2000-12-31", rows: [] }, meta: { excludedSources: ["planilla"] } });

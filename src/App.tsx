@@ -224,8 +224,10 @@ const navigation: Array<{
  * validar cada acción.
  */
 const VIEW_PERMISSIONS: Partial<Record<ViewId, Permission[]>> = {
-  "live-dashboard": ["metrics.read"],
-  reports: ["metrics.read"],
+  "live-dashboard": ["metrics.read", "operation.use"],
+  reports: ["metrics.read", "operation.use"],
+  "ai-agent": ["operation.use"],
+  "comment-dm": ["operation.use"],
   workflow: ["workflow.edit", "workflow.publish"],
   accounts: ["brands.manage", "metrics.read"],
   "automation-executions": ["automations.edit"],
@@ -571,7 +573,7 @@ export function App({ onSignOut, sessionActor }: {
     // Usuarios: los supervisores abren solo «Clientes por persona» (ocultar clientes a agentes y lectores).
     if (destination === "users" && navActor.role === "supervisor") return true;
     // Asistente IA: lo ajustan supervisores y admins (pedido del usuario, noviembre 2026).
-    if (destination === "ai-agent" || destination === "comment-dm") return navActor.role === "supervisor";
+    if ((destination === "ai-agent" || destination === "comment-dm") && navActor.role === "supervisor") return true;
     if (navigation.some((item) => item.id === destination && item.adminOnly)) return false;
     const required = VIEW_PERMISSIONS[destination];
     return !required || required.some((permission) => can(navActor, permission));
@@ -2781,12 +2783,12 @@ export function App({ onSignOut, sessionActor }: {
             />
           </div>
         ) : null}
-        {view === "ai-agent" && (navIsAdmin || navActor?.role === "supervisor") ? (
+        {view === "ai-agent" && canSeeView("ai-agent") ? (
           <div className="content-page">
             <AiAgentView onToast={showPlatformToast} onOpenCommentDm={() => void navigateToView("comment-dm")} />
           </div>
         ) : null}
-        {view === "comment-dm" && (navIsAdmin || navActor?.role === "supervisor") ? (
+        {view === "comment-dm" && canSeeView("comment-dm") ? (
           <div className="content-page">
             <CommentDmView
               onToast={showPlatformToast}

@@ -25,13 +25,14 @@ export const PERMISSION_KEYS = [
   "automations.edit",
   "brands.manage",
   "records.import",
+  "operation.use",
 ] as const;
 
 export type Permission = (typeof PERMISSION_KEYS)[number];
 
 export interface PermissionDefinition {
   key: Permission;
-  group: "Bandeja" | "Reportes" | "Sistema" | "Clientes";
+  group: "Bandeja" | "Operación SAC" | "Reportes" | "Sistema" | "Clientes";
   label: string;
   description: string;
 }
@@ -48,6 +49,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { key: "inbox.assign_others", group: "Bandeja", label: "Asignar a otras personas", description: "Asignar casos a otra persona y soltar casos ajenos." },
   { key: "inbox.archive_expired", group: "Bandeja", label: "Archivar vencidos en lote", description: "Cerrar como histórico los casos fuera del plazo de respuesta (nunca los sensibles)." },
   { key: "sync.run", group: "Bandeja", label: "Actualizar desde Metricool", description: "Pedir una lectura de Metricool con «Actualizar ahora»." },
+  { key: "operation.use", group: "Operación SAC", label: "Usar Operación SAC", description: "Abrir Dashboard y Reportes, y configurar el Asistente IA y Comentarios a DM de las cuentas que ve." },
   { key: "export.xlsx", group: "Reportes", label: "Exportar a Excel", description: "Descargar el Excel de interacciones por período y marca." },
   { key: "metrics.read", group: "Reportes", label: "Ver métricas y cola", description: "Ver métricas técnicas y la cola de trabajos de sincronización." },
   { key: "deliveries.reconcile", group: "Reportes", label: "Conciliar envíos", description: "Marcar el resultado real de un envío dudoso." },
@@ -83,7 +85,9 @@ export const MASTER_ONLY_PERMISSIONS: Permission[] = [
 export type BaseRole = Exclude<ActorRole, "admin">;
 export const BASE_ROLES: BaseRole[] = ["viewer", "agent", "supervisor"];
 
-const AGENT_DEFAULTS: Permission[] = ["inbox.reply", "inbox.triage", "inbox.assign", "sync.run", "automations.run"];
+// «Usar Operación SAC» para agentes por pedido del usuario (diciembre 2026: «los agentes pueden
+// utilizar todo de Operación SAC»).
+const AGENT_DEFAULTS: Permission[] = ["inbox.reply", "inbox.triage", "inbox.assign", "sync.run", "automations.run", "operation.use"];
 
 /** Permisos por defecto: exactamente lo que permitía cada nivel antes de los roles editables. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<BaseRole, Permission[]> = {

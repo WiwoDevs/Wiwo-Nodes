@@ -19,12 +19,13 @@ export type Permission =
   | "automations.run"
   | "automations.edit"
   | "brands.manage"
-  | "records.import";
+  | "records.import"
+  | "operation.use";
 
 /** Por si un servidor anterior no envía permisos: lo que permitía cada nivel. */
 const LEGACY_DEFAULTS: Record<Exclude<SessionActor["role"], "admin">, Permission[]> = {
   viewer: [],
-  agent: ["inbox.reply", "inbox.triage", "inbox.assign", "sync.run", "automations.run"],
+  agent: ["inbox.reply", "inbox.triage", "inbox.assign", "sync.run", "automations.run", "operation.use"],
   supervisor: [
     "inbox.reply", "inbox.triage", "inbox.assign", "sync.run", "automations.run",
     "inbox.assign_others", "inbox.archive_expired", "export.xlsx", "metrics.read", "deliveries.reconcile", "workflow.edit",

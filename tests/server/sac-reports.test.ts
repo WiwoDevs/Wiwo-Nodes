@@ -101,8 +101,10 @@ describe("GET /api/reports/sac", () => {
 
   it("exige Ver métricas y valida el mes", async () => {
     const app = await makeApp();
-    const agent = await app.inject({ method: "GET", url: `/api/reports/sac?month=${currentMonth()}`, headers: actor("agent") });
-    expect(agent.statusCode).toBe(403);
+    const viewer = await app.inject({ method: "GET", url: `/api/reports/sac?month=${currentMonth()}`, headers: { ...actor("agent"), "x-sac-role": "viewer" } });
+    expect(viewer.statusCode).toBe(403);
+    // Los agentes abren Reportes con «Usar Operación SAC» (diciembre 2026).
+    expect((await app.inject({ method: "GET", url: `/api/reports/sac?month=${currentMonth()}`, headers: actor("agent") })).statusCode).toBe(200);
     const invalid = await app.inject({ method: "GET", url: "/api/reports/sac?month=2026-13", headers: actor("supervisor") });
     expect(invalid.statusCode).toBe(400);
     const missing = await app.inject({ method: "GET", url: "/api/reports/sac", headers: actor("supervisor") });
