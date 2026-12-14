@@ -145,7 +145,7 @@ describe("Propuesta de personalidad", () => {
 });
 
 describe("POST /api/brands/:brandId/ai-agent/persona-suggest", () => {
-  const headers = (role: "agent" | "supervisor") => ({
+  const headers = (role: "viewer" | "agent" | "supervisor") => ({
     "x-sac-user-id": `user-${role}`,
     "x-sac-user-name": `Usuario ${role}`,
     "x-sac-tenant-id": "tenant-test",
@@ -185,8 +185,9 @@ describe("POST /api/brands/:brandId/ai-agent/persona-suggest", () => {
     expect(after.json()).toEqual(before.json());
     const tooSoon = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/persona-suggest", headers: headers("supervisor"), payload: body() });
     expect(tooSoon.statusCode).toBe(429);
-    const agent = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/persona-suggest", headers: headers("agent"), payload: body() });
-    expect(agent.statusCode).toBe(403);
+    // Los agentes usan Operación SAC (diciembre 2026); un lector no.
+    const viewer = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/persona-suggest", headers: headers("viewer"), payload: body() });
+    expect(viewer.statusCode).toBe(403);
   });
 
   it("sin IA en el servidor responde que no está configurada", async () => {

@@ -25,7 +25,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-function headers(role: "agent" | "supervisor" | "admin") {
+function headers(role: "viewer" | "agent" | "supervisor" | "admin") {
   return {
     "x-sac-user-id": `user-${role}`,
     "x-sac-user-name": `Usuario ${role}`,
@@ -385,7 +385,7 @@ describe("respuesta privada a comentarios", () => {
     await app.sacFlow.repository.insertInteractions([withPost]);
     const before = (await app.sacFlow.repository.listBrandAiAgents()).find((item) => item.brandId === "brand-01");
 
-    const forbidden = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/comment-dm/suggest", headers: headers("agent"), payload: { postId: POST_ID } });
+    const forbidden = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/comment-dm/suggest", headers: headers("viewer"), payload: { postId: POST_ID } });
     expect(forbidden.statusCode).toBe(403);
     const response = await app.inject({ method: "POST", url: "/api/brands/brand-01/ai-agent/comment-dm/suggest", headers: headers("supervisor"), payload: { postId: POST_ID } });
     expect(response.statusCode).toBe(200);

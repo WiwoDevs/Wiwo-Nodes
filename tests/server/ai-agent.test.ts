@@ -31,7 +31,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-function headers(role: "agent" | "supervisor") {
+function headers(role: "viewer" | "agent" | "supervisor") {
   return {
     "x-sac-user-id": `user-${role}`,
     "x-sac-user-name": `Usuario ${role}`,
@@ -242,9 +242,11 @@ describe("asistente IA por marca", () => {
     const { provider, calls } = agentProvider();
     const app = await makeApp(provider);
 
-    const forbidden = await app.inject({ method: "PUT", url: "/api/brands/brand-01/ai-agent", headers: headers("agent"), payload: agentBody({ enabled: true }) });
+    const forbidden = await app.inject({ method: "PUT", url: "/api/brands/brand-01/ai-agent", headers: headers("viewer"), payload: agentBody({ enabled: true }) });
     expect(forbidden.statusCode).toBe(403);
-    expect((await app.inject({ method: "GET", url: "/api/ai-agents", headers: headers("agent") })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/ai-agents", headers: headers("viewer") })).statusCode).toBe(403);
+    // Los agentes usan Operación SAC (pedido del usuario, diciembre 2026).
+    expect((await app.inject({ method: "GET", url: "/api/ai-agents", headers: headers("agent") })).statusCode).toBe(200);
 
     const saved = await app.inject({ method: "PUT", url: "/api/brands/brand-01/ai-agent", headers: headers("supervisor"), payload: agentBody({ enabled: true }) });
     expect(saved.statusCode).toBe(200);
