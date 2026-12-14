@@ -1,5 +1,6 @@
 import { ClassificationTags } from "./ClassificationTags";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowClockwise,
   SidebarSimple,
@@ -531,6 +532,15 @@ export function ManualManagementView({
   onLoadPresence,
   onTyping,
 }: ManualManagementViewProps) {
+  // Desde 1280 px la fila de cuenta y redes va en la barra superior (#topbar-slot); más angosto queda arriba del chat.
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const wide = window.matchMedia("(min-width: 1280px)");
+    const update = () => setTopbarSlot(wide.matches ? document.getElementById("topbar-slot") : null);
+    update();
+    wide.addEventListener("change", update);
+    return () => wide.removeEventListener("change", update);
+  }, []);
   const [customerPresence, setCustomerPresence] = useState<"composing" | "recording" | null>(null);
   // "Escribiendo…" del equipo: cuándo se avisó por última vez y a qué chat.
   const typingSent = useRef<{ detail: InteractionDetail; at: number } | null>(null);
@@ -1084,9 +1094,8 @@ export function ManualManagementView({
   const pickerNoun = surfaceKind === "comment" ? "comentarios" : "mensajes";
   const pickerWindow = surfaceKind === "comment" ? "24 horas" : "7 días";
 
-  return (
-    <section className="manual-inbox-view" aria-labelledby="manual-inbox-title">
-      <header className="manual-inbox-header">
+  const header = (
+      <header className={`manual-inbox-header${topbarSlot ? " manual-inbox-header--topbar" : ""}`}>
         {/* El título ya está en la barra superior: aquí queda solo para lectores de pantalla
             (pedido del usuario, noviembre 2026: el encabezado repetido le quitaba espacio al chat). */}
         <div className="manual-inbox-header__copy sr-only">
@@ -1139,7 +1148,7 @@ export function ManualManagementView({
           ) : null}
           <div className="manual-inbox-refresh-status" aria-live="polite">
             {liveCheckedAt ? (
-              <small className="manual-inbox-live" title="La cuenta abierta se lee en Metricool cada 15 segundos; lo nuevo aparece solo.">
+              <small className="manual-inbox-live" title={`En vivo · revisado ${new Date(liveCheckedAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · la cuenta abierta se lee en Metricool cada 15 segundos; lo nuevo aparece solo.`}>
                 <i aria-hidden="true" />En vivo · revisado {new Date(liveCheckedAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </small>
             ) : null}
@@ -1192,6 +1201,11 @@ export function ManualManagementView({
             </nav>
         ) : null}
       </header>
+  );
+
+  return (
+    <section className="manual-inbox-view" aria-labelledby="manual-inbox-title">
+      {topbarSlot ? createPortal(header, topbarSlot) : header}
 
       {!selectedAccount ? (
         <div className="manual-inbox-required-state">

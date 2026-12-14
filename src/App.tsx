@@ -223,6 +223,9 @@ const navigation: Array<{
  * todo rol; Usuarios es solo de Admin. Ocultar ordena la pantalla: el servidor vuelve a
  * validar cada acción.
  */
+/** Vistas de chat: su fila de cuenta y redes va dentro de la barra superior. */
+const CHAT_VIEWS = new Set<ViewId>(["manual-dms", "manual-comments", "manual-whatsapp"]);
+
 const VIEW_PERMISSIONS: Partial<Record<ViewId, Permission[]>> = {
   "live-dashboard": ["metrics.read", "operation.use"],
   reports: ["metrics.read", "operation.use"],
@@ -2414,16 +2417,21 @@ export function App({ onSignOut, sessionActor }: {
 
       <main className="app-main" id="main-content">
         <NavidadTheme nombre={greetingNameOf(visibleData.actor.displayName)} onAviso={showNavidadNotice} />
-        <header className="topbar">
-          <div className="topbar-wordmark">
-            <span className="wiwo-logo" role="img" aria-label="wiwo.sac" />
-          </div>
+        <header className={`topbar${CHAT_VIEWS.has(view) ? " topbar--chat" : ""}`}>
+          {/* En los chats, la fila de cuenta y redes sube aquí en lugar del wiwo.sac centrado, para
+              que la conversación tenga más alto (pedido del usuario, diciembre 2026). */}
+          {CHAT_VIEWS.has(view) ? null : (
+            <div className="topbar-wordmark">
+              <span className="wiwo-logo" role="img" aria-label="wiwo.sac" />
+            </div>
+          )}
           <div className="page-heading">
             <div className="breadcrumb"><span>{activeNav?.label}</span><span>/</span><strong>{activeNav?.group ?? "Operación SAC"}</strong></div>
             <div>
               <h1>{page.title}</h1>
             </div>
           </div>
+          {CHAT_VIEWS.has(view) ? <div className="topbar-slot" id="topbar-slot" /> : null}
           <div className="topbar-actions">
             <NavidadToggle />
             <SoundToggle />

@@ -2046,7 +2046,8 @@ input[type="radio"] { accent-color: var(--neo-blue); }
    bordes de paneles, tarjetas, avisos y la franja «Respondiendo a». Por pedido del usuario todo va
    en las superficies oscuras neutras (claras en modo normal): aquí esos tokens pasan a neutro y el
    azul queda solo para lo seleccionado (borde) y el foco, como pide el sistema Neo. */
-.manual-inbox-view {
+.manual-inbox-view,
+.topbar-slot {
   --accent-soft: var(--neo-hover-soft);
   --accent-line: var(--neo-border);
 }
@@ -4183,16 +4184,16 @@ input[type="search"]::-ms-clear { display: none; }
    Mensajes directos, Comentarios y DM WhatsApp: una sola fila arriba con el selector de cuenta
    (más pequeño), las pestañas de red y el estado en vivo; sin el encabezado que repetía la cuenta;
    la lista de chats se puede ocultar; y los mensajes son burbujas de chat. */
-.manual-inbox-view .manual-inbox-header {
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-header {
   min-height: 0;
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: 6px 12px;
   padding: 6px 12px;
 }
-.manual-inbox-view .manual-inbox-account-picker { flex: 0 1 auto; min-width: 0; max-width: none; gap: 8px; }
-.manual-inbox-view .manual-inbox-account-picker .account-filter { width: auto; min-width: 210px; max-width: 280px; }
-.manual-inbox-view .manual-inbox-account-picker .account-filter--detailed .account-filter__trigger {
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-account-picker { flex: 0 1 auto; min-width: 0; max-width: none; gap: 8px; }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-account-picker .account-filter { width: auto; min-width: 210px; max-width: 280px; }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-account-picker .account-filter--detailed .account-filter__trigger {
   height: 36px;
   min-height: 36px;
   padding: 0 8px 0 6px;
@@ -4203,9 +4204,9 @@ input[type="search"]::-ms-clear { display: none; }
 .manual-inbox-view .account-filter--detailed .account-filter__trigger-copy small { display: none; }
 .manual-inbox-view .account-filter--detailed .account-filter__trigger-copy span { font-size: 13px; font-weight: 650; }
 .manual-inbox-view .account-filter--detailed .account-filter__trigger .account-filter__count { min-width: 22px; padding: 1px 7px; font-size: 11px; }
-.manual-inbox-view .manual-inbox-refresh { min-height: 34px; height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
-.manual-inbox-view .manual-inbox-refresh-status { min-height: 0; }
-.manual-inbox-view .manual-inbox-header .manual-inbox-surfaces {
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-refresh { min-height: 34px; height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-refresh-status { min-height: 0; }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-header .manual-inbox-surfaces {
   order: 2;
   min-height: 0;
   padding: 0;
@@ -4213,16 +4214,16 @@ input[type="search"]::-ms-clear { display: none; }
   background: transparent;
   gap: 4px;
 }
-.manual-inbox-view .manual-inbox-header .manual-inbox-surface {
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-header .manual-inbox-surface {
   min-height: 32px;
   padding: 0 12px;
   border: 1px solid var(--neo-border);
   border-radius: 999px;
   font-size: 12.5px;
 }
-.manual-inbox-view .manual-inbox-header .manual-inbox-surface.is-active { border-color: var(--neo-blue); background: var(--neo-hover); }
-.manual-inbox-view .manual-inbox-header .manual-inbox-surface::after { display: none; }
-.manual-inbox-view .manual-inbox-health--banner { margin: 8px 10px 0; padding: 6px 10px; border-radius: 10px; font-size: 12px; }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-header .manual-inbox-surface.is-active { border-color: var(--neo-blue); background: var(--neo-hover); }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-header .manual-inbox-surface::after { display: none; }
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-health--banner { margin: 8px 10px 0; padding: 6px 10px; border-radius: 10px; font-size: 12px; }
 
 /* Lista de chats oculta: la conversación usa todo el ancho. */
 .manual-inbox-grid.is-list-hidden { grid-template-columns: minmax(0, 1fr); }
@@ -4726,3 +4727,41 @@ input[type="search"]::-ms-clear { display: none; }
 .brand-multi__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--neo-border); }
 .reports-detail-stack { display: grid; gap: 28px; }
 .reports-table-panel .panel__header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+
+/* Chats: la fila de cuenta y redes sube a la barra superior en lugar del wiwo.sac centrado
+   (pedido del usuario, diciembre 2026: «quitar el wiwo.sac de al medio, expandir hacia arriba»). */
+.topbar--chat .page-heading { flex: 0 0 auto; max-width: none; }
+.topbar-slot { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; }
+.manual-inbox-view .manual-inbox-header--topbar,
+.topbar-slot .manual-inbox-header {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  min-height: 0;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.topbar-slot .manual-inbox-account-picker { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.topbar-slot .manual-inbox-refresh-status { grid-column: auto; justify-content: flex-start; }
+.topbar-slot .manual-inbox-account-picker .account-filter { width: auto; min-width: 190px; max-width: 240px; }
+.topbar-slot .manual-inbox-refresh-status { white-space: nowrap; }
+.topbar-slot .manual-inbox-surfaces { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+.topbar-slot .manual-inbox-surfaces::-webkit-scrollbar { display: none; }
+@media (max-width: 1599px) {
+  /* Laptops: «En vivo» queda como punto y «Actualizar cuenta» como ícono (su nombre sigue en el
+     título y para lectores de pantalla), así las pestañas de redes caben en la barra. */
+  .topbar-slot .manual-inbox-live { font-size: 0; gap: 0; }
+  .topbar-slot .manual-inbox-live i { margin: 0; }
+  .topbar-slot .manual-inbox-refresh { width: 34px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .topbar-slot .manual-inbox-surface { padding: 0 9px; gap: 5px; }
+  .topbar-slot .manual-inbox-account-picker .account-filter { min-width: 0; width: 180px; }
+  .topbar-slot .manual-inbox-header { gap: 8px; }
+  .topbar--chat .topbar-actions { gap: 0; }
+}
+@media (max-width: 1599px) {
+  /* El nombre de la sección ya está marcado en el menú: en laptops cede su lugar a las redes. */
+  .topbar--chat .page-heading { display: none; }
+  .topbar--chat { gap: 12px; }
+}
