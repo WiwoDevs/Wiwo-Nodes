@@ -2171,6 +2171,19 @@ describe("SAC Flow API", () => {
     expect(expected).toBeLessThan(all.length);
   });
 
+  it("exporta varias cuentas a la vez con brandIds", async () => {
+    const { app } = await makeApp();
+    const all = await app.sacFlow.repository.listInteractions();
+    const expected = all.filter((interaction) => interaction.brandId === "brand-01" || interaction.brandId === "brand-02").length;
+    expect(expected).toBeLessThan(all.length);
+    const response = await app.inject({ method: "GET", url: "/api/export/xlsx?brandIds=brand-01,brand-02" });
+    expect(response.statusCode).toBe(200);
+    expect(String(response.headers["content-disposition"])).toContain("-2-cuentas-");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(response.rawPayload);
+    expect(workbook.getWorksheet("Interacciones")?.rowCount).toBe(expected + 1);
+  });
+
   it("neutralizes formula-like text in Excel exports", async () => {
     const { app } = await makeApp();
     const listed = await app.inject({ method: "GET", url: "/api/interactions?pageSize=1" });

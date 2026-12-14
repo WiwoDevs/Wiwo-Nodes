@@ -2223,11 +2223,12 @@ export async function loadSacMonthlyReport(month: string, volumen: "gestionado" 
 }
 
 /** Descarga el Excel de interacciones; acepta período (ISO) y marca. */
-export async function downloadExport(filters: { from?: string; to?: string; brandId?: string } = {}) {
+export async function downloadExport(filters: { from?: string; to?: string; brandId?: string; brandIds?: string[] } = {}) {
   const query = new URLSearchParams();
   if (filters.from) query.set("from", filters.from);
   if (filters.to) query.set("to", filters.to);
   if (filters.brandId) query.set("brandId", filters.brandId);
+  else if (filters.brandIds?.length) query.set("brandIds", filters.brandIds.join(","));
   const response = await fetch(`${API_BASE}/export/xlsx${query.size ? `?${query}` : ""}`);
   if (!response.ok) await throwApiError(response);
   const blob = await response.blob();
