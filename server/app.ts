@@ -6641,14 +6641,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const snapshot = await repository.snapshotCatalog();
     // El export honra los mismos filtros que la bandeja: sin esto, pedir "agosto de una
     // marca" devolvía el histórico completo de todas y había que recortarlo a mano.
-    const requested = interactionFiltersSchema.parse(request.query);
-    const filters = scopedInteractionFilters(actor, snapshot.brands, requested);
+    // `brandIds` (separadas por coma): varias cuentas a la vez, desde Reportes.
+    const { brandIds: rawBrandIds, ...rest } = (request.query ?? {}) as Record<string, unknown>;
+    const requested = interactionFiltersSchema.parse(rest);
+    const chosen = typeof rawBrandIds === "string"
+      ? [...new Set(rawBrandIds.split(",").map((id) => id.trim()).filter(Boolean))].slice(0, 200)
+      : [];
+    for (const brandId of chosen) assertRequestedAccess(actor, snapshot.brands, { brandId });
+    const scoped = scopedInteractionFilters(actor, snapshot.brands, requested);
+    const filters = chosen.length && !requested.brandId ? { ...scoped, brandIds: chosen } : scoped;
     const workbook = await buildInteractionsWorkbook(repository, filters);
     const date = new Date().toISOString().slice(0, 10);
     // El nombre del archivo refleja el recorte para no confundir dos exports en disco.
     const brandLabel = requested.brandId
       ? `-${snapshot.brands.find((brand) => brand.id === requested.brandId)?.id ?? requested.brandId}`
-      : "";
+      : chosen.length === 1 ? `-${chosen[0]}` : chosen.length ? `-${chosen.length}-cuentas` : "";
     const rangeLabel = requested.from || requested.to
       ? `-${(requested.from ?? "inicio").slice(0, 10)}_${(requested.to ?? date).slice(0, 10)}`
       : `-${date}`;

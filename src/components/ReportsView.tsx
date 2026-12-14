@@ -21,6 +21,7 @@ import {
 import { downloadExport, initials, loadSacMonthlyReport } from "../lib/api";
 import { chileDayRange, chileMonth } from "../lib/chile-day";
 import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand } from "../types";
+import { BrandMultiPicker } from "./BrandMultiPicker";
 import { ManualRecordsDialog, type ManualRecordsBrandOption } from "./ManualRecordsDialog";
 import { BusyOrb } from "./ThinkingOrb";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -232,6 +233,8 @@ function coverageTone(pct: number): string {
   return pct < 30 ? " is-low" : pct < 60 ? " is-mid" : "";
 }
 
+const REPORT_BRANDS_KEY = "wiwo-nodes-reports-brands";
+
 export function ReportsView({ canExport, canImportRecords = false, importBrands = [], inboxSync, onToast }: ReportsViewProps) {
   const [importOpen, setImportOpen] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "casos", desc: true });
@@ -243,6 +246,21 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // Varias cuentas a la vez (pedido del usuario, diciembre 2026): se recuerda por navegador.
+  const [chosenBrandIds, setChosenBrandIds] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(REPORT_BRANDS_KEY) ?? "[]");
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showAllDetails, setShowAllDetails] = useState(false);
+  const chooseBrands = (next: string[]) => {
+    setChosenBrandIds(next);
+    setShowAllDetails(false);
+    try { window.localStorage.setItem(REPORT_BRANDS_KEY, JSON.stringify(next)); } catch { /* sin almacenamiento */ }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -258,7 +276,22 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
 
   useEffect(() => { void load(); }, [load]);
 
-  const withCases = useMemo(() => report?.brands.filter((brand) => brand.figures.casosSac > 0) ?? [], [report]);
+  // Las cuentas elegidas que ya no están en el reporte (ocultas, sin acceso) no filtran.
+  const activeChoice = useMemo(
+    () => chosenBrandIds.filter((id) => report?.brands.some((brand) => brand.brandId === id)),
+    [chosenBrandIds, report],
+  );
+  const chosenBrands = useMemo(
+    () => report?.brands.filter((brand) => !activeChoice.length || activeChoice.includes(brand.brandId)) ?? [],
+    [activeChoice, report],
+  );
+  const withCases = useMemo(() => chosenBrands.filter((brand) => brand.figures.casosSac > 0), [chosenBrands]);
+  const brandOptions = useMemo(
+    () => [...(report?.brands ?? [])]
+      .sort((left, right) => right.figures.casosSac - left.figures.casosSac || left.brandName.localeCompare(right.brandName, "es"))
+      .map((brand) => ({ id: brand.brandId, name: brand.brandName, detail: `${brand.accountHandle ? `${brand.accountHandle} · ` : ""}${brand.figures.casosSac ? `${formatCount(brand.figures.casosSac)} casos` : "sin casos"}` })),
+    [report],
+  );
   const sortedBrands = useMemo(() => {
     const direction = sort.desc ? -1 : 1;
     return [...withCases].sort((left, right) => {
@@ -310,9 +343,13 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
     if (!report) return;
     setExporting(true);
     try {
-      // Mismos límites del reporte: días completos de Chile.
-      await downloadExport({ ...chileDayRange(report.from, report.to), brandId });
-      onToast({ tone: "success", sound: true, title: "Excel descargado", detail: `${brandId ? selected?.brandName ?? "Marca" : "Todas las marcas"} · ${report.label}` });
+      // Mismos límites del reporte: días completos de Chile. Sin una marca abierta, las elegidas.
+      const brandIds = !brandId && activeChoice.length ? activeChoice : undefined;
+      await downloadExport({ ...chileDayRange(report.from, report.to), brandId, brandIds });
+      const who = brandId
+        ? selected?.brandName ?? "Marca"
+        : brandIds ? (brandIds.length === 1 ? chosenBrands[0]?.brandName ?? "1 cuenta" : `${brandIds.length} cuentas`) : "Todas las marcas";
+      onToast({ tone: "success", sound: true, title: "Excel descargado", detail: `${who} · ${report.label}` });
     } catch (cause) {
       onToast({ tone: "warning", title: "No se pudo generar el Excel", detail: cause instanceof Error ? cause.message : "Intenta nuevamente." });
     } finally {
@@ -353,6 +390,10 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
               <option value="bruto">Bruto</option>
             </select>
           </label>
+          <div className="filter-field">
+            <span className="filter-field__label">Cuentas</span>
+            <BrandMultiPicker options={brandOptions} value={activeChoice} onChange={chooseBrands} />
+          </div>
           <button className="button button--secondary" type="button" onClick={() => void load()} disabled={loading}>
             {loading ? <BusyOrb /> : <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />}
             Recalcular
@@ -371,7 +412,7 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
           {canExport ? (
             <button className="button button--primary" type="button" onClick={() => void exportMonth(selected?.brandId)} disabled={!report || exporting}>
               <FileXls size={17} weight="bold" aria-hidden="true" />
-              {exporting ? "Generando…" : selected ? "Excel de la marca" : "Excel del mes"}
+              {exporting ? "Generando…" : selected ? "Excel de la marca" : activeChoice.length > 1 ? `Excel de ${activeChoice.length} cuentas` : activeChoice.length === 1 ? "Excel de la cuenta" : "Excel del mes"}
             </button>
           ) : null}
         </div>
@@ -404,6 +445,12 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
 
       {selected ? (
         <BrandDetail brand={selected} label={report?.label ?? ""} volumen={volumen} onBack={() => setSelectedBrandId(null)} />
+      ) : showAllDetails ? (
+        <div className="reports-detail-stack">
+          {chosenBrands.map((brand) => (
+            <BrandDetail key={brand.brandId} brand={brand} label={report?.label ?? ""} volumen={volumen} onBack={() => setShowAllDetails(false)} />
+          ))}
+        </div>
       ) : (
         <>
           <div className="kpi-grid reports-kpis" aria-label={`Totales de ${report?.label ?? "el mes"}`}>
@@ -439,6 +486,11 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
                 <h2 className="panel__title">Marcas · {report?.label ?? "…"}</h2>
                 <p className="panel__description">Elige una marca para ver su detalle. Ordena con un clic en cada columna; la cobertura bajo 30 % se marca en rojo y bajo 60 % en ámbar.</p>
               </div>
+              {activeChoice.length > 1 ? (
+                <button className="button button--secondary" type="button" onClick={() => setShowAllDetails(true)}>
+                  Ver el detalle de las {activeChoice.length}
+                </button>
+              ) : null}
             </header>
             <div className="table-scroll">
               <table className="data-table reports-table">
