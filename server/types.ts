@@ -588,6 +588,8 @@ export interface Interaction {
     customerPictureUrl?: string;
     /** Asistente IA de la marca sobre este mensaje del cliente (respuesta enviada o traspaso a una persona). */
     aiAgent?: InteractionAiAgentState;
+    /** Transcripción de la nota de voz del cliente (Whisper, server/transcription.ts). */
+    voiceTranscript?: import("./voice-transcript.js").VoiceTranscript;
     /** Cuándo se avisó por correo que este mensaje es un caso crítico (server/critical-alerts.ts). */
     criticalEmailedAt?: string;
     contentContext?: InteractionContentContext;
@@ -772,6 +774,8 @@ export interface ConversationMessage {
   aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
   /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
   respondedBy?: string;
+  /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */
+  voiceTranscript?: string;
 }
 
 export interface WorkflowNode {

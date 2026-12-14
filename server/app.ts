@@ -14,6 +14,7 @@ import { loadConfig, resolveMetricoolAccount, type AppConfig } from "./config.js
 import { PostImageRecovery } from "./post-image-recovery.js";
 import { createSmtpMailer, PromisedContactAlerts, type Mailer } from "./promised-contact-alerts.js";
 import { CriticalAlerts } from "./critical-alerts.js";
+import { createWhisperTranscriber, TranscriptionRunner, type Transcriber } from "./transcription.js";
 import { buildInteractionsWorkbook } from "./excel-export.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
@@ -292,6 +293,8 @@ export interface BuildAppOptions {
   websiteLookup?: LookupFn;
   /** Pruebas: correo saliente simulado (por defecto SMTP desde config.mail). */
   mailer?: Mailer;
+  /** Transcriptor de notas de voz (pruebas); sin él se usa SAC_FLOW_TRANSCRIPTION_URL. */
+  transcriber?: Transcriber;
 }
 
 export interface SacFlowApp extends FastifyInstance {
@@ -305,6 +308,7 @@ export interface SacFlowApp extends FastifyInstance {
     /** Correos del plazo prometido por la IA vencido (en pruebas se llama a runOnce). */
     promisedContact?: PromisedContactAlerts;
     criticalAlerts?: CriticalAlerts;
+    transcription?: TranscriptionRunner;
   };
 }
 
@@ -4086,6 +4090,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           contentContext: publicItem.contentContext,
           postContext: publicPostContext(item),
           ...(item.direction === "inbound" && publicItem.respondedBy ? { respondedBy: publicItem.respondedBy } : {}),
+          ...(publicItem.voiceTranscript ? { voiceTranscript: publicItem.voiceTranscript } : {}),
           ...(item.direction === "inbound" && item.metricoolRef?.aiAgent ? {
             aiAgent: {
               ...(item.metricoolRef.aiAgent.repliedAt ? { repliedBy: item.metricoolRef.aiAgent.personaName || "Asistente IA" } : {}),
@@ -4743,6 +4748,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.sacFlow.criticalAlerts = criticalAlerts;
   if (!config.demoMode) criticalAlerts.start();
   app.addHook("onClose", async () => criticalAlerts.stop());
+
+  // Notas de voz: Whisper en el propio VPS (contenedor `whisper`); el audio no sale del servidor.
+  const transcriber = options.transcriber
+    ?? (config.transcription.url ? createWhisperTranscriber(config.transcription.url, config.transcription.key) : undefined);
+  const transcription = new TranscriptionRunner({
+    repository,
+    ...(transcriber ? { transcriber } : {}),
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.transcription = transcription;
+  if (!config.demoMode) transcription.start(config.transcription.intervalMs);
+  app.addHook("onClose", async () => transcription.stop());
 
   // ── Respuesta privada a comentarios por WiWO Talk (pedido del usuario, diciembre 2026) ─────
   // El workflow de la subcuenta avisa de cada comentario; wiwo.sac decide y deja la respuesta en el

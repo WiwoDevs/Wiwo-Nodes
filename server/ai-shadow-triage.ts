@@ -21,6 +21,7 @@ import { isMetricoolContentUnavailable } from "./metricool-content.js";
 import type { SacFlowRepository } from "./repository-contract.js";
 import { esTriajeManual } from "./sac-report.js";
 import type { AiTriage, Brand, Interaction } from "./types.js";
+import { messageText, voiceTranscriptOf } from "./voice-transcript.js";
 
 export interface ShadowTriageOptions {
   provider: AiProvider;
@@ -55,10 +56,16 @@ function brandAllowed(brand: Brand, allowed: AppConfig["ai"]["brandIds"]): boole
 export function needsShadowTriage(interaction: Interaction): boolean {
   return interaction.direction === "inbound"
     && interaction.source !== "planilla"
-    && !interaction.aiTriage
+    // Una nota de voz transcrita después de clasificar se vuelve a clasificar con su texto.
+    && (!interaction.aiTriage || transcribedAfter(interaction))
     && !esTriajeManual(interaction)
-    && Boolean(interaction.text?.trim())
-    && !isMetricoolContentUnavailable(interaction.text);
+    && Boolean(messageText(interaction).trim())
+    && (Boolean(voiceTranscriptOf(interaction)) || !isMetricoolContentUnavailable(interaction.text));
+}
+
+function transcribedAfter(interaction: Interaction): boolean {
+  const at = interaction.metricoolRef?.voiceTranscript?.status === "done" ? interaction.metricoolRef.voiceTranscript.at : undefined;
+  return Boolean(at && interaction.aiTriage && Date.parse(interaction.aiTriage.clasificadoEn) < Date.parse(at));
 }
 
 export function toAiTriage(outcome: ClassificationOutcome, provider: AiProvider, at: string): AiTriage {

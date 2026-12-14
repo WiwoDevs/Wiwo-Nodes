@@ -1742,6 +1742,28 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   white-space: nowrap;
 }
 .manual-inbox-reply-target__quote .content-context__fallback { display: none; }
+
+/* Transcripción de notas de voz (Whisper en el VPS): bajo el audio, en el tono neutro del chat. */
+.content-context__transcript {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--neo-border, rgba(255, 255, 255, .11));
+  border-radius: 8px;
+  background: var(--neo-hover);
+  color: var(--neo-fg);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.content-context__transcript small {
+  color: var(--neo-muted-fg, #A3A39E);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.content-context__voice-label { font-weight: 600; }
 /* El texto del comentario trae pre-wrap (respeta saltos de línea en las tarjetas); en la cita se
    recorta a una sola línea con puntos suspensivos, así el compositor no pierde alto. */
 .manual-inbox-reply-target__quote .content-context,

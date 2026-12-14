@@ -20,6 +20,7 @@ import { redactPersonalData } from "./ai-redaction.js";
 import { AiProviderError, type AiProvider, type AiUsage } from "./ai-provider.js";
 import { MANDATORY_HUMAN_REVIEW_CATEGORIES } from "./safety-policy.js";
 import { AI_NOISE_KINDS, type AiNoiseKind, type Interaction, type Sentiment } from "./types.js";
+import { messageText } from "./voice-transcript.js";
 
 /** Versión del prompt y del esquema; queda en cada resultado para comparar corridas. */
 export const CLASSIFIER_PROMPT_VERSION = "sac-triage-v3";
@@ -186,7 +187,7 @@ export class ClassifierError extends Error {
  * Nunca nombre, usuario ni referencias de Metricool.
  */
 export function classifierPayload(interaction: Interaction): { id: string; texto: string; canal: string; tipo: string } {
-  const texto = redactPersonalData((interaction.text ?? "").slice(0, 600)).trim();
+  const texto = redactPersonalData(messageText(interaction).slice(0, 600)).trim();
   return {
     id: interaction.id,
     texto: texto || "(sin texto)",

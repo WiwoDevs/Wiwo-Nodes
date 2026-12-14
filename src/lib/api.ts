@@ -145,6 +145,7 @@ type ApiInteraction = {
   criticalReason?: string;
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
+  voiceTranscript?: string;
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   aiPromise?: { at: string; dueAt: string; label: string };
 };
@@ -230,6 +231,7 @@ type ApiConversationMessage = {
   aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
   /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
   respondedBy?: string;
+  voiceTranscript?: string;
 };
 
 type ApiStats = {
@@ -779,6 +781,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     ...(interaction.theme ? { theme: interaction.theme } : {}),
     ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
     ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
+    ...(interaction.voiceTranscript ? { voiceTranscript: interaction.voiceTranscript } : {}),
     ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
     ...(interaction.aiPromise ? { aiPromise: interaction.aiPromise } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
@@ -1160,6 +1163,7 @@ export async function loadContactMessages(interactionId: string, limit = 6): Pro
     postContext: message.postContext,
     ...(message.aiAgent ? { aiAgent: message.aiAgent } : {}),
     ...(message.respondedBy ? { respondedBy: message.respondedBy } : {}),
+    ...(message.voiceTranscript ? { voiceTranscript: message.voiceTranscript } : {}),
   }));
 }
 
@@ -1183,6 +1187,7 @@ export async function loadInteractionDetail(interactionId: string): Promise<Inte
     ...(message.whatsapp ? { whatsapp: message.whatsapp } : {}),
     ...(message.aiAgent ? { aiAgent: message.aiAgent } : {}),
     ...(message.respondedBy ? { respondedBy: message.respondedBy } : {}),
+    ...(message.voiceTranscript ? { voiceTranscript: message.voiceTranscript } : {}),
   }));
   // La persona del caso viaja con su historial: así la vista en vivo reconoce que un cambio en
   // esa conversación (p. ej. la respuesta del chatbot) es del chat abierto y lo refresca, aunque

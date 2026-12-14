@@ -73,6 +73,9 @@ x-sac-flow-app: &sac-flow-app
     SAC_FLOW_SMTP_URL: "${SAC_FLOW_SMTP_URL:-}"
     SAC_FLOW_MAIL_FROM: "${SAC_FLOW_MAIL_FROM:-}"
     SAC_FLOW_PUBLIC_URL: "${SAC_FLOW_PUBLIC_URL:-}"
+    # Notas de voz: Whisper en este mismo servidor (servicio `whisper`). Vacío = sin transcribir.
+    SAC_FLOW_TRANSCRIPTION_URL: "${SAC_FLOW_TRANSCRIPTION_URL-http://whisper:9000}"
+    SAC_FLOW_TRANSCRIPTION_KEY: "${SAC_FLOW_TRANSCRIPTION_KEY:-}"
     SAC_FLOW_AUTH_SESSION_SECRET: "${SAC_FLOW_AUTH_SESSION_SECRET:-}"
     SAC_FLOW_AUTH_ADMIN_EMAILS: "${SAC_FLOW_AUTH_ADMIN_EMAILS:-}"
     SAC_FLOW_AUTH_SUPERVISOR_EMAILS: "${SAC_FLOW_AUTH_SUPERVISOR_EMAILS:-}"
@@ -180,6 +183,30 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 5
+
+  # Transcripción de notas de voz con Whisper (faster-whisper, modelo «small», solo CPU). Sin
+  # puerto publicado: solo la API lo llama por la red interna, y el audio no sale del servidor. El
+  # modelo viene dentro de la imagen, así que funciona sin internet. Ver docs/TRANSCRIPCION_VOZ.md.
+  whisper:
+    build:
+      context: ./whisper
+      args:
+        WHISPER_MODEL: "${SAC_FLOW_WHISPER_MODEL:-small}"
+    image: sac-flow-whisper:production
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      WHISPER_THREADS: "${SAC_FLOW_WHISPER_THREADS:-2}"
+      WHISPER_LANGUAGE: "${SAC_FLOW_WHISPER_LANGUAGE:-es}"
+      WHISPER_KEY: "${SAC_FLOW_TRANSCRIPTION_KEY:-}"
+    # Tope de memoria: el modelo «small» usa cerca de 1 GB al transcribir.
+    mem_limit: "${SAC_FLOW_WHISPER_MEMORY:-1536m}"
+    cpus: "${SAC_FLOW_WHISPER_CPUS:-2}"
 
   # Respaldo diario de la base (pg_dump) fuera del volumen de Docker, con retención.
   # Ver docs/OPERATIONS_RUNBOOK.md, "Respaldos de la base".

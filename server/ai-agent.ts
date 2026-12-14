@@ -37,6 +37,7 @@ import { requiresHumanReview } from "./safety-policy.js";
 import { isComplaintText, themeOf } from "./smart-display.js";
 import { currentDateText } from "./brand-time.js";
 import { parsePromisedContact } from "./promised-contact.js";
+import { messageText, ruleText } from "./voice-transcript.js";
 export { currentDateText } from "./brand-time.js";
 import type { SacFlowRepository } from "./repository-contract.js";
 import type { AgentDataField, Brand, BrandAiAgent, BrandAiAgentTiming, Channel, Interaction, Workflow } from "./types.js";
@@ -128,7 +129,7 @@ export function isUrgentForAgent(
   agent: Pick<BrandAiAgent, "handoff">,
   workflow?: Pick<Workflow, "minimumConfidence" | "requireHumanFor">,
 ): boolean {
-  if (wantsHuman(interaction.text, agent.handoff.keywords)) return true;
+  if (wantsHuman(ruleText(interaction), agent.handoff.keywords)) return true;
   if (isDelicateTheme(interaction)) return true;
   if (interaction.automation?.risk === "critical" || interaction.aiTriage?.sensible === true) return true;
   return Boolean(workflow && sensitiveForAgent(interaction, workflow));
@@ -137,7 +138,7 @@ export function isUrgentForAgent(
 /** Tema delicado por reglas: social (funas), reclamo (también por el texto), sensible (legal, pagos, salud…). */
 export function isDelicateTheme(interaction: Interaction): boolean {
   const theme = themeOf(interaction);
-  return theme === "social" || theme === "reclamo" || theme === "sensible" || isComplaintText(interaction.text);
+  return theme === "social" || theme === "reclamo" || theme === "sensible" || isComplaintText(ruleText(interaction));
 }
 
 /** Espera para un mensaje no urgente: al azar entre el mínimo y el máximo, pero siempre la misma para el mismo mensaje. */
@@ -420,7 +421,7 @@ function delicateHandoff(agent: BrandAiAgent, reason: string, text?: string): Ag
 
 function historyFor(interaction: Interaction, brandInteractions: Interaction[]): Array<{ de: "cliente" | "marca"; texto: string }> {
   return threadHistory(interaction, brandInteractions).flatMap((item) => {
-    const entries: Array<{ de: "cliente" | "marca"; texto: string }> = [{ de: item.direction === "inbound" ? "cliente" : "marca", texto: masked(item.text, 500) }];
+    const entries: Array<{ de: "cliente" | "marca"; texto: string }> = [{ de: item.direction === "inbound" ? "cliente" : "marca", texto: masked(messageText(item), 500) }];
     if (item.direction === "inbound" && item.responseText && ["replied"].includes(item.status)) entries.push({ de: "marca", texto: masked(item.responseText, 500) });
     return entries;
   }).filter((entry) => entry.texto);
@@ -436,7 +437,7 @@ export async function decideAgentAction(
   provider: AiProvider,
 ): Promise<AgentDecision> {
   const { brand, agent, interaction, brandInteractions } = input;
-  if (wantsHuman(interaction.text, agent.handoff.keywords)) return { action: "handoff", reason: "Pidió hablar con una persona." };
+  if (wantsHuman(ruleText(interaction), agent.handoff.keywords)) return { action: "handoff", reason: "Pidió hablar con una persona." };
   if (sensitiveForAgent(interaction, input.workflow) || isDelicateTheme(interaction)) {
     return delicateHandoff(agent, "Es un caso delicado (reclamo, enojo o tema sensible).");
   }
@@ -451,12 +452,12 @@ export async function decideAgentAction(
   const reply = await generateAgentReply({
     brand,
     agent,
-    message: interaction.text,
+    message: messageText(interaction),
     history: historyFor(interaction, brandInteractions),
     answers: applicableApprovedAnswers(brand, interaction),
     firstReply: aiReplies === 0,
     customerName: greetingName(interaction),
-    customerTexts: threadHistory(interaction, brandInteractions).filter((item) => item.direction === "inbound").map((item) => item.text),
+    customerTexts: threadHistory(interaction, brandInteractions).filter((item) => item.direction === "inbound").map((item) => messageText(item)),
   }, provider);
   if (reply.requiereHumano) return delicateHandoff(agent, reply.motivo || "La IA consideró que necesita a una persona.", reply.texto);
   if (reply.sinRespuesta) return { action: "handoff", reason: reply.motivo || "La IA no tenía una respuesta aprobada.", text: reply.texto };

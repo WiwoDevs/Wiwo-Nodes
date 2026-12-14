@@ -26,6 +26,7 @@
  * Sensibles aunque el protocolo no las haya clasificado así.
  */
 import { conversationKey } from "./sac-automation.js";
+import { ruleText } from "./voice-transcript.js";
 import { criticalTriggerOf } from "./critical-triggers.js";
 import { isImportedHistory, type Brand, type Channel, type Interaction } from "./types.js";
 import { inNetworkScope, isAnsweredReceived, isReceivedMessage } from "./figures.js";
@@ -107,8 +108,10 @@ const POSITIVE_PATTERNS = [
 const SOCIAL_TRIGGERS = new Set(["funa", "exponer", "boicot", "discriminación", "acoso", "denuncia"]);
 
 export function themeOf(interaction: Pick<Interaction, "text" | "category" | "sentiment" | "automation" | "metricoolRef"> & Partial<Pick<Interaction, "aiTriage" | "type">>): SmartTheme {
-  if (isSocialText(interaction.text)) return "social";
-  const trigger = criticalTriggerOf(interaction.text);
+  // Con nota de voz transcrita, las reglas leen también lo que dijo el cliente.
+  const spoken = ruleText(interaction);
+  if (isSocialText(spoken)) return "social";
+  const trigger = criticalTriggerOf(spoken);
   if (trigger) return SOCIAL_TRIGGERS.has(trigger) ? "social" : "sensible";
   const kind = interaction.metricoolRef?.contentContext?.kind;
   if (kind === "story_mention" || kind === "reaction" || kind === "unsupported" || kind === "unavailable") return "menciones";
@@ -124,19 +127,19 @@ export function themeOf(interaction: Pick<Interaction, "text" | "category" | "se
     if (interaction.aiTriage.categoria === "agradecimiento") return "positivo";
     if (AI_GENERAL_CATEGORIES.has(interaction.aiTriage.categoria)) return "general";
   }
-  const text = plain(interaction.text).trim();
+  const text = plain(spoken).trim();
   if (rulesMayComplain && RECLAMO_PATTERNS.some((pattern) => pattern.test(text))) return "reclamo";
   if (GENERAL_PATTERNS.some((pattern) => pattern.test(text))) return "general";
-  if (POSITIVE_PATTERNS.some((pattern) => pattern.test(text) || pattern.test(interaction.text))) return "positivo";
+  if (POSITIVE_PATTERNS.some((pattern) => pattern.test(text) || pattern.test(spoken))) return "positivo";
   // Un archivo sin texto (foto, audio, video) es una mención de contenido, no una consulta.
   if (kind === "attachment" && !/[\p{L}]{3}/u.test(text.replace(/\[(imagen|video|audio|sticker|documento|archivo adjunto)\]/g, ""))) return "menciones";
   return "otros";
 }
 
 /** Palabra gatillo de un mensaje abierto del cliente, o `undefined` si no es crítico. */
-export function criticalReasonOf(interaction: Pick<Interaction, "direction" | "status" | "text">): string | undefined {
+export function criticalReasonOf(interaction: Pick<Interaction, "direction" | "status" | "text"> & Partial<Pick<Interaction, "metricoolRef">>): string | undefined {
   if (interaction.direction !== "inbound" || !OPEN_STATUSES.has(interaction.status)) return undefined;
-  return criticalTriggerOf(interaction.text);
+  return criticalTriggerOf(ruleText(interaction));
 }
 
 export function isCritical(interaction: Pick<Interaction, "direction" | "status" | "text">): boolean {
