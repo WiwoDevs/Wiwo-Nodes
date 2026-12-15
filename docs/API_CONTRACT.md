@@ -292,6 +292,10 @@ type Interaction = {
     motivoSensible?: string;
     /** Desde `sac-triage-v3`: ninguno, reaccion_social, etiquetas_concurso, spam_promocional o estafa_phishing. */
     ruido?: string;
+    /** Desde `sac-triage-v4`: si la IA, leyendo el mensaje, lo ve crítico; confirma o descarta la palabra gatillo (ver `criticalReasonOf`). */
+    critico?: boolean;
+    /** Motivo breve cuando `critico` es true («amenaza de demanda»); puede ser el `criticalReason` de un crítico sin palabra gatillo. */
+    motivoCritico?: string;
     confianza: number;
     clasificadoEn: string;
     proveedor: "byteplus" | "anthropic";

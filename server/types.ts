@@ -239,6 +239,13 @@ export interface AiTriage {
   motivoSensible?: string;
   /** Tipo de ruido según la IA; ausente en clasificaciones anteriores a `sac-triage-v3`. */
   ruido?: AiNoiseKind;
+  /**
+   * Si la IA, leyendo el mensaje completo, lo considera crítico (amenaza legal real, funa,
+   * fraude…). Ausente en clasificaciones anteriores a `sac-triage-v4`. Ver `criticalReasonOf`.
+   */
+  critico?: boolean;
+  /** Motivo breve de `critico` en palabras de la IA («amenaza de demanda»). */
+  motivoCritico?: string;
   confianza: number;
   clasificadoEn: string;
   proveedor: string;

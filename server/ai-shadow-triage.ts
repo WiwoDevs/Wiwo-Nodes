@@ -21,7 +21,8 @@ import { isMetricoolContentUnavailable } from "./metricool-content.js";
 import type { SacFlowRepository } from "./repository-contract.js";
 import { esTriajeManual } from "./sac-report.js";
 import type { AiTriage, Brand, Interaction } from "./types.js";
-import { messageText, voiceTranscriptOf } from "./voice-transcript.js";
+import { messageText, ruleText, voiceTranscriptOf } from "./voice-transcript.js";
+import { criticalTriggerOf } from "./critical-triggers.js";
 
 export interface ShadowTriageOptions {
   provider: AiProvider;
@@ -57,11 +58,22 @@ export function needsShadowTriage(interaction: Interaction): boolean {
   return interaction.direction === "inbound"
     && interaction.source !== "planilla"
     // Una nota de voz transcrita después de clasificar se vuelve a clasificar con su texto.
-    && (!interaction.aiTriage || transcribedAfter(interaction))
+    && (!interaction.aiTriage || transcribedAfter(interaction) || criticalWithoutAiOpinion(interaction))
     && !esTriajeManual(interaction)
     && Boolean(messageText(interaction).trim())
     && (Boolean(voiceTranscriptOf(interaction)) || !isMetricoolContentUnavailable(interaction.text));
 }
+
+/**
+ * Un mensaje abierto con palabra gatillo que la IA clasificó antes de `sac-triage-v4` no tiene su
+ * opinión de criticidad: se vuelve a clasificar para que la IA confirme o descarte el «Crítico».
+ */
+function criticalWithoutAiOpinion(interaction: Interaction): boolean {
+  return interaction.aiTriage?.critico === undefined
+    && OPEN_CRITICAL_STATUSES.has(interaction.status)
+    && Boolean(criticalTriggerOf(ruleText(interaction)));
+}
+const OPEN_CRITICAL_STATUSES = new Set<Interaction["status"]>(["new", "pending", "drafted", "escalated"]);
 
 function transcribedAfter(interaction: Interaction): boolean {
   const at = interaction.metricoolRef?.voiceTranscript?.status === "done" ? interaction.metricoolRef.voiceTranscript.at : undefined;
@@ -77,6 +89,8 @@ export function toAiTriage(outcome: ClassificationOutcome, provider: AiProvider,
     sensible: outcome.sensible,
     ...(outcome.motivoSensible ? { motivoSensible: outcome.motivoSensible } : {}),
     ruido: outcome.ruido,
+    ...(outcome.critico !== undefined ? { critico: outcome.critico } : {}),
+    ...(outcome.motivoCritico ? { motivoCritico: outcome.motivoCritico } : {}),
     confianza: outcome.confianza,
     clasificadoEn: at,
     proveedor: provider.name,
@@ -178,11 +192,16 @@ export async function runShadowTriage(
 
   const from = options.from
     ?? new Date(now.getTime() - (options.lookbackDays ?? 7) * 86_400_000).toISOString();
-  const interactions = await repository.listInteractions({ brandIds: allowedBrandIds, from, to: options.to });
-  // Lo más reciente primero: es lo que el equipo está por atender.
+  // Los críticos no tienen límite de antigüedad: los abiertos con palabra gatillo de los últimos
+  // 90 días también entran, primero, para que la IA confirme o descarte su «Crítico».
+  const criticalFrom = new Date(Math.min(Date.parse(from), now.getTime() - 90 * 86_400_000)).toISOString();
+  const interactions = await repository.listInteractions({ brandIds: allowedBrandIds, from: criticalFrom, to: options.to });
+  const fromMs = Date.parse(from);
   const pending = interactions
-    .filter(needsShadowTriage)
-    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+    .filter((item) => needsShadowTriage(item) && (Date.parse(item.createdAt) >= fromMs || criticalWithoutAiOpinion(item)))
+    // Primero los críticos sin opinión de la IA; luego lo más reciente, que el equipo está por atender.
+    .sort((left, right) => Number(criticalWithoutAiOpinion(right)) - Number(criticalWithoutAiOpinion(left))
+      || Date.parse(right.createdAt) - Date.parse(left.createdAt))
     .slice(0, options.maxPerRun);
   result.candidates = pending.length;
   if (!pending.length) return result;
