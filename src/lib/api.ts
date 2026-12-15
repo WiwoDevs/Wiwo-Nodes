@@ -2333,6 +2333,8 @@ export interface BrandAiAgentConfig {
   dataRequest?: { enabled: boolean; fields: AgentDataField[]; message: string };
   /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
   commentDm?: { enabled: boolean; enabledAt?: string; allPosts?: boolean; allKeywords?: string[]; posts: CommentDmPostConfig[] };
+  /** Resumen del sitio que el servidor vuelve a leer cada día a las 23:59 (solo lectura). */
+  siteKnowledge?: { text: string; readAt: string; pagesRead: number; pagesTotal: number; error?: string; failedAt?: string };
   updatedBy?: string;
   updatedAt?: string;
 }
@@ -2364,7 +2366,7 @@ export type AiAgentPreview =
   | { action: "handoff"; reason: string; text: string; draft?: string };
 
 function agentPayload(agent: BrandAiAgentConfig) {
-  const { brandId: _brandId, enabledAt: _enabledAt, updatedAt: _updatedAt, updatedBy: _updatedBy, ...body } = agent;
+  const { brandId: _brandId, enabledAt: _enabledAt, updatedAt: _updatedAt, updatedBy: _updatedBy, siteKnowledge: _siteKnowledge, ...body } = agent;
   if (body.commentDm) {
     const { enabledAt: _commentEnabledAt, ...commentDm } = body.commentDm;
     return { ...body, commentDm };
@@ -2498,6 +2500,34 @@ export interface AiAgentPersonaSuggestion {
   neverSay: string[];
   reasons: string[];
   stats: { replies: number; posts: number; emojiShare: number; usted: number; tu: number; medianWords: number };
+  /** De dónde sale la propuesta cuando no son respuestas del equipo («3 archivos»). */
+  basis?: string;
+}
+
+export interface AiAgentFilesResult {
+  knowledge: string;
+  persona: AiAgentPersonaSuggestion;
+  files: Array<{ name: string; ok: boolean; chars: number; skipped: string[]; reason?: string }>;
+}
+
+/** Tamaño máximo por archivo en «Alimentar con archivos» (igual que el servidor). */
+export const AGENT_FILE_MAX_BYTES = 5 * 1024 * 1024;
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(new Error(`No se pudo leer «${file.name}».`));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** «Alimentar con archivos»: la IA lee Word, Excel, CSV o texto y propone conocimiento y personalidad. */
+export async function learnAiAgentFiles(agent: BrandAiAgentConfig, files: File[]): Promise<AiAgentFilesResult> {
+  const payload = await Promise.all(files.map(async (file) => ({ name: file.name, contentBase64: await fileToBase64(file) })));
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(agent.brandId)}/ai-agent/learn-files`, jsonInit("POST", { agent: agentPayload(agent), files: payload }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: AiAgentFilesResult }).data;
 }
 
 /** «Ajustar con IA»: propone la personalidad según cómo responde el equipo a esta marca. */

@@ -9,7 +9,7 @@
  * vez, cada uno con su resumen), la prueba en un teléfono de ejemplo y una barra de guardado fija.
  * Sin descripción bajo el título.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowClockwise,
   BookOpenText,
@@ -17,6 +17,7 @@ import {
   ChatCircleDots,
   ChatsCircle,
   Check,
+  FileArrowUp,
   Clock,
   FacebookLogo,
   WhatsappLogo,
@@ -33,13 +34,16 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import {
+  AGENT_FILE_MAX_BYTES,
   improveAiAgentText,
+  learnAiAgentFiles,
   learnAiAgentWebsite,
   listAiAgents,
   previewAiAgent,
   saveAiAgent,
   suggestAiAgentPersona,
   type AgentDataField,
+  type AiAgentFilesResult,
   type AiAgentPersonaSuggestion,
   type AiAgentPreview,
   type AiAgentsOverview,
@@ -81,10 +85,10 @@ function PersonaProposal({ suggestion, current, onApply, onDiscard }: {
   onDiscard: () => void;
 }) {
   const { stats } = suggestion;
-  const basis = [
+  const basis = suggestion.basis ?? ([
     stats.replies ? `${stats.replies} respuesta${stats.replies === 1 ? "" : "s"} del equipo` : null,
     stats.posts ? `${stats.posts} publicaci${stats.posts === 1 ? "ón" : "ones"}` : null,
-  ].filter(Boolean).join(" y ") || "la información de la marca";
+  ].filter(Boolean).join(" y ") || "la información de la marca");
   const facts = stats.replies ? [
     stats.tu || stats.usted ? `trata de ${stats.tu >= stats.usted ? "tú" : "usted"} en ${Math.max(stats.tu, stats.usted)} de ${stats.replies}` : null,
     `emojis en ${stats.emojiShare} %`,
@@ -126,6 +130,35 @@ function PersonaProposal({ suggestion, current, onApply, onDiscard }: {
         <button type="button" className="button button--secondary" onClick={onDiscard}>Descartar</button>
       </div>
     </section>
+  );
+}
+
+/**
+ * Lo que el servidor leyó del sitio en la lectura diaria de las 23:59 (pedido del usuario, diciembre
+ * 2026). Va aparte de «Lo que puede contar» y no se edita: se actualiza solo cada noche.
+ */
+function SiteKnowledgeNote({ site, hasWebsite }: { site?: BrandAiAgentConfig["siteKnowledge"]; hasWebsite: boolean }) {
+  if (!hasWebsite && !site) return null;
+  const when = (value: string) => new Date(value).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
+  return (
+    <div className="aia-site">
+      <p>
+        <Clock size={14} aria-hidden="true" />
+        <span>
+          <strong>Se vuelve a leer cada día a las 23:59.</strong>{" "}
+          {site?.text
+            ? `Última lectura: ${when(site.readAt)} (${site.pagesRead} de ${site.pagesTotal} páginas). La IA usa ese resumen además de lo que escribas abajo.`
+            : "Aún no hay una lectura nocturna guardada."}
+          {site?.error ? <em className="aia-site__error"> Última noche no se pudo leer{site.failedAt ? ` (${when(site.failedAt)})` : ""}: {site.error}</em> : null}
+        </span>
+      </p>
+      {site?.text ? (
+        <details className="aia-files__preview">
+          <summary>Ver lo leído del sitio</summary>
+          <pre>{site.text}</pre>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
@@ -177,6 +210,9 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
   const [openSection, setOpenSection] = useState<SectionId | null>(null);
   const [personaSuggestion, setPersonaSuggestion] = useState<AiAgentPersonaSuggestion | null>(null);
   const [suggestingPersona, setSuggestingPersona] = useState(false);
+  const [readingFiles, setReadingFiles] = useState(false);
+  const [filesResult, setFilesResult] = useState<AiAgentFilesResult | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -196,6 +232,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
   const selected = overview?.agents.find((item) => item.agent.brandId === selectedId) ?? null;
   useEffect(() => {
     setDraft(selected ? structuredClone(selected.agent) : null);
+    setFilesResult(null);
     setPreview(null);
     setTested("");
     setLearnPages(null);
@@ -287,6 +324,38 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
     });
     setPersonaSuggestion(null);
     onToast({ tone: "success", title: "Personalidad aplicada", detail: "Revísala y pulsa «Guardar» para que la IA la use." });
+  }
+
+  /** «Alimentar con archivos»: la IA lee los documentos de la marca y propone; nada se guarda solo. */
+  async function readFiles(list: FileList | null) {
+    if (!draft || !list?.length) return;
+    const files = [...list].slice(0, 6);
+    const tooBig = files.find((file) => file.size > AGENT_FILE_MAX_BYTES);
+    if (tooBig) {
+      onToast({ tone: "warning", title: "Archivo muy pesado", detail: `«${tooBig.name}» pesa más de 5 MB.` });
+      return;
+    }
+    setReadingFiles(true);
+    setFilesResult(null);
+    setPersonaSuggestion(null);
+    try {
+      const result = await learnAiAgentFiles(draft, files);
+      setFilesResult(result);
+      onToast({ tone: "success", title: "Archivos leídos", detail: "Revisa la propuesta y aplica lo que te sirva; se guarda con «Guardar».", sound: true });
+    } catch (error) {
+      onToast({ tone: "warning", title: "No se pudieron leer los archivos", detail: error instanceof Error ? error.message : "Error desconocido." });
+    } finally {
+      setReadingFiles(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  function applyFilesKnowledge() {
+    if (!filesResult?.knowledge) return;
+    update((agent) => { agent.persona.knowledge = filesResult.knowledge.slice(0, 8000); });
+    setFilesResult((current) => (current ? { ...current, knowledge: "" } : current));
+    setOpenSection("knowledge");
+    onToast({ tone: "success", title: "«Lo que puede contar» actualizado", detail: "Revísalo y pulsa «Guardar» para que la IA lo use." });
   }
 
   async function learnWebsite() {
@@ -442,6 +511,68 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
               ) : null}
             </section>
 
+            {/* Alimentar con archivos de la marca */}
+            <section className="panel cdm-card aia-files" aria-labelledby="aia-files-title">
+              <div className="aia-files__head">
+                <span className="aia-files__icon" aria-hidden="true"><FileArrowUp size={22} weight="duotone" /></span>
+                <div>
+                  <h2 id="aia-files-title" className="cdm-card__title">Alimentar con archivos</h2>
+                  <small>Flujo SAC, preguntas frecuentes o normas de tono de {selected.brandName} en Word (.docx), Excel (.xlsx), CSV o texto, hasta 6 de 5 MB. La IA propone la personalidad y «Lo que puede contar»; revisas y guardas. Las hojas con datos de clientes (RUT, correo, teléfono, pedido) se saltan.</small>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  hidden
+                  accept=".docx,.xlsx,.csv,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain"
+                  onChange={(event) => void readFiles(event.target.files)}
+                />
+                <button type="button" className="button button--secondary" onClick={() => fileInputRef.current?.click()} disabled={readingFiles || !aiEnabled} title={aiEnabled ? "Elegir archivos de la marca" : "La IA no está disponible para esta marca"}>
+                  {readingFiles ? <BusyOrb /> : <FileArrowUp size={16} weight="bold" aria-hidden="true" />} {readingFiles ? "Leyendo archivos…" : "Subir archivos"}
+                </button>
+              </div>
+              {filesResult ? (
+                <div className="aia-files__result">
+                  <ul className="aia-files__list">
+                    {filesResult.files.map((file) => (
+                      <li key={file.name} className={file.ok ? "is-ok" : "is-failed"}>
+                        {file.ok ? <Check size={13} weight="bold" aria-hidden="true" /> : <WarningCircle size={13} weight="fill" aria-hidden="true" />}
+                        <span>{file.name}</span>
+                        <small>
+                          {file.ok ? `${file.chars.toLocaleString("es-CL")} caracteres` : file.reason}
+                          {file.skipped.length ? ` · sin leer por datos de clientes: ${file.skipped.join(", ")}` : ""}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                  {filesResult.knowledge ? (
+                    <section className="aia-proposal" aria-label="Lo que puede contar, propuesto desde los archivos">
+                      <header>
+                        <strong>«Lo que puede contar» propuesto</strong>
+                        <small>{filesResult.knowledge.length.toLocaleString("es-CL")} caracteres, integrado con lo que ya tenía. Reemplaza el texto actual.</small>
+                      </header>
+                      <details className="aia-files__preview">
+                        <summary>Ver el texto</summary>
+                        <pre>{filesResult.knowledge}</pre>
+                      </details>
+                      <div className="aia-proposal__actions">
+                        <button type="button" className="button button--primary" onClick={applyFilesKnowledge}>Usar este texto</button>
+                        <button type="button" className="button button--secondary" onClick={() => setFilesResult((current) => (current ? { ...current, knowledge: "" } : current))}>Descartar</button>
+                      </div>
+                    </section>
+                  ) : null}
+                  {filesResult.persona.tone ? (
+                    <PersonaProposal
+                      suggestion={filesResult.persona}
+                      current={draft.persona}
+                      onApply={() => { applyPersona(filesResult.persona); setFilesResult((current) => (current ? { ...current, persona: { ...current.persona, tone: "" } } : current)); }}
+                      onDiscard={() => setFilesResult((current) => (current ? { ...current, persona: { ...current.persona, tone: "" } } : current))}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+
             {/* Ajustes en acordeón */}
             <section className="panel cdm-card" aria-labelledby="aia-settings-title">
               <header className="cdm-card__header">
@@ -520,6 +651,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
                       {learning ? <BusyOrb /> : <Globe size={16} aria-hidden="true" />} {learning ? "Leyendo el sitio…" : "Leer el sitio con IA"}
                     </button>
                   </div>
+                  <SiteKnowledgeNote site={draft.siteKnowledge} hasWebsite={Boolean((draft.persona.website ?? "").trim())} />
                   {learnPages ? (
                     <p className="cdm-hint">
                       Leyó {learnPages.filter((page) => page.ok).length} de {learnPages.length} páginas.

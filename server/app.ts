@@ -91,6 +91,7 @@ import {
   interactionParamsSchema,
   interactionStatusUpdateSchema,
   interactionLevelSchema,
+  brandAiAgentFilesSchema,
   interactionLocalActionSchema,
   jobListQuerySchema,
   jobParamsSchema,
@@ -170,6 +171,8 @@ import {
 import { PersonaSuggestionError, suggestAgentPersona } from "./ai-agent-persona.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { buildSmartDisplay, criticalReasonOf, openCriticalCases } from "./smart-display.js";
+import { AGENT_FILE_MAX_BYTES, AGENT_FILES_MAX, AgentFilesError, learnFromAgentFiles } from "./agent-files.js";
+import { SiteKnowledgeRefresher } from "./site-knowledge-refresh.js";
 import { santiagoDate, santiagoDayRange, santiagoDayStart, sacNetworkScope } from "./figures.js";
 
 /** La alerta de críticos permite archivar los de más de 7 días. */
@@ -306,6 +309,7 @@ export interface SacFlowApp extends FastifyInstance {
     repository: SacFlowRepository;
     /** Asistente IA por marca (en pruebas se llama a runOnce). */
     aiAgent?: AiAgentRunner;
+    siteRefresher?: SiteKnowledgeRefresher;
     /** Respuesta privada a comentarios (en pruebas se llama a runDue). */
     commentDm?: CommentDmService;
     /** Correos del plazo prometido por la IA vencido (en pruebas se llama a runOnce). */
@@ -4551,6 +4555,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const agent: BrandAiAgent = {
       ...body,
       brandId: brand.id,
+      // La lectura diaria del sitio la escribe solo el servidor: se conserva al guardar.
+      ...(previous.siteKnowledge ? { siteKnowledge: previous.siteKnowledge } : {}),
       // Desde que se enciende: nunca contesta mensajes anteriores.
       ...(body.enabled ? { enabledAt: previous.enabled && previous.enabledAt ? previous.enabledAt : at } : {}),
       // Igual para la respuesta privada a comentarios.
@@ -4708,6 +4714,46 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       throw error;
     }
   });
+
+  // «Alimentar con archivos»: Word, Excel, CSV o texto de la marca; la IA propone «Lo que puede contar»
+  // integrado y la personalidad. No guarda nada. Una lectura cada 20 s por persona.
+  const filesCooldown = new Map<string, number>();
+  app.post("/api/brands/:brandId/ai-agent/learn-files", { bodyLimit: AGENT_FILES_MAX * AGENT_FILE_MAX_BYTES * 1.4 + 200_000 }, async (request) => {
+    const actor = requireOperation(config, request);
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAiAgentFilesSchema.parse(request.body);
+    if (!aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor.");
+    if (!aiAllowedForBrand(brand.id)) throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS).");
+    const files = body.files.map((file) => ({ name: file.name, bytes: Buffer.from(file.contentBase64, "base64") }));
+    const tooBig = files.find((file) => file.bytes.length > AGENT_FILE_MAX_BYTES);
+    if (tooBig) throw new ApiError(413, "FILE_TOO_LARGE", `«${tooBig.name}» pesa más de ${AGENT_FILE_MAX_BYTES / 1024 / 1024} MB.`);
+    const last = filesCooldown.get(actor.userId) ?? 0;
+    if (Date.now() - last < 20_000) throw new ApiError(429, "LEARN_TOO_SOON", "Espera unos segundos antes de volver a subir archivos.");
+    filesCooldown.set(actor.userId, Date.now());
+    try {
+      const result = await learnFromAgentFiles({ brandName: brand.name, agent: { ...body.agent, brandId: brand.id }, files }, aiProviderState.provider);
+      // Solo conteos: ni nombres de hojas ni texto de los archivos van al registro.
+      request.log.info({ event: "ai_agent_files_learned", brandId: brand.id, files: files.length, read: result.files.filter((file) => file.ok).length, skippedSheets: result.files.reduce((sum, file) => sum + file.skipped.length, 0) }, "Archivos leídos para el asistente.");
+      return { data: result, meta: { ...apiMeta(config), externalWrites: false } };
+    } catch (error) {
+      if (error instanceof AgentFilesError) throw new ApiError(error.code === "AI_FAILED" ? 502 : 422, error.code === "AI_FAILED" ? "AI_AGENT_FAILED" : error.code, error.message);
+      throw error;
+    }
+  });
+
+  // Lectura diaria del sitio de cada marca a las 23:59 (Chile), aparte de «Lo que puede contar».
+  const siteRefresher = new SiteKnowledgeRefresher({
+    repository,
+    provider: () => (aiProviderState.ready ? aiProviderState.provider : undefined),
+    brandAllowed: aiAllowedForBrand,
+    ...(options.websiteFetch ? { fetchImpl: options.websiteFetch } : {}),
+    ...(options.websiteLookup ? { lookup: options.websiteLookup } : {}),
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.siteRefresher = siteRefresher;
+  if (!config.demoMode) siteRefresher.start();
+  app.addHook("onClose", async () => siteRefresher.stop());
 
   const aiAgentRunner = new AiAgentRunner({
     repository,

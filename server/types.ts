@@ -1078,6 +1078,11 @@ export interface BrandAiAgentDefaultMessage {
 
 export interface BrandAiAgent {
   brandId: string;
+  /**
+   * Resumen del sitio de la marca que el servidor vuelve a leer cada día a las 23:59 (Chile), aparte
+   * de «Lo que puede contar» (`server/site-knowledge-refresh.ts`). Solo lo escribe el servidor.
+   */
+  siteKnowledge?: { text: string; readAt: string; pagesRead: number; pagesTotal: number; error?: string; failedAt?: string };
   /** Responde solo. Apagado, la personalidad igual mejora las sugerencias. */
   enabled: boolean;
   /** Desde cuándo responde solo: nunca contesta mensajes anteriores. */

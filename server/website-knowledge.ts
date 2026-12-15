@@ -27,7 +27,7 @@ export const KNOWLEDGE_MAX_LENGTH = 8_000;
 const USEFUL_LINK = /(tienda|sucursal|local|store|ubicaci|donde|mapa|horario|despacho|envio|env[ií]o|entrega|retiro|shipping|delivery|cambio|devoluci|garant|return|pregunta|frecuente|faq|ayuda|help|soporte|contact|atencion|servicio-al-cliente|talla|size|guia|pago|payment|club|politica)/i;
 
 export type LookupFn = (hostname: string) => Promise<Array<{ address: string; family: number }>>;
-type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class WebsiteKnowledgeError extends Error {
   constructor(readonly code: string, message: string) {

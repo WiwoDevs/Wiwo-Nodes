@@ -294,7 +294,7 @@ function payloadFor(brand: Brand, agent: BrandAiAgent, message: string, history:
       nunca_decir: agent.persona.neverSay,
     },
     primera_respuesta_de_la_conversacion: firstReply,
-    conocimiento_de_la_marca: agent.persona.knowledge || null,
+    conocimiento_de_la_marca: [agent.persona.knowledge, agent.siteKnowledge?.text ? `DEL SITIO WEB (leído ${agent.siteKnowledge.readAt.slice(0, 10)}):\n${agent.siteKnowledge.text}` : ""].filter(Boolean).join("\n\n") || null,
     mensajes_por_defecto: agent.defaultMessages.map((item) => ({ para: item.label, texto: item.text })),
     respuestas_qa_aprobadas: answers.map((answer) => ({
       id: answer.id,
@@ -344,6 +344,7 @@ export async function generateAgentReply(
   const sources = [
     ...fuentes.map((id) => byId.get(id)!.answer),
     input.agent.persona.knowledge,
+    input.agent.siteKnowledge?.text ?? "",
     input.agent.persona.greeting,
     input.agent.persona.signOff,
     ...input.agent.defaultMessages.map((item) => item.text),
