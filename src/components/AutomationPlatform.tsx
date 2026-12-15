@@ -45,7 +45,6 @@ import {
   UsersThree,
   ClockCounterClockwise,
   SquaresFour,
-  Star,
   Stack,
   Trash,
   UserFocus,
@@ -92,8 +91,7 @@ import { isOpenWork } from "../lib/work-counts";
 import { lowValueRank } from "../lib/low-value";
 import { confirmAction } from "../lib/confirm";
 import type { WorkScope } from "../lib/work-scope";
-import { useMyAccounts } from "../lib/my-accounts";
-import { BrandMultiPicker } from "./BrandMultiPicker";
+import { MyAccountsPicker } from "./MyAccountsPicker";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { ThinkingOrb, OrbLoader, BusyOrb } from "./ThinkingOrb";
 
@@ -152,36 +150,6 @@ const groupIcons = {
   sac: Stack,
 };
 
-/** Elige «Mis cuentas»: las que la persona quiere atender; quedan primero y separadas en los selectores. */
-function MyAccountsPicker({ accounts, onChosen }: { accounts: BrandAccount[]; onChosen: (count: number) => void }) {
-  const [myAccountIds, setMyAccountIds] = useMyAccounts();
-  const options = useMemo(() => [...accounts]
-    .sort((left, right) => left.name.localeCompare(right.name, "es"))
-    .map((account) => {
-      const handle = (account.accountHandle || account.channels[0]?.username || "").replace(/^@/, "");
-      return { id: account.id, name: account.name, detail: handle ? `@${handle}` : undefined };
-    }), [accounts]);
-  const value = useMemo(() => myAccountIds.filter((id) => accounts.some((account) => account.id === id)), [accounts, myAccountIds]);
-  return (
-    <div className="my-accounts-picker">
-      <BrandMultiPicker
-        options={options}
-        value={value}
-        label="Mis cuentas"
-        emptyMeansAll={false}
-        emptySummary="Elegir mis cuentas"
-        clearLabel="Quitar todas"
-        triggerIcon={<Star size={14} weight={value.length ? "fill" : "regular"} aria-hidden="true" />}
-        onChange={(next) => {
-          // Conserva las elegidas que hoy no se ven (p. ej. una cuenta oculta un tiempo).
-          const hidden = myAccountIds.filter((id) => !accounts.some((account) => account.id === id));
-          setMyAccountIds([...next, ...hidden]);
-          onChosen(next.length);
-        }}
-      />
-    </div>
-  );
-}
 
 function formatDate(value?: string): string {
   if (!value) return "Sin ejecuciones";
