@@ -562,6 +562,15 @@ export const brandAiAgentLearnSchema = z.object({
   urls: z.array(z.string().trim().min(8).max(500)).min(1).max(5),
 }).strict();
 
+/** «Alimentar con archivos»: hasta 6 archivos en base64 y el asistente como está en pantalla. */
+export const brandAiAgentFilesSchema = z.object({
+  agent: brandAiAgentSchema,
+  files: z.array(z.object({
+    name: z.string().trim().min(1).max(200),
+    contentBase64: z.string().min(4).max(7_200_000),
+  }).strict()).min(1).max(6),
+}).strict();
+
 /** «Ajustar con IA» la personalidad: se manda el asistente como está en pantalla (sin guardar). */
 export const brandAiAgentPersonaSchema = z.object({
   agent: brandAiAgentSchema,

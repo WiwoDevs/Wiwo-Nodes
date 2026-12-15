@@ -4846,3 +4846,30 @@ input[type="search"]::-ms-clear { display: none; }
 .level-select--critical select { color: var(--rose); }
 .level-select--high { border-color: #E0A100; }
 .case-level-row { display: flex; justify-content: flex-start; }
+
+/* Asistente IA: «Alimentar con archivos» y la lectura diaria del sitio. */
+.aia-files__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.aia-files__head small { display: block; margin-top: 2px; color: var(--neo-muted-fg); font-size: 12px; line-height: 1.45; }
+.aia-files__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--neo-icon-fg, var(--neo-fg)); background: var(--neo-hover); }
+.aia-files__result { display: grid; gap: 12px; margin-top: 14px; }
+.aia-files__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.aia-files__list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 12.5px; }
+.aia-files__list li span { font-weight: 600; }
+.aia-files__list li small { color: var(--neo-muted-fg); }
+.aia-files__list li.is-ok > svg { color: var(--wiwo-green, #3BFF00); }
+.aia-files__list li.is-failed > svg { color: var(--rose); }
+.aia-files__preview summary { cursor: pointer; color: var(--neo-muted-fg); font-size: 12.5px; }
+.aia-files__preview pre {
+  max-height: 260px; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--neo-border);
+  border-radius: 10px; background: var(--neo-bg, transparent); color: var(--neo-fg);
+  font: inherit; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap;
+}
+.aia-site { display: grid; gap: 6px; margin: 4px 0 8px; }
+.aia-site p { display: flex; gap: 6px; margin: 0; color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45; }
+.aia-site p svg { flex: 0 0 auto; margin-top: 2px; }
+.aia-site p strong { color: var(--neo-fg); font-weight: 600; }
+.aia-site__error { color: #E0A100; font-style: normal; }
+@media (max-width: 760px) {
+  .aia-files__head { grid-template-columns: auto minmax(0, 1fr); }
+  .aia-files__head .button { grid-column: 1 / -1; justify-self: start; }
+}
