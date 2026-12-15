@@ -169,6 +169,7 @@ import {
   wantsHuman,
 } from "./ai-agent.js";
 import { PersonaSuggestionError, suggestAgentPersona } from "./ai-agent-persona.js";
+import { setBrandHours, updateBrandHours } from "./business-hours.js";
 import { learnFromWebsite, WebsiteKnowledgeError, type LookupFn } from "./website-knowledge.js";
 import { buildSmartDisplay, criticalReasonOf, openCriticalCases } from "./smart-display.js";
 import { AGENT_FILE_MAX_BYTES, AGENT_FILES_MAX, AgentFilesError, learnFromAgentFiles } from "./agent-files.js";
@@ -1874,6 +1875,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   const retiredDemoBrands = await retireDemoSeedBrands(config, repository);
   const sacUsageSeed = await seedSacUsage(repository);
   const repairedSentiments = await repairRuleSentiment(repository);
+  // Horario de atención por marca, en memoria para la bandeja y las cifras (server/business-hours.ts).
+  setBrandHours(await repository.listBrandAiAgents());
   // Cuentas «En SAC» para acotar a los agentes: en memoria (60 s) para no sumar una lectura del
   // almacén a cada pedido; se refresca al marcar, importar o conectar cuentas.
   let sacScopeCache: { at: number; all: string[]; inSac: Set<string> } | undefined;
@@ -4572,6 +4575,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       updatedAt: at,
     };
     await repository.saveBrandAiAgent(agent);
+    updateBrandHours(agent.brandId, agent.hours);
     request.log.info({ event: "ai_agent_saved", brandId: brand.id, enabled: agent.enabled, by: actor.userId }, "Asistente IA actualizado.");
     return { data: { ...aiAgentStatus(), agent }, meta: { ...apiMeta(config), externalWrites: false } };
   });

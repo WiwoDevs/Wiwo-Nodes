@@ -150,6 +150,7 @@ type ApiInteraction = {
   voiceTranscript?: string;
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   aiPromise?: { at: string; dueAt: string; label: string };
+  afterHours?: { noticeAt?: string; practiceText?: string };
 };
 
 type ApiInboxContact = {
@@ -280,6 +281,8 @@ type ApiStats = {
     medianResponseMinutes: number | null;
     averageResponseMinutes: number | null;
     responseSampleSize: number;
+    /** Mediana contando solo el horario de atención de la marca; null sin horario. */
+    businessMedianResponseMinutes?: number | null;
   }>;
 };
 
@@ -763,6 +766,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
         : replyTarget?.critical ? { critical: true, ...(replyTarget.criticalReason ? { criticalReason: replyTarget.criticalReason } : {}) } : {}),
       ...(replyTarget?.respondedBy ? { respondedBy: replyTarget.respondedBy } : {}),
       ...(replyTarget?.aiPromise ? { aiPromise: replyTarget.aiPromise } : {}),
+      ...(replyTarget?.afterHours ? { afterHours: replyTarget.afterHours } : {}),
       conversationSummary: {
         messageCount: contact.messageCount,
         pendingCount: contact.pendingCount,
@@ -822,6 +826,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     ...(interaction.voiceTranscript ? { voiceTranscript: interaction.voiceTranscript } : {}),
     ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
     ...(interaction.aiPromise ? { aiPromise: interaction.aiPromise } : {}),
+    ...(interaction.afterHours ? { afterHours: interaction.afterHours } : {}),
   })).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 }
 
@@ -947,6 +952,7 @@ function mapBrandPerformance(brands: ApiBrand[], stats: ApiStats): BrandPerforma
       pending: brand.pending,
       automaticResponseRate: brand.received ? Math.round((brand.replied / brand.received) * 100) : 0,
       medianResponseMinutes: brand.medianResponseMinutes,
+      businessMedianResponseMinutes: brand.businessMedianResponseMinutes ?? null,
       responseSampleSize: brand.responseSampleSize,
       // Sin histórico almacenado no hay con qué comparar: mostrar 0% simularía una medición.
       changePercent: null,
@@ -2331,6 +2337,8 @@ export interface BrandAiAgentConfig {
   timing?: { generalMinMinutes: number; generalMaxMinutes: number; assignedFallbackMinutes: number };
   /** Casos delicados: pedir datos al cliente antes de pasarlos al equipo. */
   dataRequest?: { enabled: boolean; fields: AgentDataField[]; message: string };
+  /** Horario de atención (hora de Chile, lunes primero; null = no atiende ese día). */
+  hours?: BusinessHoursConfig;
   /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
   commentDm?: { enabled: boolean; enabledAt?: string; allPosts?: boolean; allKeywords?: string[]; posts: CommentDmPostConfig[] };
   /** Resumen del sitio que el servidor vuelve a leer cada día a las 23:59 (solo lectura). */
@@ -2340,6 +2348,17 @@ export interface BrandAiAgentConfig {
 }
 
 export type AgentDataField = "nombre" | "correo" | "telefono" | "rut" | "pedido";
+
+/** Horario de atención de una marca (server/business-hours.ts). */
+export interface BusinessHoursConfig {
+  enabled: boolean;
+  /** Siete días, lunes primero; null = ese día no se atiende. */
+  days: Array<{ open: string; close: string } | null>;
+  /** Aviso fijo fuera de horario; vacío = se arma con el horario. */
+  afterHoursMessage: string;
+  /** Fuera de horario la IA responde como siempre (sin aviso). */
+  aiAnswersAfterHours: boolean;
+}
 
 export interface CommentDmPostConfig {
   postId: string;

@@ -595,6 +595,11 @@ export interface Interaction {
     customerPictureUrl?: string;
     /** Asistente IA de la marca sobre este mensaje del cliente (respuesta enviada o traspaso a una persona). */
     aiAgent?: InteractionAiAgentState;
+    /**
+     * Aviso fijo de fuera de horario que envió el asistente (o habría enviado en modo práctica). Va
+     * aparte de `aiAgent` para que la IA igual pueda atender el mensaje cuando vuelva el horario.
+     */
+    afterHours?: { at: string; sent?: boolean; practiceText?: string };
     /** Transcripción de la nota de voz del cliente (Whisper, server/transcription.ts). */
     voiceTranscript?: import("./voice-transcript.js").VoiceTranscript;
     /** Cuándo se avisó por correo que este mensaje es un caso crítico (server/critical-alerts.ts). */
@@ -1041,6 +1046,8 @@ export interface InteractionStats {
     medianResponseMinutes: number | null;
     averageResponseMinutes: number | null;
     responseSampleSize: number;
+    /** Mediana contando solo el horario de atención de la marca; null si no tiene horario. */
+    businessMedianResponseMinutes: number | null;
   }>;
 }
 
@@ -1103,6 +1110,8 @@ export interface BrandAiAgent {
   timing?: BrandAiAgentTiming;
   /** Casos delicados: antes de pasarlos al equipo, pide al cliente los datos para revisarlos. */
   dataRequest?: BrandAiAgentDataRequest;
+  /** Horario de atención de la marca (server/business-hours.ts). Sin definir: sin horario. */
+  hours?: BrandBusinessHours;
   /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
   commentDm?: CommentDmConfig;
   updatedBy?: string;
@@ -1122,6 +1131,26 @@ export interface BrandAiAgentTiming {
    * generales (nunca lo delicado). 0 = la IA nunca toca casos asignados.
    */
   assignedFallbackMinutes: number;
+}
+
+/** Un tramo de atención de un día, en hora de Chile («09:00» a «18:00»; «24:00» = medianoche). */
+export interface BusinessHoursRange {
+  open: string;
+  close: string;
+}
+
+/**
+ * Horario de atención por marca (pedido del usuario, diciembre 2026): un tramo por día, de lunes
+ * (índice 0) a domingo (6), en hora de Chile, sin feriados. Ver `server/business-hours.ts`.
+ */
+export interface BrandBusinessHours {
+  enabled: boolean;
+  /** Siete días, lunes primero; null = ese día no se atiende. */
+  days: Array<BusinessHoursRange | null>;
+  /** Aviso fijo fuera de horario; vacío = se arma con el horario y el trato de la marca. */
+  afterHoursMessage: string;
+  /** Fuera de horario la IA responde como siempre (sin aviso); apagado, solo envía el aviso. */
+  aiAnswersAfterHours: boolean;
 }
 
 export const AGENT_DATA_FIELDS = ["nombre", "correo", "telefono", "rut", "pedido"] as const;

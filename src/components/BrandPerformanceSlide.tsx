@@ -96,6 +96,11 @@ export function BrandPerformanceSlide({
                       ) : (
                         <>
                           <span className="numeric-value">{formatMinutes(brand.medianResponseMinutes)}</span>
+                          {brand.businessMedianResponseMinutes !== null && brand.businessMedianResponseMinutes !== undefined ? (
+                            <small className="cell-detail" title="Mediana contando solo el horario de atención de la marca (Asistente IA → Horario de atención)">
+                              {formatMinutes(brand.businessMedianResponseMinutes)} en horario
+                            </small>
+                          ) : null}
                           <small className="cell-detail">
                             sobre {formatInteger.format(brand.responseSampleSize)} {brand.responseSampleSize === 1 ? "caso" : "casos"}
                           </small>

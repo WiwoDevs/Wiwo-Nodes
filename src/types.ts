@@ -357,6 +357,8 @@ export interface Interaction {
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
   aiPromise?: { at: string; dueAt: string; label: string };
+  /** Llegó fuera del horario de atención de la marca (con el aviso del asistente, si salió). */
+  afterHours?: { noticeAt?: string; practiceText?: string };
   /** Nivel puesto a mano por una persona del equipo (gana sobre la regla automática). */
   levelOverride?: { level: InteractionLevel; by: string; at: string };
 }
@@ -548,6 +550,8 @@ export interface BrandPerformance {
   automaticResponseRate: number;
   /** Mediana propia de la marca; null cuando todavía no tiene casos respondidos. */
   medianResponseMinutes: number | null;
+  /** Mediana contando solo el horario de atención de la marca; null sin horario. */
+  businessMedianResponseMinutes: number | null;
   responseSampleSize: number;
   /** Variación respecto del período anterior. null mientras no exista histórico comparable. */
   changePercent: number | null;

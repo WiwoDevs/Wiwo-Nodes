@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   ArrowClockwise,
   BookOpenText,
+  CalendarBlank,
   CaretDown,
   ChatCircleDots,
   ChatsCircle,
@@ -50,12 +51,13 @@ import {
   type BrandAiAgentConfig,
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
+import { WEEKDAYS, defaultAfterHoursText, defaultBusinessHours, hoursSummary, validRange } from "../lib/business-hours";
 import { BusyOrb } from "./ThinkingOrb";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { AgentBrandPicker, PillToggle, initialsOf, type AgentState } from "./AgentBrandPicker";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
-type SectionId = "persona" | "knowledge" | "timing" | "handoff" | "defaults";
+type SectionId = "persona" | "knowledge" | "timing" | "hours" | "handoff" | "defaults";
 
 const list = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
 
@@ -412,6 +414,15 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
   const timing = draft?.timing ?? TIMING_DEFAULTS;
   const request = draft?.dataRequest ?? DATA_REQUEST_DEFAULTS;
   const noChannels = Boolean(draft?.enabled && !draft.channels.length);
+  const hours = draft?.hours ?? defaultBusinessHours();
+  const hoursText = hoursSummary(hours);
+  const badHours = hours.enabled && hours.days.some((range) => !validRange(range));
+  const setHours = (change: (value: ReturnType<typeof defaultBusinessHours>) => void) => update((agent) => {
+    const current = agent.hours ?? defaultBusinessHours();
+    const next = { ...current, days: current.days.map((range) => (range ? { ...range } : null)) };
+    change(next);
+    agent.hours = next;
+  });
 
   const setTiming = (change: (value: typeof TIMING_DEFAULTS) => void) => update((agent) => {
     const next = { ...(agent.timing ?? TIMING_DEFAULTS) };
@@ -679,6 +690,68 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
                 </Section>
 
                 <Section
+                  id="hours"
+                  icon={<CalendarBlank size={20} weight="duotone" />}
+                  title="Horario de atención"
+                  summary={hours.enabled
+                    ? hoursText
+                      ? `${clip(hoursText, 60)} · fuera de horario ${hours.aiAnswersAfterHours ? "la IA responde" : "solo avisa"}`
+                      : "Sin días con atención"
+                    : "Sin horario: se atiende a toda hora"}
+                  open={openSection === "hours"}
+                  onToggle={toggleSection}
+                >
+                  <div className="aia-switch-row">
+                    <span><strong>Usar horario de atención</strong><small>En hora de Chile, sin feriados. Los casos que llegan fuera de horario se marcan «Fuera de horario» en la Bandeja y los chats, y el Dashboard muestra también el tiempo de respuesta contado solo en horario.</small></span>
+                    <PillToggle size="sm" checked={hours.enabled} label="Usar horario de atención" onChange={(value) => setHours((current) => { current.enabled = value; })} />
+                  </div>
+                  {hours.enabled ? (
+                    <>
+                      <ul className="aia-hours" aria-label="Días y horas de atención">
+                        {WEEKDAYS.map((day, index) => {
+                          const range = hours.days[index] ?? null;
+                          return (
+                            <li key={day} className={`aia-hours__day${range ? "" : " is-closed"}${range && !validRange(range) ? " is-invalid" : ""}`}>
+                              <span className="aia-hours__name">{day}</span>
+                              <PillToggle size="sm" checked={Boolean(range)} label={`Se atiende el ${day.toLocaleLowerCase("es-CL")}`} onChange={(value) => setHours((current) => { current.days[index] = value ? { open: "09:00", close: "18:00" } : null; })} />
+                              {range ? (
+                                <span className="aia-hours__times">
+                                  <input type="time" aria-label={`${day}: abre`} value={range.open} onChange={(event) => setHours((current) => { current.days[index] = { ...range, open: event.target.value || "00:00" }; })} />
+                                  <span aria-hidden="true">a</span>
+                                  <input type="time" aria-label={`${day}: cierra`} value={range.close === "24:00" ? "23:59" : range.close} onChange={(event) => setHours((current) => { current.days[index] = { ...range, close: event.target.value || "23:59" }; })} />
+                                </span>
+                              ) : <span className="aia-hours__closed">Cerrado</span>}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {badHours ? <p className="cdm-notice cdm-notice--warn" role="status"><WarningCircle size={16} weight="fill" aria-hidden="true" />La hora de cierre debe ser después de la de apertura.</p> : null}
+                      <div className="cdm-field">
+                        <span>Fuera de horario, el asistente</span>
+                        <div className="cdm-segmented" role="radiogroup" aria-label="Fuera de horario, el asistente">
+                          {([[false, "Solo envía el aviso"], [true, "Responde como siempre"]] as const).map(([value, label]) => (
+                            <button key={label} type="button" role="radio" aria-checked={hours.aiAnswersAfterHours === value} className={hours.aiAnswersAfterHours === value ? "is-active" : ""} onClick={() => setHours((current) => { current.aiAnswersAfterHours = value; })}>{label}</button>
+                          ))}
+                        </div>
+                        <small className="cdm-hint">
+                          {hours.aiAnswersAfterHours
+                            ? "La IA responde a toda hora como en horario y, si pasa el caso al equipo, sabe cuándo atiende."
+                            : "Con el asistente encendido, envía el aviso una vez por conversación cada vez que se cierra (una noche, un fin de semana). El caso sigue pendiente para el equipo y no cuenta como respondido. Sin el asistente encendido no se envía nada: solo se marca."}
+                        </small>
+                      </div>
+                      {!hours.aiAnswersAfterHours ? (
+                        <label className="cdm-field">
+                          <span>Aviso fuera de horario <small>(vacío = el de abajo)</small></span>
+                          <textarea rows={3} maxLength={500} value={hours.afterHoursMessage} placeholder={defaultAfterHoursText(hours, draft.persona.formality)} onChange={(event) => setHours((current) => { current.afterHoursMessage = event.target.value; })} />
+                          {improveButton("afterHours", hours.afterHoursMessage || defaultAfterHoursText(hours, draft.persona.formality), (value) => setHours((current) => { current.afterHoursMessage = value; }))}
+                          <small className="cdm-hint">Es un texto fijo: la IA no lo escribe en cada caso. Sale en modo práctica si el servidor no permite envíos.</small>
+                        </label>
+                      ) : null}
+                    </>
+                  ) : null}
+                </Section>
+
+                <Section
                   id="handoff"
                   icon={<UserSwitch size={20} weight="duotone" />}
                   title="Pasar a una persona"
@@ -815,7 +888,7 @@ export function AiAgentView({ onToast, onOpenCommentDm }: {
 
       {draft && selected ? (
         <footer className={`cdm-savebar${dirty ? " is-dirty" : ""}`}>
-          <button type="button" className="button button--primary" disabled={!dirty || saving} onClick={() => void save()}>{saving ? <BusyOrb /> : null}{saving ? "Guardando…" : "Guardar"}</button>
+          <button type="button" className="button button--primary" disabled={!dirty || saving || badHours} onClick={() => void save()}>{saving ? <BusyOrb /> : null}{saving ? "Guardando…" : "Guardar"}</button>
           <button type="button" className="button button--secondary" disabled={!dirty || saving} onClick={() => setDraft(structuredClone(selected.agent))}>Descartar</button>
           <small>{dirty ? "Cambios sin guardar" : selected.agent.updatedBy ? `Último cambio por ${selected.agent.updatedBy}` : "Sin cambios"}</small>
         </footer>

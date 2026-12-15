@@ -18,7 +18,8 @@
  */
 import { CHANNELS, isImportedHistory, isLocallyDeleted } from "./types.js";
 import type { Brand, Channel, Interaction, InteractionFilters, InteractionStats } from "./types.js";
-import { summarizeResponseTimes } from "./response-time.js";
+import { median, summarizeResponseTimes } from "./response-time.js";
+import { brandHours, businessMinutesBetween } from "./business-hours.js";
 
 export const OPEN_STATUSES: ReadonlySet<Interaction["status"]> = new Set(["new", "pending", "drafted", "escalated"]);
 
@@ -112,6 +113,16 @@ function countByType(items: Interaction[]) {
   };
 }
 
+/** Mediana del tiempo de respuesta contando solo el horario de atención de la marca; null sin horario. */
+export function businessMedianMinutes(brandId: string, received: Interaction[]): number | null {
+  const hours = brandHours(brandId);
+  if (!hours) return null;
+  return median(received
+    .filter((item) => item.direction === "inbound" && item.respondedAt)
+    .map((item) => businessMinutesBetween(hours, item.createdAt, item.respondedAt!))
+    .filter((minutes) => Number.isFinite(minutes) && minutes >= 0));
+}
+
 /**
  * Resumen de `GET /api/stats/summary` (columna «30 días» de Clientes, Rendimiento por marca,
  * Excel). Lo comparten el repositorio JSON y el de Postgres. `items` ya viene filtrado por marcas
@@ -145,6 +156,9 @@ export function buildInteractionStats(brands: Brand[], items: Interaction[], fil
           averageResponseMinutes: averageMinutes,
           responseSampleSize: sampleSize,
         }))(summarizeResponseTimes(brandReceived)),
+        // Con horario de atención, también el tiempo contado solo en horario (pedido del usuario,
+        // diciembre 2026: se muestran los dos, el real y el en horario).
+        businessMedianResponseMinutes: businessMedianMinutes(brand.id, brandReceived),
       };
     })
     .sort((left, right) => right.received - left.received || left.brandName.localeCompare(right.brandName));
