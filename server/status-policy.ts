@@ -40,6 +40,17 @@ export const INTERACTION_STATUS_REASON_CATALOG: StatusReasonCatalog = {
   ],
 };
 
+/**
+ * Acciones sobre un comentario que solo valen dentro de wiwo.sac (pedido del usuario, diciembre
+ * 2026: «eliminar - ocultar - marcar como spam comentarios», «solo dentro de wiwo.sac»): cierran el
+ * caso sin responder y nunca tocan Instagram, Facebook ni Metricool. No están en el catálogo del
+ * diálogo Resolver: solo las pone `POST /api/interactions/:id/local-action`.
+ */
+export const LOCAL_REMOVAL_REASONS = {
+  hidden_local: "Ocultado en wiwo.sac",
+  deleted_local: "Eliminado de wiwo.sac",
+} as const;
+
 export function statusReasonFor(
   status: Extract<InteractionStatus, "pending" | "escalated" | "resolved">,
   code: string,

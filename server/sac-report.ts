@@ -12,7 +12,7 @@
  * lámina de flujo necesita ambos números.
  */
 import type { Brand, Channel, Interaction } from "./types.js";
-import { isImportedHistory } from "./types.js";
+import { isImportedHistory, isLocallyDeleted } from "./types.js";
 import { santiagoDate } from "./figures.js";
 import { detectNoise } from "./noise-detection.js";
 
@@ -296,6 +296,7 @@ export function buildSacReport(
     item.brandId === brand.id
     && item.direction === "inbound"
     && !isImportedHistory(item)
+    && !isLocallyDeleted(item)
     && dentro(item, options.from, options.to));
 
   // Cuánto se decidió por reglas, a mano o con IA viaja en `clasificacion`: es una nota del
@@ -388,6 +389,7 @@ export function buildSacReport(
       item.brandId === brand.id
       && item.direction === "inbound"
       && !isImportedHistory(item)
+      && !isLocallyDeleted(item)
       && dentro(item, options.previous!.from, options.previous!.to));
     const anterior = previos.filter(esCasoSac).length;
 

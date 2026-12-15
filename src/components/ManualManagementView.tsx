@@ -1,5 +1,5 @@
 import { ClassificationTags } from "./ClassificationTags";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowClockwise,
@@ -10,6 +10,10 @@ import {
   Buildings,
   ChatCenteredText,
   ChatCircleDots,
+  DotsThree,
+  EyeSlash,
+  Prohibit,
+  Trash,
   CheckCircle,
   ImageSquare,
   MagnifyingGlass,
@@ -51,6 +55,7 @@ import { ChatFiltersMenu } from "./ChatFiltersMenu";
 import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
+import type { CommentLocalAction } from "../lib/api";
 
 type ManualSurfaceId = "all" | `${SocialPlatform}:${InteractionKind}`;
 
@@ -87,6 +92,137 @@ interface ManualInboxEntry {
   postSummary?: ManualPostSummary;
   /** WhatsApp: mensajes del cliente que nadie del equipo abrió todavía. */
   unreadCount?: number;
+}
+
+/**
+ * Menú «Más acciones» de un comentario: ocultar, marcar como spam o eliminar, solo dentro de
+ * wiwo.sac (pedido del usuario, diciembre 2026). Va junto a la tarjeta, no dentro de su botón.
+ */
+function CommentActionsMenu({ customerName, disabled, onAction }: {
+  customerName: string;
+  disabled?: boolean;
+  onAction: (action: CommentLocalAction) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // El menú va en <body> (la lista de comentarios tiene su propio scroll y lo cortaría): se ubica
+  // bajo el botón o, si no cabe, sobre él; se cierra al desplazar la lista o cambiar el tamaño.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+      const height = menu.offsetHeight;
+      const width = menu.offsetWidth;
+      const below = trigger.bottom + 4 + height <= window.innerHeight - 8;
+      setPosition({
+        top: below ? trigger.bottom + 4 : Math.max(8, trigger.top - 4 - height),
+        left: Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8)),
+      });
+    };
+    place();
+    const close = () => setOpen(false);
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("resize", close);
+    document.addEventListener("scroll", close, true);
+    menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("resize", close);
+      document.removeEventListener("scroll", close, true);
+      setPosition(null);
+    };
+  }, [open]);
+  const choose = async (action: CommentLocalAction) => {
+    setOpen(false);
+    if (action === "delete") {
+      const confirmed = await confirmAction({
+        title: `¿Eliminar el comentario de ${customerName} de wiwo.sac?`,
+        message: "Deja de verse aquí y de contar en las cifras y Reportes de wiwo.sac. No se borra de Instagram ni Facebook: sigue publicado en la red.",
+        confirmLabel: "Eliminar de wiwo.sac",
+        tone: "danger",
+      });
+      if (!confirmed) {
+        triggerRef.current?.focus();
+        return;
+      }
+    }
+    onAction(action);
+  };
+  const onMenuKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    if (event.key === "Tab") setOpen(false);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    }
+  };
+  return (
+    <div
+      className="comment-actions"
+      ref={rootRef}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className="comment-actions__trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Más acciones para el comentario de ${customerName}`}
+        title="Ocultar, spam o eliminar (solo en wiwo.sac)"
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <DotsThree size={18} weight="bold" aria-hidden="true" />
+      </button>
+      {open ? createPortal(
+        <div
+          ref={menuRef}
+          className="comment-actions__menu"
+          role="menu"
+          aria-label="Acciones del comentario"
+          onKeyDown={onMenuKeyDown}
+          style={position ? { top: position.top, left: position.left } : { visibility: "hidden", top: 0, left: 0 }}
+        >
+          <button type="button" role="menuitem" onClick={() => void choose("hide")}>
+            <EyeSlash size={16} aria-hidden="true" />
+            <span><strong>Ocultar</strong><small>Lo cierra sin responder</small></span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => void choose("spam")}>
+            <Prohibit size={16} aria-hidden="true" />
+            <span><strong>Marcar como spam</strong><small>No cuenta como caso SAC</small></span>
+          </button>
+          <button type="button" role="menuitem" className="is-danger" onClick={() => void choose("delete")}>
+            <Trash size={16} aria-hidden="true" />
+            <span><strong>Eliminar de wiwo.sac</strong><small>Sale de cifras y Reportes</small></span>
+          </button>
+          <p>Solo en wiwo.sac: no se borra de la red social.</p>
+        </div>,
+        document.body,
+      ) : null}
+    </div>
+  );
 }
 
 export interface ManualManagementViewProps {
@@ -145,6 +281,8 @@ export interface ManualManagementViewProps {
   /** WhatsApp: mostrar u ocultar "escribiendo…" al cliente mientras se redacta. */
   onTyping?: (detail: InteractionDetail, state: "composing" | "paused") => void;
   onResolve: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
+  /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */
+  onCommentAction?: (interaction: Interaction, action: CommentLocalAction) => boolean | Promise<boolean>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
   onChangeAssignment: (detail: InteractionDetail) => void | Promise<void>;
   onOpenFullDetail?: (interaction: Interaction) => void | Promise<void>;
@@ -504,6 +642,7 @@ export function ManualManagementView({
   onSaveDraft,
   onSendReply,
   onResolve,
+  onCommentAction,
   onEscalate,
   onChangeAssignment,
   onOpenFullDetail,
@@ -1508,7 +1647,14 @@ export function ManualManagementView({
                               `prioridad ${priorityLabel(interaction.priority).toLocaleLowerCase("es-CL")}`,
                             ].filter(Boolean).join(" · ");
                             return (
-                              <li key={interaction.id}>
+                              <li key={interaction.id} className={onCommentAction && canWrite ? "has-actions" : undefined}>
+                                {onCommentAction && canWrite ? (
+                                  <CommentActionsMenu
+                                    customerName={interaction.customerName}
+                                    disabled={isSaving}
+                                    onAction={(action) => void onCommentAction(interaction, action)}
+                                  />
+                                ) : null}
                                 <button
                                   className={selected ? "is-selected" : ""}
                                   type="button"

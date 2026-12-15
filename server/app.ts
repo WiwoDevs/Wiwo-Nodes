@@ -37,6 +37,7 @@ import {
 } from "./safety-policy.js";
 import {
   INTERACTION_STATUS_REASON_CATALOG,
+  LOCAL_REMOVAL_REASONS,
   statusReasonFor,
 } from "./status-policy.js";
 import {
@@ -89,6 +90,7 @@ import {
   interactionNoteCreateSchema,
   interactionParamsSchema,
   interactionStatusUpdateSchema,
+  interactionLocalActionSchema,
   jobListQuerySchema,
   jobParamsSchema,
   replySchema,
@@ -6489,6 +6491,66 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     });
     request.log.info({ event: "noise_discarded", count: discarded, skippedSensitive: sensitive.length, byKind: summary.byKind, by: actor.userId }, "Spam descartado en lote.");
     return { data: { dryRun: false, discarded, ...summary }, meta: { ...apiMeta(config), externalWrites: false } };
+  });
+
+  /**
+   * Ocultar, marcar como spam o eliminar UN comentario (o reseña) solo dentro de wiwo.sac:
+   * cierra el caso sin responder, queda auditado con la persona y nunca escribe en Metricool ni en
+   * la red (el comentario sigue publicado). «spam» lo marca a mano como ruido para el reporte;
+   * «delete» además lo saca de las cifras, Reportes, Excel y METRIQ. Los mensajes directos no
+   * aplican (son un chat siempre abierto).
+   */
+  app.post("/api/interactions/:id/local-action", async (request) => {
+    const actor = requirePermission(config, request, "inbox.triage");
+    const { id } = interactionParamsSchema.parse(request.params);
+    const body = interactionLocalActionSchema.parse(request.body);
+    const interaction = await repository.findInteraction(id);
+    if (!interaction) throw new ApiError(404, "INTERACTION_NOT_FOUND", "La interacción no existe.");
+    assertBrandAccess(actor, interaction.brandId);
+    if (interaction.type === "dm" || interaction.direction !== "inbound") {
+      throw new ApiError(422, "COMMENTS_ONLY", "Solo se pueden ocultar, marcar como spam o eliminar comentarios y reseñas de clientes.");
+    }
+    const reason = body.action === "spam"
+      ? statusReasonFor("resolved", "spam")!
+      : body.action === "hide"
+        ? { code: "hidden_local", label: LOCAL_REMOVAL_REASONS.hidden_local }
+        : { code: "deleted_local", label: LOCAL_REMOVAL_REASONS.deleted_local };
+    const updated = await repository.updateInteraction(id, (item) => {
+      assertInteractionVersion(item, body.expectedVersion);
+      const at = new Date().toISOString();
+      item.status = "resolved";
+      item.statusReason = {
+        code: reason.code,
+        label: reason.label,
+        changedAt: at,
+        changedBy: { userId: actor.userId, displayName: actor.displayName },
+      };
+      // Spam y eliminado no son casos SAC: la marca manual gana sobre las reglas en Reportes.
+      if (body.action !== "hide") {
+        item.sacTriage = {
+          categoria: item.sacTriage?.categoria ?? item.category ?? "no_aplica",
+          esCasoSac: false,
+          requiereDerivacion: false,
+          confianza: 1,
+          clasificadoEn: at,
+          modelo: "manual",
+          marcadoPor: actor.displayName,
+        };
+      }
+      item.audit.push({
+        id: randomUUID(),
+        at,
+        action: "status_changed",
+        actor: "agent",
+        detail: `${reason.label} (solo en wiwo.sac; el comentario sigue publicado en la red).`,
+        metadata: { status: "resolved", reasonCode: reason.code, actorId: actor.userId, localAction: body.action },
+      });
+    });
+    request.log.info({ event: "comment_local_action", action: body.action, by: actor.userId }, "Acción local sobre un comentario.");
+    return {
+      data: publicInteractionMutationState(updated),
+      meta: { ...apiMeta(config), statusChanged: true, externalWrites: false },
+    };
   });
 
   app.post("/api/interactions/archive-expired", async (request) => {

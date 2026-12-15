@@ -103,6 +103,8 @@ import {
   updateBrand,
   updateInteractionAssignment,
   updateInteractionStatus,
+  commentLocalAction,
+  type CommentLocalAction,
   validateCurrentWorkflow,
   saveWorkflowGraph,
   type OperationalData,
@@ -1615,6 +1617,33 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
+  async function runCommentLocalAction(interaction: Interaction, action: CommentLocalAction) {
+    if (isMutatingInteraction || isRunning) return false;
+    setMutatingInteraction(true);
+    try {
+      await commentLocalAction(interaction.id, action, interaction.version ?? 1);
+      await syncInboxChanges();
+      // La fila de comentarios del post se pide aparte: se vuelve a leer para que salga de la lista.
+      setManualPostCommentsReloadToken((current) => current + 1);
+      if (selectedInteractionIdRef.current === interaction.id) await refreshInteractionDetail(interaction.id);
+      setToast({
+        tone: "success",
+        title: action === "spam" ? "Comentario marcado como spam" : action === "hide" ? "Comentario ocultado" : "Comentario eliminado de wiwo.sac",
+        detail: "Solo en wiwo.sac: sigue publicado en la red social.",
+      });
+      return true;
+    } catch (error) {
+      setToast({
+        tone: "warning",
+        title: "No se pudo cambiar el comentario",
+        detail: error instanceof Error ? error.message : "Revisa la API real.",
+      });
+      return false;
+    } finally {
+      setMutatingInteraction(false);
+    }
+  }
+
   async function saveDetailDraft(detail: InteractionDetail, text: string) {
     if (isMutatingInteraction || isRunning) return;
     setMutatingInteraction(true);
@@ -2757,6 +2786,7 @@ export function App({ onSignOut, sessionActor }: {
               onSaveDraft={saveDetailDraft}
               onSendReply={sendDetailReply}
               onResolve={resolveInteraction}
+              onCommentAction={allowed("inbox.triage") ? runCommentLocalAction : undefined}
               onEscalate={escalateInteraction}
               onChangeAssignment={changeInteractionAssignment}
               onDraftDirtyChange={setManualDraftDirty}

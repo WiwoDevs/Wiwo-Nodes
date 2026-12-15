@@ -4771,3 +4771,29 @@ input[type="search"]::-ms-clear { display: none; }
 .my-accounts-picker .brand-multi { width: auto; }
 .my-accounts-picker .brand-multi__trigger { gap: 6px; min-width: 0; min-height: 40px; border-radius: 999px; background: var(--neo-card); }
 .my-accounts-picker .brand-multi__panel { right: auto; left: 0; }
+
+/* Comentarios: menú «Más acciones» (ocultar, spam, eliminar; solo dentro de wiwo.sac). */
+.manual-inbox-exact-comments li.has-actions { position: relative; }
+.comment-actions { position: absolute; z-index: 3; right: 8px; bottom: 6px; }
+.manual-inbox-exact-comments .comment-actions .comment-actions__trigger {
+  display: grid; place-items: center; width: 30px; min-width: 0; height: 30px; min-height: 0; padding: 0; box-shadow: none;
+  border: 0; border-radius: 999px; color: var(--neo-muted-fg); background: transparent; cursor: pointer;
+}
+.manual-inbox-exact-comments .comment-actions .comment-actions__trigger:hover, .manual-inbox-exact-comments .comment-actions .comment-actions__trigger[aria-expanded="true"] { color: var(--neo-fg); background: var(--neo-hover); }
+.comment-actions__trigger:focus-visible { outline: 3px solid var(--neo-ring, #4242FF); outline-offset: 2px; }
+.comment-actions__menu {
+  position: fixed; z-index: 120; width: 248px; padding: 6px;
+  border: 1px solid var(--neo-border); border-radius: 12px; background: var(--neo-card);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+}
+.comment-actions__menu [role="menuitem"] {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: 8px; color: var(--neo-fg); background: transparent; font: inherit; text-align: left; cursor: pointer;
+}
+.comment-actions__menu [role="menuitem"] svg { flex: 0 0 auto; margin-top: 2px; }
+.comment-actions__menu [role="menuitem"] span { display: grid; gap: 1px; }
+.comment-actions__menu [role="menuitem"] strong { font-size: 13px; font-weight: 600; }
+.comment-actions__menu [role="menuitem"] small { color: var(--neo-muted-fg); font-size: 11.5px; }
+.comment-actions__menu [role="menuitem"]:hover, .comment-actions__menu [role="menuitem"]:focus-visible { background: var(--neo-hover); outline: none; }
+.comment-actions__menu [role="menuitem"].is-danger strong, .comment-actions__menu [role="menuitem"].is-danger svg { color: var(--rose); }
+.comment-actions__menu p { margin: 4px 10px 2px; color: var(--neo-muted-fg); font-size: 11px; }
