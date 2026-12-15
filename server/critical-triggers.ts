@@ -43,9 +43,22 @@ function plain(text: string): string {
   return text.toLocaleLowerCase("es-CL").normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
+/**
+ * Frases comunes que contienen una palabra gatillo sin ser una amenaza (pedido del usuario,
+ * diciembre 2026: «No están las bases legales en el enlace» salía «Crítico · legal»). Se quitan
+ * antes de buscar las palabras gatillo; la IA en sombra afina el resto (`criticalReasonOf`).
+ */
+const BENIGN_PHRASES: RegExp[] = [
+  /\bbases? (legal(es)?|del (concurso|sorteo))\b/g,
+  /\b(aviso|terminos|condiciones|marco|requisitos?|texto|informacion) legal(es)?\b/g,
+  /\b(representante|edad|mayor de edad) legal\b/g,
+  /\bterminos y condiciones legales\b/g,
+  /\b(es|fue|esta|que) un robo\b(?= (de precio|lo barato|regalado))/g,
+];
+
 /** La primera palabra gatillo del texto, o `undefined` si no hay ninguna. */
 export function criticalTriggerOf(text: string | undefined): string | undefined {
   if (!text) return undefined;
-  const value = plain(text);
+  const value = BENIGN_PHRASES.reduce((current, phrase) => current.replace(phrase, " "), plain(text));
   return CRITICAL_TRIGGERS.find((trigger) => trigger.pattern.test(value))?.label;
 }

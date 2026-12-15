@@ -112,7 +112,9 @@ export function themeOf(interaction: Pick<Interaction, "text" | "category" | "se
   const spoken = ruleText(interaction);
   if (isSocialText(spoken)) return "social";
   const trigger = criticalTriggerOf(spoken);
-  if (trigger) return SOCIAL_TRIGGERS.has(trigger) ? "social" : "sensible";
+  // La IA que leyó el mensaje y dijo con confianza que no es crítico quita el tema que dio la palabra.
+  const aiDismissed = interaction.aiTriage?.critico === false && interaction.aiTriage.confianza >= AI_CRITICAL_REMOVE_CONFIDENCE;
+  if (trigger && !aiDismissed) return SOCIAL_TRIGGERS.has(trigger) ? "social" : "sensible";
   const kind = interaction.metricoolRef?.contentContext?.kind;
   if (kind === "story_mention" || kind === "reaction" || kind === "unsupported" || kind === "unavailable") return "menciones";
   const category = interaction.automation?.intent || interaction.category || "";
@@ -136,13 +138,32 @@ export function themeOf(interaction: Pick<Interaction, "text" | "category" | "se
   return "otros";
 }
 
-/** Palabra gatillo de un mensaje abierto del cliente, o `undefined` si no es crítico. */
-export function criticalReasonOf(interaction: Pick<Interaction, "direction" | "status" | "text"> & Partial<Pick<Interaction, "metricoolRef">>): string | undefined {
+/** Confianza con la que la IA confirma un crítico sin palabra gatillo, o descarta uno que la tiene. */
+const AI_CRITICAL_ADD_CONFIDENCE = 0.75;
+const AI_CRITICAL_REMOVE_CONFIDENCE = 0.7;
+
+/**
+ * Motivo de un mensaje abierto del cliente que es crítico, o `undefined` si no lo es.
+ *
+ * Las palabras gatillo (`server/critical-triggers.ts`) deciden mientras la IA no haya leído el
+ * mensaje. Con la opinión de la IA en sombra (`aiTriage.critico`, desde `sac-triage-v4`; pedido del
+ * usuario, diciembre 2026: «la IA debería poder leer los mensajes y analizar mejor el tipo de
+ * criticidad»): si dice que no es crítico con confianza ≥ 0.7, la palabra gatillo no basta; si dice
+ * que sí con confianza ≥ 0.75, es crítico aunque no haya palabra gatillo, con su motivo. Lo que la
+ * IA marca como ruido nunca es crítico por la IA.
+ */
+export function criticalReasonOf(interaction: Pick<Interaction, "direction" | "status" | "text"> & Partial<Pick<Interaction, "metricoolRef" | "aiTriage">>): string | undefined {
   if (interaction.direction !== "inbound" || !OPEN_STATUSES.has(interaction.status)) return undefined;
-  return criticalTriggerOf(ruleText(interaction));
+  const trigger = criticalTriggerOf(ruleText(interaction));
+  const ai = interaction.aiTriage;
+  if (!ai || ai.critico === undefined) return trigger;
+  if (!ai.critico) return trigger && ai.confianza < AI_CRITICAL_REMOVE_CONFIDENCE ? trigger : undefined;
+  if (trigger) return trigger;
+  if (ai.ruido && ai.ruido !== "ninguno") return undefined;
+  return ai.confianza >= AI_CRITICAL_ADD_CONFIDENCE ? (ai.motivoCritico || "según la IA") : undefined;
 }
 
-export function isCritical(interaction: Pick<Interaction, "direction" | "status" | "text">): boolean {
+export function isCritical(interaction: Pick<Interaction, "direction" | "status" | "text"> & Partial<Pick<Interaction, "metricoolRef" | "aiTriage">>): boolean {
   return criticalReasonOf(interaction) !== undefined;
 }
 

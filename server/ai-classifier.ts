@@ -23,7 +23,7 @@ import { AI_NOISE_KINDS, type AiNoiseKind, type Interaction, type Sentiment } fr
 import { messageText } from "./voice-transcript.js";
 
 /** Versión del prompt y del esquema; queda en cada resultado para comparar corridas. */
-export const CLASSIFIER_PROMPT_VERSION = "sac-triage-v3";
+export const CLASSIFIER_PROMPT_VERSION = "sac-triage-v4";
 
 /** Taxonomía cerrada. Un conjunto fijo mantiene los gráficos comparables mes a mes. */
 export const SAC_CATEGORIES = [
@@ -55,6 +55,9 @@ const resultSchema = z.object({
   sensible: z.boolean(),
   motivoSensible: z.enum(SENSITIVE_REASONS),
   ruido: z.enum(AI_NOISE_KINDS),
+  // Opcionales al leer para aceptar respuestas de proveedores que no los devuelvan.
+  critico: z.boolean().optional(),
+  motivoCritico: z.string().optional(),
   confianza: z.number(),
 });
 const classificationSchema = z.object({ results: z.array(resultSchema) });
@@ -70,7 +73,7 @@ const CLASSIFICATION_JSON_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "categoria", "tonalidad", "esCasoSac", "requiereDerivacion", "sensible", "motivoSensible", "ruido", "confianza"],
+        required: ["id", "categoria", "tonalidad", "esCasoSac", "requiereDerivacion", "sensible", "motivoSensible", "ruido", "critico", "motivoCritico", "confianza"],
         properties: {
           id: { type: "string", description: "El id exacto del mensaje que se está clasificando." },
           categoria: { type: "string", enum: [...SAC_CATEGORIES] },
@@ -80,6 +83,8 @@ const CLASSIFICATION_JSON_SCHEMA = {
           sensible: { type: "boolean" },
           motivoSensible: { type: "string", enum: [...SENSITIVE_REASONS] },
           ruido: { type: "string", enum: [...AI_NOISE_KINDS] },
+          critico: { type: "boolean" },
+          motivoCritico: { type: "string", description: "Hasta 6 palabras; vacío si critico es false." },
           confianza: { type: "number", description: "Entre 0 y 1." },
         },
       },
@@ -146,7 +151,17 @@ Para cada mensaje entregas:
    estafa_phishing: suplanta a Meta o a la marca, "tu página será desactivada", pide verificar la cuenta o hacer clic en un enlace sospechoso
    Un cliente que pregunta por su premio, por WhatsApp o por un enlace de la marca no es spam.
 
-7. confianza — entre 0 y 1. Baja cuando el mensaje es ambiguo, muy corto o está en otro
+7. critico y motivoCritico — critico es true solo cuando el mensaje es una urgencia real para la
+   marca, que un supervisor debe ver ya: el cliente amenaza con demandar, ir a un abogado, al
+   SERNAC, a tribunales o a la policía; anuncia una funa o exponer a la marca; denuncia una estafa,
+   un fraude, un robo, acoso o discriminación que le ocurrió; o invoca sus derechos o la ley contra
+   la marca por un perjuicio concreto. Lee la intención, no palabras sueltas: no es crítico
+   preguntar por las bases legales de un concurso, decir que un enlace no funciona, mencionar una
+   ley de forma neutra, una broma, un elogio («es un robo de precio») ni un reclamo común sin
+   amenaza. motivoCritico resume el motivo en hasta 6 palabras («amenaza de demanda», «denuncia
+   estafa»); si critico es false, motivoCritico es "".
+
+8. confianza — entre 0 y 1. Baja cuando el mensaje es ambiguo, muy corto o está en otro
    idioma.
 
 Reglas:
@@ -164,6 +179,8 @@ export interface ClassificationOutcome {
   sensible: boolean;
   motivoSensible?: string;
   ruido: AiNoiseKind;
+  critico?: boolean;
+  motivoCritico?: string;
   confianza: number;
 }
 
@@ -251,6 +268,8 @@ export async function classifyInteractions(
         sensible,
         ...(sensible && result.motivoSensible !== "ninguno" ? { motivoSensible: result.motivoSensible } : {}),
         ruido: result.ruido,
+        ...(result.critico !== undefined ? { critico: result.critico } : {}),
+        ...(result.critico && result.motivoCritico?.trim() ? { motivoCritico: result.motivoCritico.trim().slice(0, 60) } : {}),
         confianza: Math.max(0, Math.min(1, result.confianza)),
       });
     }

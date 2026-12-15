@@ -357,7 +357,7 @@ describe("Clasificación en sombra sobre el repositorio", () => {
     }
     const classified = after.filter((item) => item.aiTriage);
     expect(classified).toHaveLength(candidates.length - 1);
-    expect(classified[0]!.aiTriage).toMatchObject({ proveedor: "byteplus", modelo: BYTEPLUS_DEFAULT_MODEL, promptVersion: "sac-triage-v3" });
+    expect(classified[0]!.aiTriage).toMatchObject({ proveedor: "byteplus", modelo: BYTEPLUS_DEFAULT_MODEL, promptVersion: "sac-triage-v4" });
     expect(classified[0]!.audit.at(-1)).toMatchObject({ action: "classified", actor: "system", metadata: { shadow: true } });
 
     // Reanudable: una segunda corrida no vuelve a gastar en lo ya clasificado.
