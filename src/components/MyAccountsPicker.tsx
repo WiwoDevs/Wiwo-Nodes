@@ -1,7 +1,7 @@
 /**
  * «Mis cuentas»: las cuentas que cada persona elige atender (p. ej. Vans, Converse y Steve Madden).
  * Quedan primero y separadas en todos los selectores de cuenta; las demás se siguen viendo.
- * Se usa en Inicio y junto al selector de cuenta de Mensajes y comentarios y DM WhatsApp.
+ * Se usa en Inicio; en los chats se marcan con casillas dentro del selector de cuenta (AccountFilter `pickMine`).
  */
 import { useMemo } from "react";
 import { Star } from "@phosphor-icons/react";
@@ -9,11 +9,9 @@ import type { BrandAccount } from "../types";
 import { useMyAccounts } from "../lib/my-accounts";
 import { BrandMultiPicker } from "./BrandMultiPicker";
 
-export function MyAccountsPicker({ accounts, onChosen, compact = false }: {
+export function MyAccountsPicker({ accounts, onChosen }: {
   accounts: BrandAccount[];
   onChosen?: (count: number) => void;
-  /** Solo la estrella y el número (barra de los chats, donde el espacio es poco). */
-  compact?: boolean;
 }) {
   const [myAccountIds, setMyAccountIds] = useMyAccounts();
   const options = useMemo(() => [...accounts]
@@ -24,7 +22,7 @@ export function MyAccountsPicker({ accounts, onChosen, compact = false }: {
     }), [accounts]);
   const value = useMemo(() => myAccountIds.filter((id) => accounts.some((account) => account.id === id)), [accounts, myAccountIds]);
   return (
-    <div className={`my-accounts-picker${compact ? " my-accounts-picker--compact" : ""}`} title="Mis cuentas: las que eliges atender quedan primero y separadas en el selector de cuenta">
+    <div className="my-accounts-picker" title="Mis cuentas: las que eliges atender quedan primero y separadas en el selector de cuenta">
       <BrandMultiPicker
         options={options}
         value={value}
