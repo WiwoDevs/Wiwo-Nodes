@@ -4873,3 +4873,11 @@ input[type="search"]::-ms-clear { display: none; }
   .aia-files__head { grid-template-columns: auto minmax(0, 1fr); }
   .aia-files__head .button { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* «Mis cuentas» junto al selector de cuenta de los chats: pastilla de 36px como el selector. */
+.my-accounts-picker--compact .brand-multi__trigger { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.my-accounts-picker--compact .brand-multi__panel { z-index: 60; right: 0; left: auto; max-width: min(380px, calc(100vw - 24px)); }
+@media (max-width: 1599px) {
+  /* Con poco ancho, solo la estrella y la flecha (el nombre está en aria-label y title). */
+  .my-accounts-picker--compact .brand-multi__trigger > span { display: none; }
+}
