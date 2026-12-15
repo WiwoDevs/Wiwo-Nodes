@@ -650,6 +650,14 @@ export const WHATSAPP_DELIVERY_STATES = ["sent", "delivered", "read", "played"] 
 export type WhatsAppDeliveryState = (typeof WHATSAPP_DELIVERY_STATES)[number];
 
 /** Historial antiguo de WhatsApp importado: contexto de la conversación, nunca un caso. */
+/**
+ * Comentario eliminado de wiwo.sac por una persona (`deleted_local`): sigue guardado (para que la
+ * sincronización no lo vuelva a traer), pero no cuenta en cifras, Reportes ni METRIQ.
+ */
+export function isLocallyDeleted(interaction: Partial<Pick<Interaction, "status" | "statusReason">>): boolean {
+  return interaction.status === "resolved" && interaction.statusReason?.code === "deleted_local";
+}
+
 export function isImportedHistory(interaction: Pick<Interaction, "metricoolRef">): boolean {
   return interaction.metricoolRef?.whatsapp?.history === true;
 }

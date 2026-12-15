@@ -11,7 +11,7 @@
  * no la respuesta del equipo. Las respuestas viajan aparte, en la observación.
  */
 import type { Brand, Channel, Interaction, InteractionStatus, Sentiment } from "./types.js";
-import { isImportedHistory } from "./types.js";
+import { isImportedHistory, isLocallyDeleted } from "./types.js";
 import { santiagoDate } from "./figures.js";
 import { esCasoSac, etiquetaMotivo } from "./sac-report.js";
 
@@ -145,6 +145,8 @@ export function buildSacRows(
     if (interaction.direction !== "inbound") continue;
     // Historial antiguo de WhatsApp: contexto de la conversación, no un caso.
     if (isImportedHistory(interaction)) continue;
+    // Eliminado de wiwo.sac por una persona: no va al Excel ni a METRIQ.
+    if (isLocallyDeleted(interaction)) continue;
 
     const fecha = fechaIso(interaction.createdAt);
     if (!fecha) {

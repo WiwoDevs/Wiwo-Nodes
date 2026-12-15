@@ -2026,6 +2026,18 @@ export async function updateInteractionStatus(
   if (!response.ok) await throwApiError(response);
 }
 
+/** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac (nunca en la red). */
+export type CommentLocalAction = "spam" | "hide" | "delete";
+
+export async function commentLocalAction(interactionId: string, action: CommentLocalAction, expectedVersion = 1): Promise<void> {
+  const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/local-action`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, expectedVersion }),
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
 export async function updateInteractionAssignment(
   interactionId: string,
   expectedVersion: number,

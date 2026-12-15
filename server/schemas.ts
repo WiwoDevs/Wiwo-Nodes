@@ -363,6 +363,12 @@ export const interactionStatusUpdateSchema = z.object({
   expectedVersion: z.number().int().min(1),
 }).strict();
 
+/** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */
+export const interactionLocalActionSchema = z.object({
+  action: z.enum(["spam", "hide", "delete"]),
+  expectedVersion: z.number().int().min(1),
+}).strict();
+
 export const interactionAssignmentSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("claim"),

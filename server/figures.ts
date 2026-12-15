@@ -16,15 +16,17 @@
  * - Respondido: entrante con estado `replied` (lo respondió el equipo o la IA); resolver sin
  *   responder no cuenta como respondido.
  */
-import { CHANNELS, isImportedHistory } from "./types.js";
+import { CHANNELS, isImportedHistory, isLocallyDeleted } from "./types.js";
 import type { Brand, Channel, Interaction, InteractionFilters, InteractionStats } from "./types.js";
 import { summarizeResponseTimes } from "./response-time.js";
 
 export const OPEN_STATUSES: ReadonlySet<Interaction["status"]> = new Set(["new", "pending", "drafted", "escalated"]);
 
 /** Mensaje recibido de un cliente: entrante, sin planilla ni historial importado. */
-export function isReceivedMessage(item: Pick<Interaction, "direction" | "source" | "metricoolRef">): boolean {
-  return item.direction === "inbound" && item.source !== "planilla" && !isImportedHistory(item);
+export function isReceivedMessage(
+  item: Pick<Interaction, "direction" | "source" | "metricoolRef"> & Partial<Pick<Interaction, "status" | "statusReason">>,
+): boolean {
+  return item.direction === "inbound" && item.source !== "planilla" && !isImportedHistory(item) && !isLocallyDeleted(item);
 }
 
 /** Recibido que sigue sin responder ni resolver (sin mirar el plazo). */
