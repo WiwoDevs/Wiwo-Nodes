@@ -205,12 +205,16 @@ const navigation: Array<{
   badge?: string;
   group: NavGroup | null;
   adminOnly?: boolean;
+  /** Ruta que existe (enlaces, asistente, cola del Inicio) pero no tiene botón propio en el menú. */
+  hiddenInRail?: boolean;
 }> = [
   { id: "platform-home", label: "Inicio", icon: House, group: null },
   { id: "interactions", label: "Bandeja SAC", icon: ChatCircleDots, badge: "0", group: "Bandejas" },
-  { id: "manual-dms", label: "Mensajes directos", railLabel: "Mensajes", icon: ChatsCircle, group: "Bandejas" },
+  // Mensajes directos y Comentarios son una sola sección (pedido del usuario, diciembre 2026:
+  // «Unificar mensajes directos y comentarios»): un botón en el menú y un selector arriba.
+  { id: "manual-dms", label: "Mensajes y comentarios", railLabel: "Mensajes", icon: ChatsCircle, group: "Bandejas" },
   { id: "manual-whatsapp", label: "DM WhatsApp", railLabel: "DM Whats­App", icon: WhatsappLogo, group: "Bandejas" },
-  { id: "manual-comments", label: "Comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas" },
+  { id: "manual-comments", label: "Mensajes y comentarios", railLabel: "Comen­tarios", icon: ChatCircleText, group: "Bandejas", hiddenInRail: true },
   { id: "live-dashboard", label: "Dashboard", railLabel: "Dash­board", icon: MonitorPlay, group: "Operación SAC" },
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
   { id: "ai-agent", label: "Asistente IA", railLabel: "Asis­tente IA", icon: Robot, group: "Operación SAC" },
@@ -272,7 +276,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
     description: "Una bandeja por persona con todo su contexto",
   },
   "manual-dms": {
-    title: "Mensajes directos",
+    title: "Mensajes y comentarios",
     description: "Mensajes privados de Instagram y Facebook, por persona y con su historial",
   },
   "manual-whatsapp": {
@@ -280,7 +284,7 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
     description: "Chats de WhatsApp de los clientes conectados por WiWO Talk, por contacto",
   },
   "manual-comments": {
-    title: "Comentarios",
+    title: "Mensajes y comentarios",
     description: "Comentarios y reseñas de Instagram, Facebook y otras redes, por publicación",
   },
   "ai-agent": {
@@ -2428,14 +2432,14 @@ export function App({ onSignOut, sessionActor }: {
 
         <nav className="primary-nav" aria-label="Navegación principal">
           {[null, ...NAV_GROUPS].map((group) => {
-            const items = navItems.filter((item) => item.group === group);
+            const items = navItems.filter((item) => item.group === group && !item.hiddenInRail);
             if (!items.length) return null;
             return (
               <div className={`nav-group${group ? "" : " nav-group--home"}`} key={group ?? "inicio"}>
                 {group ? <span className="nav-section-label">{group}</span> : null}
                 {items.map((item) => {
                   const Icon = item.icon;
-                  const isCurrent = view === item.id;
+                  const isCurrent = view === item.id || (item.id === "manual-dms" && view === "manual-comments");
                   return (
                     <button key={item.id} className={isCurrent ? "is-active" : ""} aria-current={isCurrent ? "page" : undefined} onClick={() => navigateToView(item.id)} title={item.label}>
                       <Icon size={19} weight={isCurrent ? "fill" : "regular"} />
@@ -2699,6 +2703,16 @@ export function App({ onSignOut, sessionActor }: {
               // para responder. Sigue apareciendo en Clientes para poder reactivarla.
               accounts={view === "manual-whatsapp" ? whatsappAccounts : socialAccounts}
               pendingCounts={manualPendingCounts[manualSurfaceOf(view)]}
+              {...(view !== "manual-whatsapp" ? {
+                sectionSwitch: {
+                  active: view === "manual-comments" ? "comment" as const : "dm" as const,
+                  counts: {
+                    dm: manualAccountId ? manualPendingCounts.dm[manualAccountId]?.inWindow ?? 0 : 0,
+                    comment: manualAccountId ? manualPendingCounts.comment[manualAccountId]?.inWindow ?? 0 : 0,
+                  },
+                  onChange: (kind: "dm" | "comment") => navigateToView(kind === "comment" ? "manual-comments" : "manual-dms"),
+                },
+              } : {})}
               {...(view === "manual-whatsapp" ? {
                 onUploadAttachment: (detail: InteractionDetail, file: File) => uploadWhatsAppAttachment(detail.id, file),
                 onMarkRead: markWhatsAppChatRead,

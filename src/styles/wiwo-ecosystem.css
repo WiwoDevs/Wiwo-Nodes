@@ -4755,7 +4755,12 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar-slot .manual-inbox-live { font-size: 0; gap: 0; }
   .topbar-slot .manual-inbox-live i { margin: 0; }
   .topbar-slot .manual-inbox-refresh { width: 34px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
-  .topbar-slot .manual-inbox-surface { padding: 0 9px; gap: 5px; }
+  .topbar-slot .manual-inbox-surface { min-width: 0; padding: 0 9px; gap: 5px; }
+  /* Con el selector Mensajes | Comentarios, cada red queda como ícono y número (el nombre sigue para lectores de pantalla y en el título). */
+  .topbar-slot .manual-inbox-header .manual-inbox-surface.manual-inbox-surface { padding: 0 8px; gap: 5px; }
+  .topbar-slot .manual-inbox-account-picker .account-filter.account-filter { width: 168px; }
+  .topbar-slot .manual-section-switch button { padding: 0 9px; }
+  .topbar-slot .manual-inbox-surface > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .topbar-slot .manual-inbox-account-picker .account-filter { min-width: 0; width: 180px; }
   .topbar-slot .manual-inbox-header { gap: 8px; }
   .topbar--chat .topbar-actions { gap: 0; }
@@ -4765,6 +4770,24 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar--chat .page-heading { display: none; }
   .topbar--chat { gap: 12px; }
 }
+/* Mensajes y comentarios: una sección con un selector Mensajes | Comentarios al inicio de la fila. */
+.manual-section-switch {
+  display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px;
+  border: 1px solid var(--neo-border); border-radius: 999px; background: var(--neo-card);
+}
+.manual-section-switch button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px;
+  border: 0; border-radius: 999px; color: var(--neo-muted-fg); background: transparent;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.manual-section-switch button:hover { color: var(--neo-fg); }
+.manual-section-switch button[aria-pressed="true"] { color: var(--neo-fg); background: var(--neo-hover); }
+.manual-section-switch button:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: 2px; }
+.manual-section-switch small {
+  padding: 1px 7px; border-radius: 999px; color: #1A1A1A; background: var(--wiwo-green, #3BFF00);
+  font-size: 11px; font-weight: 700;
+}
+
 /* «Mis cuentas» en el Inicio: el alcance y el botón para elegirlas en una sola fila. */
 .work-scope-row { position: relative; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 2px; }
 .work-scope-row .work-scope-toggle { margin: 0; }
@@ -4797,3 +4820,12 @@ input[type="search"]::-ms-clear { display: none; }
 .comment-actions__menu [role="menuitem"]:hover, .comment-actions__menu [role="menuitem"]:focus-visible { background: var(--neo-hover); outline: none; }
 .comment-actions__menu [role="menuitem"].is-danger strong, .comment-actions__menu [role="menuitem"].is-danger svg { color: var(--rose); }
 .comment-actions__menu p { margin: 4px 10px 2px; color: var(--neo-muted-fg); font-size: 11px; }
+
+@media (max-width: 1420px) {
+  /* Laptops de 1366 px con el menú abierto: todo en una fila sin cortar las redes. */
+  .topbar-slot .manual-inbox-header { gap: 6px; }
+  .topbar-slot .manual-inbox-account-picker { gap: 6px; }
+  .topbar-slot .manual-inbox-account-picker .account-filter.account-filter { width: 150px; }
+  .topbar-slot .manual-section-switch button { padding: 0 8px; }
+  .topbar-slot .manual-inbox-header .manual-inbox-surface.manual-inbox-surface { padding: 0 6px; }
+}
