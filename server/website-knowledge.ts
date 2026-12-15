@@ -141,8 +141,35 @@ function decodeEntities(text: string): string {
     .replace(/&([a-z]+);/gi, (match, name: string) => ENTITIES[name] ?? match);
 }
 
+/** Correo escondido por Cloudflare: el primer byte es la clave y el resto va con XOR. */
+export function decodeCloudflareEmail(hex: string): string {
+  if (!/^(?:[0-9a-f]{2}){2,}$/i.test(hex)) return "";
+  const key = Number.parseInt(hex.slice(0, 2), 16);
+  let email = "";
+  for (let index = 2; index < hex.length; index += 2) email += String.fromCharCode(Number.parseInt(hex.slice(index, index + 2), 16) ^ key);
+  return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) ? email : "";
+}
+
+/**
+ * Sitios detrás de Cloudflare cambian cada correo del HTML por «[email protected]» y lo guardan
+ * cifrado en `data-cfemail` o en un enlace `/cdn-cgi/l/email-protection#…` (reporte del usuario,
+ * diciembre 2026). Se reponen los correos antes de sacar el texto.
+ */
+export function restoreCloudflareEmails(html: string): string {
+  return html
+    .replace(/<(a|span)\b[^>]*\bdata-cfemail=["']([0-9a-f]+)["'][^>]*>[\s\S]*?<\/\1>/gi, (match, _tag: string, hex: string) => decodeCloudflareEmail(hex) || match)
+    .replace(/<a\b[^>]*href=["'][^"']*\/cdn-cgi\/l\/email-protection#([0-9a-f]+)["'][^>]*>([\s\S]*?)<\/a>/gi, (match, hex: string, inner: string) => {
+      const email = decodeCloudflareEmail(hex);
+      if (!email) return match;
+      return /protected/i.test(inner) || !inner.replace(/<[^>]+>/g, "").trim() ? email : `${inner} (${email})`;
+    })
+    // Lo que quedó sin poder reponer no se muestra como si fuera un dato.
+    .replace(/\[email(?:&#160;|&nbsp;|\s)protected\]/gi, "");
+}
+
 /** Texto legible de una página: título, datos estructurados (JSON-LD de tiendas) y el contenido visible. */
-export function htmlToText(html: string): string {
+export function htmlToText(rawHtml: string): string {
+  const html = restoreCloudflareEmails(rawHtml);
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
   const structured = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)]
     .map((match) => match[1]!.trim())
