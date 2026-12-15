@@ -51,7 +51,7 @@ describe("Guía y prompt del asistente", () => {
     expect(prompt).toContain('rol "Agente"');
     expect(prompt).toContain("- Responder: SÍ");
     expect(prompt).toContain("- Exportar a Excel: no");
-    expect(prompt).toContain("Ahora tiene abierta la sección: Comentarios");
+    expect(prompt).toContain("Ahora tiene abierta la sección: Mensajes y comentarios (Comentarios)");
     expect(prompt).toContain("SOLO ORIENTA");
     expect(prompt).toContain("GUÍA DE USO DE WIWO.SAC");
   });
