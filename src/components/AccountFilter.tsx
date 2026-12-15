@@ -55,6 +55,11 @@ type AccountFilterProps = {
   disabled?: boolean;
   /** Nombre accesible del botón. */
   label?: string;
+  /**
+   * Casilla en cada cuenta para dejarla en «Mis cuentas» (pedido del usuario, diciembre 2026: «elegir
+   * las cuentas dentro de las cuentas que hay ahí, y al lado cajas que se puedan seleccionar»).
+   */
+  pickMine?: boolean;
 };
 
 type Option = {
@@ -130,11 +135,13 @@ export function AccountFilter({
   placeholder = "Selecciona una cuenta",
   disabled = false,
   label,
+  pickMine = false,
 }: AccountFilterProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [myAccountIds] = useMyAccounts();
+  const [myAccountIds, setMyAccountIds] = useMyAccounts();
+  const toggleMine = (id: string) => setMyAccountIds(myAccountIds.includes(id) ? myAccountIds.filter((item) => item !== id) : [...myAccountIds, id]);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -244,6 +251,10 @@ export function AccountFilter({
     } else if (event.key === "End" && detailed) {
       event.preventDefault();
       setActive(visible.length - 1);
+    } else if (pickMine && event.key === " " && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      const option = visible[active];
+      if (option?.account) toggleMine(option.id);
     } else if (event.key === "Enter") {
       event.preventDefault();
       const option = visible[active];
@@ -326,6 +337,7 @@ export function AccountFilter({
       {open ? (
         <div className="account-filter__popover">
           {detailed && intro ? <p className="account-filter__intro">{intro}</p> : null}
+          {pickMine ? <p className="account-filter__mine-hint">Marca la casilla de las cuentas que atiendes: quedan arriba, en «Mis cuentas».</p> : null}
           <label className="account-filter__search">
             <MagnifyingGlass size={15} aria-hidden="true" />
             <input
@@ -359,11 +371,23 @@ export function AccountFilter({
                 data-option-id={option.id}
                 role="option"
                 aria-selected={option.id === value}
-                aria-label={detailed ? `${option.name}. ${describe(option)}` : undefined}
+                aria-label={detailed ? `${option.name}. ${describe(option)}${pickMine && option.group === "mine" ? " En Mis cuentas." : ""}` : undefined}
                 className={`account-filter__option${index === active ? " is-active" : ""}${option.id === value ? " is-selected" : ""}`}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => { event.preventDefault(); choose(option.id); }}
               >
+                {pickMine ? (
+                  option.account ? (
+                    <span
+                      className={`account-filter__mine${option.group === "mine" ? " is-on" : ""}`}
+                      title={option.group === "mine" ? "Quitar de Mis cuentas" : "Agregar a Mis cuentas"}
+                      aria-hidden="true"
+                      onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); toggleMine(option.id); }}
+                    >
+                      {option.group === "mine" ? <Check size={11} weight="bold" /> : null}
+                    </span>
+                  ) : <span className="account-filter__mine account-filter__mine--blank" aria-hidden="true" />
+                ) : null}
                 {detailed ? <AccountAvatar account={option.account} /> : null}
                 <span className="account-filter__copy">
                   <strong>{option.name}</strong>
@@ -392,7 +416,7 @@ export function AccountFilter({
           </ul>
           {detailed ? (
             <p className="account-filter__keys" aria-hidden="true">
-              <kbd>↑</kbd><kbd>↓</kbd> moverse · <kbd>Enter</kbd> elegir · <kbd>Esc</kbd> cerrar
+              <kbd>↑</kbd><kbd>↓</kbd> moverse · <kbd>Enter</kbd> elegir{pickMine ? <> · <kbd>Ctrl</kbd>+<kbd>Espacio</kbd> mis cuentas</> : null} · <kbd>Esc</kbd> cerrar
             </p>
           ) : null}
         </div>

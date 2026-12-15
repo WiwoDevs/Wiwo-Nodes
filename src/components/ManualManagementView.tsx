@@ -49,7 +49,6 @@ import { ContentContext } from "./ContentContext";
 import { PostThumbnail, safeThumbnailUrl } from "./PostThumbnail";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { AccountFilter } from "./AccountFilter";
-import { MyAccountsPicker } from "./MyAccountsPicker";
 import { confirmAction } from "../lib/confirm";
 import { lowValueRank } from "../lib/low-value";
 import { activeChatFilterCount, postPriorityRank, readChatFilters, saveChatFilters, sortChatEntries, sortPostComments, type ChatFilters } from "../lib/chat-filters";
@@ -1289,6 +1288,7 @@ export function ManualManagementView({
             inWindowCounts={accountInWindowCounts}
             expiredCounts={accountExpiredCounts}
             variant="detailed"
+            pickMine={accounts.length > 1}
             countLabel={`${pickerNoun[0]!.toUpperCase()}${pickerNoun.slice(1)} por responder dentro del plazo`}
             countCaption="por responder"
             intro={
@@ -1302,7 +1302,6 @@ export function ManualManagementView({
             disabled={accounts.length === 0 || isSaving}
             label="Cuenta"
           />
-          {accounts.length > 1 ? <MyAccountsPicker accounts={accounts} compact /> : null}
           {selectedAccount && onRefreshAccount && canRefresh ? (
             <button
               className="manual-inbox-refresh"

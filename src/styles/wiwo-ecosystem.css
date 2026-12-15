@@ -4874,10 +4874,20 @@ input[type="search"]::-ms-clear { display: none; }
   .aia-files__head .button { grid-column: 1 / -1; justify-self: start; }
 }
 
-/* «Mis cuentas» junto al selector de cuenta de los chats: pastilla de 36px como el selector. */
-.my-accounts-picker--compact .brand-multi__trigger { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.my-accounts-picker--compact .brand-multi__panel { z-index: 60; right: 0; left: auto; max-width: min(380px, calc(100vw - 24px)); }
-@media (max-width: 1599px) {
-  /* Con poco ancho, solo la estrella y la flecha (el nombre está en aria-label y title). */
-  .my-accounts-picker--compact .brand-multi__trigger > span { display: none; }
+/* «Mis cuentas» con casillas dentro del selector de cuenta de los chats. */
+.account-filter__mine {
+  display: grid; flex: 0 0 auto; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--neo-border-strong, var(--neo-muted-fg));
+  border-radius: 5px; color: #fff; background: transparent; cursor: pointer;
+}
+.account-filter__mine:hover { border-color: var(--neo-primary, #4242FF); }
+.account-filter__mine.is-on { border-color: var(--neo-primary, #4242FF); background: var(--neo-primary, #4242FF); }
+.account-filter__mine--blank { visibility: hidden; }
+.account-filter__mine-hint { margin: 0 12px 6px; color: var(--neo-muted-fg); font-size: 12px; }
+.account-filter--detailed .account-filter__option:has(> .account-filter__mine) { grid-template-columns: 18px 32px minmax(0, 1fr) auto 16px; align-items: center; }
+.account-filter--detailed .account-filter__option:has(> .account-filter__mine):not(:has(.account-filter__avatar)) { grid-template-columns: 18px minmax(0, 1fr) auto 16px; }
+/* Hasta 1919px «En vivo · revisado hh:mm» queda como punto (la hora sigue en su título): con «N críticos»
+   en la barra, el texto se montaba sobre los íconos a 1660px (reporte del usuario, diciembre 2026). */
+@media (max-width: 1919px) {
+  .topbar-slot .manual-inbox-live { font-size: 0; gap: 0; }
+  .topbar-slot .manual-inbox-live i { margin: 0; }
 }
