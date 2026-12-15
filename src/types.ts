@@ -300,6 +300,8 @@ export interface NoiseSignal {
   veces?: number;
 }
 
+export type InteractionLevel = "critical" | "high" | "normal";
+
 export interface Interaction {
   /**
    * La misma persona limitada a sus DMs, cuando esta fila se rige por un comentario o reseña:
@@ -355,6 +357,8 @@ export interface Interaction {
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
   aiPromise?: { at: string; dueAt: string; label: string };
+  /** Nivel puesto a mano por una persona del equipo (gana sobre la regla automática). */
+  levelOverride?: { level: InteractionLevel; by: string; at: string };
 }
 
 export interface ManualPostSummary {

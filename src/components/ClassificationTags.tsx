@@ -50,7 +50,7 @@ export function ClassificationTags({ interaction }: { interaction: Pick<Interact
   const theme = interaction.theme ? THEME_LABEL[interaction.theme] : null;
   const tags = [
     interaction.aiPromise ? <PromiseTag key="promise" promise={interaction.aiPromise} /> : null,
-    interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title={interaction.criticalReason ? `Crítico: el mensaje menciona «${interaction.criticalReason}»` : "Crítico: el mensaje tiene una palabra de alerta (demanda, ley, funa, incumplimiento…)"}>Crítico{interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}</span> : null,
+    interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title={interaction.criticalReason === "marcado por el equipo" ? "Crítico: una persona del equipo lo marcó a mano" : interaction.criticalReason ? `Crítico: «${interaction.criticalReason}»` : "Crítico: el mensaje tiene una palabra de alerta (demanda, ley, funa, incumplimiento…)"}>Crítico{interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}</span> : null,
     // «Crítico» ya es lo urgente: no se repite «Urgente».
     !interaction.critical && interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,
     interaction.priority === "high" ? <span key="high" className="classification-tag classification-tag--high" title="Reclamo o tono negativo">Alta</span> : null,

@@ -25,6 +25,7 @@ import {
 } from "@phosphor-icons/react";
 import type {
   InteractionDetail,
+  InteractionLevel,
   InteractionPostContext,
   InteractionStatus,
   ReplyDelivery,
@@ -39,6 +40,7 @@ import { ThinkingOrb } from "./ThinkingOrb";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import { categoryLabel } from "../lib/category-label";
 import { knowledgeExplain, reasonLines, riskLabel, routeSummary, topicLabel } from "../lib/protocol-explain";
+import { LevelSelect } from "./LevelSelect";
 
 export interface InteractionDetailPanelProps {
   detail: InteractionDetail | null;
@@ -59,6 +61,8 @@ export interface InteractionDetailPanelProps {
   onResolve: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => void | Promise<void>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => void | Promise<void>;
   onChangeAssignment: (detail: InteractionDetail) => void | Promise<void>;
+  /** Nivel a mano (Crítico, Alta, Normal; `null` = automático). */
+  onChangeLevel?: (detail: InteractionDetail, level: InteractionLevel | null) => void | Promise<void>;
   onAddInternalNote: (detail: InteractionDetail, text: string) => boolean | Promise<boolean>;
   /** Marca a mano si el mensaje cuenta como caso SAC en el reporte; `null` vuelve a lo automático. */
   onSetTriage?: (detail: InteractionDetail, esCasoSac: boolean | null, requiereDerivacion: boolean) => void | Promise<void>;
@@ -191,6 +195,7 @@ export function InteractionDetailPanel({
   onResolve,
   onEscalate,
   onChangeAssignment,
+  onChangeLevel,
   onAddInternalNote,
   onSetTriage,
   onNavigate,
@@ -533,6 +538,12 @@ export function InteractionDetailPanel({
               {!canAssign ? "Solo lectura" : detail.assignedTo && !canRelease ? "Asignado" : detail.assignedTo ? "Liberar" : "Asignarme"}
             </button>
           </section>
+
+          {onChangeLevel && detail.direction === "inbound" ? (
+            <section className="case-level-row">
+              <LevelSelect detail={detail} disabled={isSaving} onChange={(level) => void onChangeLevel(detail, level)} />
+            </section>
+          ) : null}
 
           {detail.kind === "comment" ? <PostContextPreview postContext={detail.postContext} /> : null}
 

@@ -31,6 +31,7 @@ import type {
   ConversationMessage,
   Interaction,
   InteractionDetail,
+  InteractionLevel,
   InteractionKind,
   InteractionPostContext,
   ManualPostSummary,
@@ -56,6 +57,7 @@ import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import type { CommentLocalAction } from "../lib/api";
+import { LevelSelect } from "./LevelSelect";
 
 type ManualSurfaceId = "all" | `${SocialPlatform}:${InteractionKind}`;
 
@@ -287,6 +289,8 @@ export interface ManualManagementViewProps {
     counts: { dm: number; comment: number };
     onChange: (kind: "dm" | "comment") => void;
   };
+  /** Nivel a mano del mensaje que se responde (Crítico, Alta, Normal; `null` = automático). */
+  onChangeLevel?: (detail: InteractionDetail, level: InteractionLevel | null) => void | Promise<void>;
   /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */
   onCommentAction?: (interaction: Interaction, action: CommentLocalAction) => boolean | Promise<boolean>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
@@ -649,6 +653,7 @@ export function ManualManagementView({
   onSendReply,
   onResolve,
   onCommentAction,
+  onChangeLevel,
   sectionSwitch,
   onEscalate,
   onChangeAssignment,
@@ -1627,6 +1632,9 @@ export function ManualManagementView({
                             <UserPlus size={15} weight="bold" aria-hidden="true" />
                             {visibleDetail.assignedTo ? "Liberar" : "Asignarme"}
                           </button>
+                          {onChangeLevel && visibleDetail.direction === "inbound" ? (
+                            <LevelSelect detail={visibleDetail} disabled={isSaving} onChange={(level) => void onChangeLevel(visibleDetail, level)} />
+                          ) : null}
                         </>
                       )}
                       {onOpenFullDetail ? (
@@ -1851,6 +1859,9 @@ export function ManualManagementView({
                           <UserPlus size={14} weight="bold" aria-hidden="true" />
                           {visibleDetail.assignedTo ? "Liberar" : "Asignarme"}
                         </button>
+                        {onChangeLevel ? (
+                          <LevelSelect detail={visibleDetail} disabled={isSaving} onChange={(level) => void onChangeLevel(visibleDetail, level)} />
+                        ) : null}
                         <span className="manual-inbox-reply-target__quote">
                           <ContentContext text={visibleDetail.text} context={visibleDetail.contentContext} transcript={visibleDetail.voiceTranscript} compact />
                         </span>
