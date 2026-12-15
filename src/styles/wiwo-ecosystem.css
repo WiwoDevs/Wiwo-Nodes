@@ -4829,3 +4829,20 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar-slot .manual-section-switch button { padding: 0 8px; }
   .topbar-slot .manual-inbox-header .manual-inbox-surface.manual-inbox-surface { padding: 0 6px; }
 }
+
+/* Nivel a mano de un mensaje (Crítico, Alta, Normal o Automático). */
+.level-select {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 4px 0 10px;
+  border: 1px solid var(--neo-border); border-radius: 999px; background: var(--neo-card);
+  color: var(--neo-muted-fg); font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.level-select select {
+  min-height: 26px; padding: 0 22px 0 6px; border: 0; border-radius: 999px; color: var(--neo-fg);
+  background-color: transparent; font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.level-select select:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: 2px; }
+.level-select select option { color: var(--neo-fg); background: var(--neo-card); }
+.level-select--critical { border-color: var(--rose); }
+.level-select--critical select { color: var(--rose); }
+.level-select--high { border-color: #E0A100; }
+.case-level-row { display: flex; justify-content: flex-start; }

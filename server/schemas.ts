@@ -363,6 +363,11 @@ export const interactionStatusUpdateSchema = z.object({
   expectedVersion: z.number().int().min(1),
 }).strict();
 
+/** Nivel de un mensaje puesto a mano; `null` lo devuelve a la regla automática. */
+export const interactionLevelSchema = z.object({
+  level: z.enum(["critical", "high", "normal"]).nullable(),
+}).strict();
+
 /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */
 export const interactionLocalActionSchema = z.object({
   action: z.enum(["spam", "hide", "delete"]),

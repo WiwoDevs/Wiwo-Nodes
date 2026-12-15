@@ -17,6 +17,7 @@ import type {
   InteractionStatus,
   InteractionType,
 } from "./types.js";
+import { manualLevelOf } from "./types.js";
 
 const OPEN_STATUSES = new Set<InteractionStatus>(["new", "pending", "drafted", "escalated"]);
 const GENERIC_HANDLES = new Set([
@@ -178,6 +179,8 @@ export interface InboxPostSummary {
  * la categoría reclamo y la opinión de la IA (que puede agregarlo o corregirlo).
  */
 function isHighPriority(interaction: Interaction): boolean {
+  const manual = manualLevelOf(interaction);
+  if (manual) return manual === "high";
   return themeOf(interaction) === "reclamo";
 }
 
@@ -281,6 +284,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" && voiceTranscriptOf(interaction) ? { voiceTranscript: voiceTranscriptOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(criticalReasonOf(interaction) ? { critical: true, criticalReason: criticalReasonOf(interaction) } : {}) } : {}),
+    ...(manualLevelOf(interaction) ? { levelOverride: { level: manualLevelOf(interaction)!, by: interaction.metricoolRef!.levelOverride!.by, at: interaction.metricoolRef!.levelOverride!.at } } : {}),
     // Plazo que la IA le prometió al cliente, mientras el caso sigue esperando a una persona.
     ...(() => {
       const promise = interaction.metricoolRef?.aiAgent?.promise;

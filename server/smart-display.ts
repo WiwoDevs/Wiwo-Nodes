@@ -28,7 +28,7 @@
 import { conversationKey } from "./sac-automation.js";
 import { ruleText } from "./voice-transcript.js";
 import { criticalTriggerOf } from "./critical-triggers.js";
-import { isImportedHistory, type Brand, type Channel, type Interaction } from "./types.js";
+import { isImportedHistory, manualLevelOf, type Brand, type Channel, type Interaction } from "./types.js";
 import { inNetworkScope, isAnsweredReceived, isReceivedMessage } from "./figures.js";
 
 export type SmartTheme = "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
@@ -154,6 +154,9 @@ const AI_CRITICAL_REMOVE_CONFIDENCE = 0.7;
  */
 export function criticalReasonOf(interaction: Pick<Interaction, "direction" | "status" | "text"> & Partial<Pick<Interaction, "metricoolRef" | "aiTriage">>): string | undefined {
   if (interaction.direction !== "inbound" || !OPEN_STATUSES.has(interaction.status)) return undefined;
+  // Lo que una persona decidió a mano gana sobre las palabras y la IA.
+  const manual = manualLevelOf(interaction);
+  if (manual) return manual === "critical" ? "marcado por el equipo" : undefined;
   const trigger = criticalTriggerOf(ruleText(interaction));
   const ai = interaction.aiTriage;
   if (!ai || ai.critico === undefined) return trigger;

@@ -90,6 +90,7 @@ import {
   interactionNoteCreateSchema,
   interactionParamsSchema,
   interactionStatusUpdateSchema,
+  interactionLevelSchema,
   interactionLocalActionSchema,
   jobListQuerySchema,
   jobParamsSchema,
@@ -6500,6 +6501,46 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * «delete» además lo saca de las cifras, Reportes, Excel y METRIQ. Los mensajes directos no
    * aplican (son un chat siempre abierto).
    */
+  // Nivel a mano (Crítico, Alta, Normal) o de vuelta a la regla automática. No cambia el estado, la
+  // versión ni Metricool: solo cómo se ordena y alerta el mensaje para todo el equipo.
+  app.put("/api/interactions/:id/level", async (request) => {
+    const actor = requirePermission(config, request, "inbox.triage");
+    const { id } = interactionParamsSchema.parse(request.params);
+    const body = interactionLevelSchema.parse(request.body);
+    const interaction = await repository.findInteraction(id);
+    if (!interaction) throw new ApiError(404, "INTERACTION_NOT_FOUND", "La interacción no existe.");
+    assertBrandAccess(actor, interaction.brandId);
+    if (interaction.direction !== "inbound") {
+      throw new ApiError(422, "INBOUND_ONLY", "Solo se puede cambiar el nivel de un mensaje del cliente.");
+    }
+    const labels = { critical: "Crítico", high: "Alta", normal: "Normal" } as const;
+    let previous: string | undefined;
+    await repository.updateMessageDetail(id, (item) => {
+      previous = item.metricoolRef?.levelOverride?.level;
+      if ((previous ?? null) === body.level) return false;
+      const at = new Date().toISOString();
+      const ref = { ...(item.metricoolRef ?? {}) };
+      if (body.level) ref.levelOverride = { level: body.level, at, byId: actor.userId, by: actor.displayName };
+      else delete ref.levelOverride;
+      item.metricoolRef = ref;
+      item.audit.push({
+        id: randomUUID(),
+        at,
+        action: "note_added",
+        actor: "agent",
+        detail: body.level ? `Nivel puesto a mano: ${labels[body.level]}.` : "Nivel devuelto a la regla automática.",
+        metadata: { levelOverride: body.level ?? "auto", actorId: actor.userId },
+      });
+      return true;
+    });
+    request.log.info({ event: "interaction_level_set", level: body.level ?? "auto", by: actor.userId }, "Nivel de un mensaje cambiado a mano.");
+    const updated = (await repository.findInteraction(id)) ?? interaction;
+    return {
+      data: publicInboxInteraction(updated),
+      meta: { ...apiMeta(config), externalWrites: false },
+    };
+  });
+
   app.post("/api/interactions/:id/local-action", async (request) => {
     const actor = requirePermission(config, request, "inbox.triage");
     const { id } = interactionParamsSchema.parse(request.params);

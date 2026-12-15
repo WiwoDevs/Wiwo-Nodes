@@ -599,6 +599,12 @@ export interface Interaction {
     voiceTranscript?: import("./voice-transcript.js").VoiceTranscript;
     /** Cuándo se avisó por correo que este mensaje es un caso crítico (server/critical-alerts.ts). */
     criticalEmailedAt?: string;
+    /**
+     * Nivel que una persona del equipo le puso a mano al mensaje (pedido del usuario, diciembre
+     * 2026: «los agentes podrían calificar si son críticos o no, cambiar el nivel»). Gana sobre las
+     * palabras gatillo y la IA (`criticalReasonOf`, `manualLevelOf`); sin él decide la regla.
+     */
+    levelOverride?: InteractionLevelOverride;
     contentContext?: InteractionContentContext;
     post?: {
       id: string;
@@ -661,6 +667,19 @@ export type WhatsAppDeliveryState = (typeof WHATSAPP_DELIVERY_STATES)[number];
  * Comentario eliminado de wiwo.sac por una persona (`deleted_local`): sigue guardado (para que la
  * sincronización no lo vuelva a traer), pero no cuenta en cifras, Reportes ni METRIQ.
  */
+export type InteractionLevel = "critical" | "high" | "normal";
+export interface InteractionLevelOverride {
+  level: InteractionLevel;
+  at: string;
+  byId: string;
+  by: string;
+}
+
+/** Nivel puesto a mano, solo mientras el mensaje es del cliente. */
+export function manualLevelOf(interaction: Partial<Pick<Interaction, "direction" | "metricoolRef">>): InteractionLevel | undefined {
+  return interaction.direction === "inbound" ? interaction.metricoolRef?.levelOverride?.level : undefined;
+}
+
 export function isLocallyDeleted(interaction: Partial<Pick<Interaction, "status" | "statusReason">>): boolean {
   return interaction.status === "resolved" && interaction.statusReason?.code === "deleted_local";
 }

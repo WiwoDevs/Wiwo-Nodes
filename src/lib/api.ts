@@ -8,6 +8,7 @@ import type {
   EnvironmentCheck,
   IntegrationStatus,
   Interaction,
+  InteractionLevel,
   InteractionAuditEntry,
   InteractionContentContext,
   InteractionPostContext,
@@ -143,6 +144,7 @@ type ApiInteraction = {
   theme?: Interaction["theme"];
   critical?: boolean;
   criticalReason?: string;
+  levelOverride?: Interaction["levelOverride"];
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
   voiceTranscript?: string;
@@ -584,6 +586,8 @@ function mapStatus(interaction: ApiInteraction): InteractionStatus {
  * - Normal: lo demás. Que un caso vaya a revisión humana (todo WhatsApp, por ejemplo) ya no lo sube.
  */
 function mapPriority(interaction: ApiInteraction): InteractionPriority {
+  // El nivel puesto a mano gana; «Crítico» se muestra por `critical`, que el servidor ya ajustó.
+  if (interaction.levelOverride) return interaction.levelOverride.level === "critical" ? "urgent" : interaction.levelOverride.level;
   if (interaction.critical) return "urgent";
   // El tema (servidor) ya reúne tono negativo, categoría reclamo y la opinión de la IA.
   if (interaction.theme) return interaction.theme === "reclamo" ? "high" : "normal";
@@ -813,6 +817,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     noise: interaction.noise,
     ...(interaction.theme ? { theme: interaction.theme } : {}),
     ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
+    ...(interaction.levelOverride ? { levelOverride: interaction.levelOverride } : {}),
     ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
     ...(interaction.voiceTranscript ? { voiceTranscript: interaction.voiceTranscript } : {}),
     ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
@@ -850,6 +855,8 @@ function mapInteractionDetail(
     rawStatus: interaction.status,
     reportTriage: interaction.reportTriage,
     priority: mapPriority(interaction),
+    ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
+    ...(interaction.levelOverride ? { levelOverride: interaction.levelOverride } : {}),
     sentiment: interaction.sentiment,
     source: interaction.source,
     text: interaction.text,
@@ -2028,6 +2035,16 @@ export async function updateInteractionStatus(
 
 /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac (nunca en la red). */
 export type CommentLocalAction = "spam" | "hide" | "delete";
+
+/** Nivel a mano (Crítico, Alta, Normal) o `null` para volver a la regla automática. */
+export async function setInteractionLevel(interactionId: string, level: InteractionLevel | null): Promise<void> {
+  const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/level`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ level }),
+  });
+  if (!response.ok) await throwApiError(response);
+}
 
 export async function commentLocalAction(interactionId: string, action: CommentLocalAction, expectedVersion = 1): Promise<void> {
   const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/local-action`, {

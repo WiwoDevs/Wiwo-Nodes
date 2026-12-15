@@ -104,6 +104,7 @@ import {
   updateInteractionAssignment,
   updateInteractionStatus,
   commentLocalAction,
+  setInteractionLevel,
   type CommentLocalAction,
   validateCurrentWorkflow,
   saveWorkflowGraph,
@@ -117,7 +118,7 @@ import { playToastSound } from "./lib/brand-sounds";
 import { SoundToggle } from "./components/SoundToggle";
 import { HelpAssistant } from "./components/HelpAssistant";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
-import type { BrandAccount, BrandAdminInput, BrandResourceKind, Interaction, InteractionDetail, ManualPostSummary, MetricoolInstagramProvider, ReplyDelivery, SessionActor, SocialPlatform, WhatsAppStatusData } from "./types";
+import type { BrandAccount, BrandAdminInput, BrandResourceKind, Interaction, InteractionDetail, InteractionLevel, ManualPostSummary, MetricoolInstagramProvider, ReplyDelivery, SessionActor, SocialPlatform, WhatsAppStatusData } from "./types";
 import { platformLabel } from "./components/SocialPlatformIcon";
 import { confirmAction } from "./lib/confirm";
 import { useMinuteTick } from "./lib/use-minute-tick";
@@ -1621,6 +1622,30 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
+  async function changeInteractionLevel(detail: InteractionDetail, level: InteractionLevel | null) {
+    if (isMutatingInteraction) return;
+    setMutatingInteraction(true);
+    try {
+      await setInteractionLevel(detail.id, level);
+      await syncInboxChanges();
+      setManualPostCommentsReloadToken((current) => current + 1);
+      if (selectedInteractionIdRef.current === detail.id) await refreshInteractionDetail(detail.id);
+      setToast({
+        tone: "success",
+        title: level ? `Nivel cambiado a ${level === "critical" ? "Crítico" : level === "high" ? "Alta" : "Normal"}` : "Nivel automático de nuevo",
+        detail: level ? "Lo ve así todo el equipo; «Automático» lo devuelve a la regla." : "Lo deciden otra vez las palabras de alerta y la IA.",
+      });
+    } catch (error) {
+      setToast({
+        tone: "warning",
+        title: "No se pudo cambiar el nivel",
+        detail: error instanceof Error ? error.message : "Revisa la API real.",
+      });
+    } finally {
+      setMutatingInteraction(false);
+    }
+  }
+
   async function runCommentLocalAction(interaction: Interaction, action: CommentLocalAction) {
     if (isMutatingInteraction || isRunning) return false;
     setMutatingInteraction(true);
@@ -2801,6 +2826,7 @@ export function App({ onSignOut, sessionActor }: {
               onSendReply={sendDetailReply}
               onResolve={resolveInteraction}
               onCommentAction={allowed("inbox.triage") ? runCommentLocalAction : undefined}
+              onChangeLevel={allowed("inbox.triage") ? changeInteractionLevel : undefined}
               onEscalate={escalateInteraction}
               onChangeAssignment={changeInteractionAssignment}
               onDraftDirtyChange={setManualDraftDirty}
@@ -2943,6 +2969,7 @@ export function App({ onSignOut, sessionActor }: {
           onResolve={async (detail, reasonCode, reasonNote) => { await resolveInteraction(detail, reasonCode, reasonNote); }}
           onEscalate={async (detail, reasonCode, reasonNote) => { await escalateInteraction(detail, reasonCode, reasonNote); }}
           onChangeAssignment={changeInteractionAssignment}
+          onChangeLevel={allowed("inbox.triage") ? changeInteractionLevel : undefined}
           onAddInternalNote={addInternalNote}
           onSetTriage={setReportTriage}
           onNavigate={view === "interactions" ? openAdjacentCase : undefined}
