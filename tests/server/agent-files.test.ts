@@ -118,3 +118,18 @@ describe("lectura diaria del sitio", () => {
     expect(await refresher.tick()).toBe(0);
   });
 });
+
+describe("correos escondidos por Cloudflare", () => {
+  it("se reponen al leer el sitio", async () => {
+    const { htmlToText } = await import("../../server/website-knowledge.js");
+    const email = "contacto@marca.example";
+    const key = 0x42;
+    const hex = key.toString(16) + [...email].map((char) => (char.charCodeAt(0) ^ key).toString(16).padStart(2, "0")).join("");
+    const html = `<p>Escríbenos a <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="${hex}">[email&#160;protected]</a></p>`
+      + `<p><a href="/cdn-cgi/l/email-protection#${hex}">Correo</a></p><p>Otro: [email&#160;protected]</p>`;
+    const text = htmlToText(html);
+    expect(text).toContain(`Escríbenos a ${email}`);
+    expect(text).toContain(`Correo (${email})`);
+    expect(text).not.toContain("protected");
+  });
+});
