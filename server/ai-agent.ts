@@ -36,6 +36,7 @@ import { conversationKey, greetingName } from "./sac-automation.js";
 import { requiresHumanReview } from "./safety-policy.js";
 import { isComplaintText, themeOf } from "./smart-display.js";
 import { currentDateText } from "./brand-time.js";
+import { afterHoursText, businessMinutesBetween, hoursActive, hoursSummary, isOpenAt, setBrandHours } from "./business-hours.js";
 import { parsePromisedContact } from "./promised-contact.js";
 import { messageText, ruleText } from "./voice-transcript.js";
 export { currentDateText } from "./brand-time.js";
@@ -206,8 +207,29 @@ export function dataRequestText(agent: Pick<BrandAiAgent, "dataRequest" | "perso
 }
 
 /** Textos fijos que la IA puede enviar aunque el caso sea delicado (al pasarlo al equipo). */
-export function agentNoticeTexts(agent: Pick<BrandAiAgent, "dataRequest" | "persona" | "handoff">): string[] {
-  return [agent.handoff.message.trim(), dataRequestText(agent)].filter(Boolean);
+export function agentNoticeTexts(agent: Pick<BrandAiAgent, "dataRequest" | "persona" | "handoff" | "hours">): string[] {
+  return [agent.handoff.message.trim(), dataRequestText(agent), afterHoursText(agent)].filter(Boolean);
+}
+
+/**
+ * Fuera del horario de atención de la marca, el asistente solo envía el aviso fijo (no responde),
+ * salvo que la marca le permita responder como siempre fuera de horario.
+ */
+export function afterHoursOnly(agent: Pick<BrandAiAgent, "hours" | "persona">, now: number): boolean {
+  return hoursActive(agent.hours) && !agent.hours.aiAnswersAfterHours && !isOpenAt(agent.hours, now) && Boolean(afterHoursText(agent));
+}
+
+/**
+ * Ya se avisó en esta conversación durante el cierre actual: entre el aviso y ahora no hubo horario
+ * de atención. Así sale una sola vez por conversación y por cierre (una noche, un fin de semana).
+ */
+export function afterHoursNoticed(agent: Pick<BrandAiAgent, "hours">, conversation: Interaction[], now: number): boolean {
+  return conversation.some((item) => {
+    const at = item.metricoolRef?.afterHours?.at;
+    if (!at) return false;
+    const time = Date.parse(at);
+    return Number.isFinite(time) && now - time <= 7 * MAX_AGE_MS && businessMinutesBetween(agent.hours, time, now) === 0;
+  });
 }
 
 function plain(value: string): string {
@@ -301,6 +323,8 @@ function payloadFor(brand: Brand, agent: BrandAiAgent, message: string, history:
       intencion: answer.intent,
       respuesta: answer.answer.replaceAll("{brand}", brand.name).replaceAll("{firstName}", "{nombre}"),
     })),
+    // Con el horario de la marca, puede decir cuándo atiende el equipo (nunca lo inventa).
+    horario_de_atencion_del_equipo: hoursSummary(agent.hours) ? `${hoursSummary(agent.hours)} (hora de Chile)` : null,
     conversacion_previa: history.slice(-12),
     mensaje_a_responder: masked(message, 1_000) || "(sin texto)",
   }, null, 1);
@@ -488,7 +512,10 @@ export function agentCandidates(
   const candidates: Interaction[] = [];
   for (const items of byConversation.values()) {
     const ordered = [...items].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
-    const latest = ordered.at(-1);
+    // El eco del aviso de fuera de horario (vuelve de Metricool o WiWO Talk) no es la respuesta del
+    // equipo: el mensaje del cliente sigue siendo el último por atender.
+    const notice = afterHoursText(agent);
+    const latest = ordered.filter((item) => !(notice && item.direction === "outbound" && item.text.trim() === notice)).at(-1);
     if (!latest || latest.direction !== "inbound" || latest.type !== "dm" || !channels.has(latest.channel)) continue;
     if (!agentWhatsAppAllowed(latest)) continue;
     // El historial antiguo de WhatsApp que se importa nunca se contesta.
@@ -500,6 +527,8 @@ export function agentCandidates(
     if (!Number.isFinite(created) || created < enabledAt || now - created > MAX_AGE_MS) continue;
     // Aún no le toca: lo no urgente espera para dar espacio al equipo.
     if (now < agentDueAt(latest, agent, workflow)) continue;
+    // Fuera de horario: el aviso sale una vez por conversación y por cierre.
+    if (afterHoursOnly(agent, now) && afterHoursNoticed(agent, ordered, now)) continue;
     // Conversación ya pasada a una persona, o atendida por una persona en las últimas 24 h.
     const recent = ordered.filter((item) => now - Date.parse(item.createdAt) <= 7 * MAX_AGE_MS);
     if (recent.some((item) => item.metricoolRef?.aiAgent?.handoffAt)) continue;
@@ -553,12 +582,15 @@ export class AiAgentRunner {
     await this.current?.catch(() => undefined);
   }
 
-  async runOnce(): Promise<{ replied: number; handedOff: number; practiced: number }> {
-    if (this.running) return { replied: 0, handedOff: 0, practiced: 0 };
+  async runOnce(): Promise<{ replied: number; handedOff: number; practiced: number; afterHours: number }> {
+    if (this.running) return { replied: 0, handedOff: 0, practiced: 0, afterHours: 0 };
     this.running = true;
-    const totals = { replied: 0, handedOff: 0, practiced: 0 };
+    const totals = { replied: 0, handedOff: 0, practiced: 0, afterHours: 0 };
     const work = (async () => {
-      const agents = (await this.options.repository.listBrandAiAgents()).filter((agent) => agent.enabled);
+      const saved = await this.options.repository.listBrandAiAgents();
+      // Copia en memoria de los horarios (etiqueta «Fuera de horario» y tiempos en horario).
+      setBrandHours(saved);
+      const agents = saved.filter((agent) => agent.enabled);
       if (!agents.length) return;
       const provider = this.options.provider();
       if (!provider) return;
@@ -588,18 +620,21 @@ export class AiAgentRunner {
     } finally {
       this.running = false;
     }
-    if (totals.replied || totals.handedOff || totals.practiced) this.log("ai_agent_run", totals);
+    if (totals.replied || totals.handedOff || totals.practiced || totals.afterHours) this.log("ai_agent_run", totals);
     return totals;
   }
 
   private async handle(
     input: { brand: Brand; agent: BrandAiAgent; interaction: Interaction; brandInteractions: Interaction[]; workflow: Workflow },
     provider: AiProvider,
-  ): Promise<"replied" | "handedOff" | "practiced"> {
+  ): Promise<"replied" | "handedOff" | "practiced" | "afterHours"> {
     const { brand, agent, interaction } = input;
-    const decision = await decideAgentAction(input, provider);
-    const at = new Date(this.options.now?.() ?? Date.now()).toISOString();
+    const nowMs = this.options.now?.() ?? Date.now();
+    const at = new Date(nowMs).toISOString();
     const personaName = agent.persona.name || brand.name;
+    // Fuera de horario: solo el aviso fijo, sin llamar a la IA ni cerrar el caso.
+    if (afterHoursOnly(agent, nowMs)) return this.afterHoursNotice(interaction, agent, personaName, at);
+    const decision = await decideAgentAction(input, provider);
 
     // Modo práctica: el servidor no permite envíos automáticos. Se deja escrito, sin tocar el caso.
     if (!this.options.canSend(interaction)) {
@@ -656,6 +691,59 @@ export class AiAgentRunner {
       return "replied";
     }
     return this.handOff(interaction, agent, personaName, decision.reason, at, true, decision.notice, decision.askedData);
+  }
+
+  /**
+   * Aviso fijo de fuera de horario. El caso sigue abierto para el equipo (vuelve a «Pendiente» y no
+   * cuenta como respondido) y la IA puede atenderlo cuando vuelva el horario. En modo práctica solo
+   * deja escrito lo que habría enviado.
+   */
+  private async afterHoursNotice(interaction: Interaction, agent: BrandAiAgent, personaName: string, at: string): Promise<"afterHours" | "practiced"> {
+    const text = afterHoursText(agent);
+    if (!this.options.canSend(interaction)) {
+      await this.options.repository.updateMessageDetail(interaction.id, (item) => {
+        if (!item.metricoolRef) item.metricoolRef = {};
+        item.metricoolRef.afterHours = { at, practiceText: text };
+        return true;
+      });
+      return "practiced";
+    }
+    const sent = await this.options.send(interaction, text, { notice: true }).catch(() => false);
+    if (!sent) {
+      // No se reintenta en este cierre: el caso sigue igual para el equipo.
+      await this.options.repository.updateMessageDetail(interaction.id, (item) => {
+        if (!item.metricoolRef) item.metricoolRef = {};
+        item.metricoolRef.afterHours = { at, sent: false };
+        return true;
+      });
+      this.log("ai_agent_after_hours_failed", { brandId: interaction.brandId });
+      return "afterHours";
+    }
+    await this.options.repository.updateInteraction(interaction.id, (item) => {
+      if (!item.metricoolRef) item.metricoolRef = {};
+      item.metricoolRef.afterHours = { at, sent: true };
+      // El aviso no es la respuesta del equipo: el caso sigue pendiente y sin tiempo de respuesta.
+      if (item.status === "replied") item.status = "pending";
+      item.respondedAt = undefined;
+      item.responseText = undefined;
+      item.statusReason = {
+        code: "after_hours_notice",
+        label: "Aviso de fuera de horario enviado",
+        note: "El asistente avisó al cliente que está fuera del horario de atención.",
+        changedAt: at,
+        changedBy: { userId: "ai_agent", displayName: personaName },
+      };
+      item.audit.push({
+        id: randomUUID(),
+        at,
+        action: "status_changed",
+        actor: "workflow",
+        detail: "Asistente IA: avisó al cliente que está fuera del horario de atención; el caso sigue pendiente para el equipo.",
+        metadata: { aiAgent: true, reason: "AFTER_HOURS_NOTICE", status: "pending" },
+      });
+    });
+    this.log("ai_agent_after_hours_notice", { brandId: interaction.brandId });
+    return "afterHours";
   }
 
   /**

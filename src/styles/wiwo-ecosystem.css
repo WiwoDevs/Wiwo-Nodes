@@ -3598,6 +3598,8 @@ input[type="search"]::-ms-clear { display: none; }
 .classification-tag--promise.is-overdue { border-color: #e5484d; color: #fff; background: #e5484d; }
 .status-badge + .classification-tag--promise { display: inline-flex; margin-top: 4px; }
 .notification-item.is-overdue .notification-item__title strong { color: #e5484d; }
+/* Llegó fuera del horario de atención de la marca: neutro, solo informa. */
+.classification-tag--after-hours { color: var(--neo-muted-fg); border-style: dashed; background: transparent; }
 
 /* ── Responder comentarios (rediseño, pedido del usuario, noviembre 2026) ─────────────────────
    Los comentarios se ven como en la red social: foto, nombre y el texto en una burbuja; el que se
@@ -4098,6 +4100,19 @@ input[type="search"]::-ms-clear { display: none; }
 .aia-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
 .cdm-field > .cdm-segmented, .cdm-field > .ai-agent-improve { justify-self: start; }
 .aia-chips { gap: 4px; }
+/* Horario de atención: una fila por día (nombre, interruptor y horas). */
+.aia-hours { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.aia-hours__day { display: grid; grid-template-columns: 96px auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 40px; padding: 4px 10px; border: 1px solid var(--neo-border); border-radius: 10px; }
+.aia-hours__day.is-closed .aia-hours__name { color: var(--neo-muted-fg); }
+.aia-hours__day.is-invalid { border-color: #e5484d; }
+.aia-hours__name { font-weight: 600; font-size: 13px; }
+.aia-hours__times { display: inline-flex; align-items: center; gap: 8px; color: var(--neo-muted-fg); font-size: 13px; }
+.aia-hours__times input { width: 112px; min-height: 34px; padding: 4px 8px; }
+.aia-hours__closed { color: var(--neo-muted-fg); font-size: 13px; }
+@media (max-width: 520px) {
+  .aia-hours__day { grid-template-columns: 1fr auto; }
+  .aia-hours__times, .aia-hours__closed { grid-column: 1 / -1; }
+}
 .aia .cdm-segmented button[aria-pressed="false"] { color: var(--neo-muted-fg); font-weight: 500; }
 .aia .cdm-segmented button[aria-pressed="true"] svg:first-child { color: var(--neo-link); }
 .aia-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--neo-border); border-radius: 10px; }

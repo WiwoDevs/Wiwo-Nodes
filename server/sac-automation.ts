@@ -221,6 +221,12 @@ function manualPendingSince(message: Interaction): number | undefined {
     if (entry?.action !== "status_changed") continue;
     // Se cerró otra vez por una respuesta detectada después de reabrirlo: ya no hay reapertura vigente.
     if (entry.metadata?.reason === "OUTBOUND_MESSAGE_DETECTED") return undefined;
+    // Aviso fijo de fuera de horario del asistente: su eco desde Metricool o WiWO Talk no es la
+    // respuesta del equipo (un minuto de margen por la diferencia de reloj con el proveedor).
+    if (entry.metadata?.reason === "AFTER_HOURS_NOTICE") {
+      const at = Date.parse(entry.at);
+      return Number.isFinite(at) ? at + 60_000 : undefined;
+    }
     if (entry.actor === "agent" && entry.metadata?.status === "pending") {
       const at = Date.parse(entry.at);
       return Number.isFinite(at) ? at : undefined;

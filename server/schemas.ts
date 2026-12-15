@@ -487,6 +487,10 @@ export const userPermissionsSchema = z.object({
 }).strict();
 
 /** Clientes ocultos para una persona (solo admin principal); lista vacía = ve todos. */
+/** Hora «HH:MM» (00:00 a 23:59, o 24:00 como cierre a medianoche). */
+const clockSchema = z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/, "Hora inválida (HH:MM).");
+const clockValue = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+
 /** Asistente IA de una marca (personalidad, mensajes por defecto y si responde solo). */
 export const brandAiAgentSchema = z.object({
   enabled: z.boolean(),
@@ -526,6 +530,15 @@ export const brandAiAgentSchema = z.object({
     enabled: z.boolean(),
     fields: z.array(z.enum(AGENT_DATA_FIELDS)).max(AGENT_DATA_FIELDS.length).transform((fields) => [...new Set(fields)]),
     message: z.string().trim().max(500).default(""),
+  }).strict().optional(),
+  /** Horario de atención (hora de Chile, un tramo por día, lunes primero). */
+  hours: z.object({
+    enabled: z.boolean(),
+    days: z.array(z.object({ open: clockSchema, close: clockSchema }).strict()
+      .refine((range) => clockValue(range.close) > clockValue(range.open), { message: "El cierre debe ser después de la apertura.", path: ["close"] })
+      .nullable()).length(7),
+    afterHoursMessage: z.string().trim().max(500).default(""),
+    aiAnswersAfterHours: z.boolean().default(false),
   }).strict().optional(),
   /** Respuesta privada a comentarios de posts elegidos (por WiWO Talk). */
   commentDm: z.object({

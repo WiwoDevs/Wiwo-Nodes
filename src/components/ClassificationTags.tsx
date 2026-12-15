@@ -45,7 +45,18 @@ export function PromiseTag({ promise, now = Date.now() }: { promise?: Interactio
   );
 }
 
-export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"] } }) {
+/** Llegó fuera del horario de atención de la marca (y si el asistente le envió el aviso). */
+export function AfterHoursTag({ afterHours }: { afterHours?: Interaction["afterHours"] }) {
+  if (!afterHours) return null;
+  const title = afterHours.noticeAt
+    ? `Llegó fuera del horario de atención. El asistente le envió el aviso de fuera de horario (${new Date(afterHours.noticeAt).toLocaleString("es-CL")}).`
+    : afterHours.practiceText
+      ? `Llegó fuera del horario de atención. Modo práctica: el asistente habría enviado «${afterHours.practiceText}».`
+      : "Llegó fuera del horario de atención de la marca.";
+  return <span className="classification-tag classification-tag--after-hours" title={title}>{afterHours.noticeAt ? "Fuera de horario · avisado" : "Fuera de horario"}</span>;
+}
+
+export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"]; afterHours?: Interaction["afterHours"] } }) {
   if (interaction.direction === "outbound") return null;
   const theme = interaction.theme ? THEME_LABEL[interaction.theme] : null;
   const tags = [
@@ -55,6 +66,7 @@ export function ClassificationTags({ interaction }: { interaction: Pick<Interact
     !interaction.critical && interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,
     interaction.priority === "high" ? <span key="high" className="classification-tag classification-tag--high" title="Reclamo o tono negativo">Alta</span> : null,
     interaction.status === "needs_review" ? <span key="review" className="classification-tag classification-tag--review">Revisión humana</span> : null,
+    interaction.afterHours ? <AfterHoursTag key="after-hours" afterHours={interaction.afterHours} /> : null,
     theme && interaction.theme ? <span key="theme" className={`classification-tag classification-tag--theme classification-tag--${interaction.theme}`} title={THEME_HINT[interaction.theme]}>{theme}</span> : null,
   ].filter(Boolean);
   if (!tags.length) return null;

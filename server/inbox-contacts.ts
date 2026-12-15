@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { conversationKey } from "./sac-automation.js";
 import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPostThumbnail } from "./post-thumbnails.js";
 import { PROMISE_OPEN_STATUSES } from "./promised-contact.js";
+import { arrivedAfterHours } from "./business-hours.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
 import { criticalReasonOf, themeOf, type SmartTheme } from "./smart-display.js";
 import {
@@ -56,6 +57,11 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
   /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
   aiPromise?: { at: string; dueAt: string; label: string };
+  /**
+   * Caso abierto que llegó fuera del horario de atención de la marca (server/business-hours.ts), con
+   * el aviso fijo que envió el asistente (o habría enviado en modo práctica).
+   */
+  afterHours?: { noticeAt?: string; practiceText?: string };
 };
 
 /** Quién envió a mano la última respuesta de este caso (auditoría `reply_sent`). */
@@ -291,6 +297,18 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
       return promise && interaction.direction === "inbound" && PROMISE_OPEN_STATUSES.has(interaction.status)
         ? { aiPromise: { at: promise.at, dueAt: promise.dueAt, label: promise.label } }
         : {};
+    })(),
+    // Llegó fuera del horario de atención y el caso sigue abierto.
+    ...(() => {
+      if (interaction.direction !== "inbound" || !PROMISE_OPEN_STATUSES.has(interaction.status)) return {};
+      const notice = interaction.metricoolRef?.afterHours;
+      if (!notice && !arrivedAfterHours(interaction.brandId, interaction.createdAt)) return {};
+      return {
+        afterHours: {
+          ...(notice?.sent ? { noticeAt: notice.at } : {}),
+          ...(notice?.practiceText ? { practiceText: notice.practiceText } : {}),
+        },
+      };
     })(),
     // Lo que salió (o saldría en práctica) y, en los posts elegidos, por qué no respondió. Los
     // motivos «silenciosos» (apagado, post no elegido, comentario anterior) no se muestran.
