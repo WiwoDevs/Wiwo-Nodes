@@ -610,6 +610,11 @@ export interface Interaction {
      * palabras gatillo y la IA (`criticalReasonOf`, `manualLevelOf`); sin él decide la regla.
      */
     levelOverride?: InteractionLevelOverride;
+    /**
+     * Etiquetas libres que el equipo le puso al mensaje del cliente para Reportes y el Excel
+     * (pedido del usuario, diciembre 2026; `server/case-tags.ts`). Normalizadas en minúsculas.
+     */
+    tags?: InteractionTags;
     contentContext?: InteractionContentContext;
     post?: {
       id: string;
@@ -675,6 +680,13 @@ export type WhatsAppDeliveryState = (typeof WHATSAPP_DELIVERY_STATES)[number];
 export type InteractionLevel = "critical" | "high" | "normal";
 export interface InteractionLevelOverride {
   level: InteractionLevel;
+  at: string;
+  byId: string;
+  by: string;
+}
+
+export interface InteractionTags {
+  values: string[];
   at: string;
   byId: string;
   by: string;

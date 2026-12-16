@@ -19,6 +19,7 @@ import type {
   InteractionType,
 } from "./types.js";
 import { manualLevelOf } from "./types.js";
+import { tagsOf } from "./case-tags.js";
 
 const OPEN_STATUSES = new Set<InteractionStatus>(["new", "pending", "drafted", "escalated"]);
 const GENERIC_HANDLES = new Set([
@@ -55,6 +56,8 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   voiceTranscript?: string;
   /** Comentario respondido por privado (DM) por la IA vía WiWO Talk, o lo que habría enviado en práctica. */
   commentDm?: { at: string; text?: string; practice?: boolean; skippedReason?: string };
+  /** Etiquetas libres que el equipo le puso al mensaje del cliente (para Reportes). */
+  tags?: string[];
   /** Plazo de contacto que prometió la IA, mientras el caso espera a una persona. */
   aiPromise?: { at: string; dueAt: string; label: string };
   /**
@@ -290,6 +293,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" && voiceTranscriptOf(interaction) ? { voiceTranscript: voiceTranscriptOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(criticalReasonOf(interaction) ? { critical: true, criticalReason: criticalReasonOf(interaction) } : {}) } : {}),
+    ...(tagsOf(interaction).length ? { tags: tagsOf(interaction) } : {}),
     ...(manualLevelOf(interaction) ? { levelOverride: { level: manualLevelOf(interaction)!, by: interaction.metricoolRef!.levelOverride!.by, at: interaction.metricoolRef!.levelOverride!.at } } : {}),
     // Plazo que la IA le prometió al cliente, mientras el caso sigue esperando a una persona.
     ...(() => {

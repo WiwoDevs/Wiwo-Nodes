@@ -1,6 +1,8 @@
 import ExcelJS from "exceljs";
 import type { SacFlowRepository } from "./repository-contract.js";
 import type { InteractionFilters } from "./types.js";
+import { isImportedHistory, isLocallyDeleted } from "./types.js";
+import { tagsOf } from "./case-tags.js";
 
 const HEADER_FILL = "FF1E293B";
 const ACCENT_FILL = "FF2563EB";
@@ -63,6 +65,7 @@ export async function buildInteractionsWorkbook(
     { header: "Ruta SAC", key: "automationRoute", width: 18 },
     { header: "Conocimiento", key: "knowledgeStatus", width: 20 },
     { header: "Bloqueos / motivos", key: "automationReasons", width: 34 },
+    { header: "Etiquetas", key: "tags", width: 28 },
   ];
   styleHeader(interactionsSheet.getRow(1));
 
@@ -94,12 +97,13 @@ export async function buildInteractionsWorkbook(
       response: safeExcelText(interaction.responseText),
       respondedAt: interaction.respondedAt ? new Date(interaction.respondedAt) : "",
       source: interaction.source,
+      tags: safeExcelText(tagsOf(interaction).join(", ")),
     });
   }
   interactionsSheet.getColumn("createdAt").numFmt = "yyyy-mm-dd hh:mm";
   interactionsSheet.getColumn("respondedAt").numFmt = "yyyy-mm-dd hh:mm";
   interactionsSheet.getColumn("confidence").numFmt = "0%";
-  interactionsSheet.autoFilter = { from: "A1", to: "W1" };
+  interactionsSheet.autoFilter = { from: "A1", to: "X1" };
   interactionsSheet.eachRow((row, rowNumber) => {
     if (rowNumber > 1) row.alignment = { vertical: "top", wrapText: true };
   });
@@ -157,6 +161,34 @@ export async function buildInteractionsWorkbook(
       replied: brand.replied,
     });
   }
+
+  // Etiquetas libres del equipo (server/case-tags.ts): cuántos mensajes del cliente llevan cada
+  // una, por marca. Igual que Reportes, sin historial importado de WhatsApp ni eliminados.
+  const tagCounts = new Map<string, { brand: string; tag: string; messages: number }>();
+  for (const interaction of interactions) {
+    if (isImportedHistory(interaction) || isLocallyDeleted(interaction)) continue;
+    const brandName = brands.get(interaction.brandId)?.name || interaction.brandId;
+    for (const tag of tagsOf(interaction)) {
+      const key = `${interaction.brandId}\u0000${tag}`;
+      const row = tagCounts.get(key) ?? { brand: brandName, tag, messages: 0 };
+      row.messages += 1;
+      tagCounts.set(key, row);
+    }
+  }
+  const tagsSheet = workbook.addWorksheet("Etiquetas", { views: [{ state: "frozen", ySplit: 1 }] });
+  tagsSheet.columns = [
+    { header: "Marca", key: "brand", width: 28 },
+    { header: "Etiqueta", key: "tag", width: 30 },
+    { header: "Mensajes", key: "messages", width: 12 },
+  ];
+  styleHeader(tagsSheet.getRow(1), ACCENT_FILL);
+  const tagRows = [...tagCounts.values()].sort((left, right) =>
+    left.brand.localeCompare(right.brand, "es") || right.messages - left.messages || left.tag.localeCompare(right.tag, "es"));
+  for (const row of tagRows) {
+    tagsSheet.addRow({ brand: safeExcelText(row.brand), tag: safeExcelText(row.tag), messages: row.messages });
+  }
+  if (!tagRows.length) tagsSheet.addRow({ brand: "Sin etiquetas en este período" });
+  tagsSheet.autoFilter = { from: "A1", to: "C1" };
 
   const data = await workbook.xlsx.writeBuffer();
   return Buffer.from(data);

@@ -91,6 +91,7 @@ import {
   interactionParamsSchema,
   interactionStatusUpdateSchema,
   interactionLevelSchema,
+  interactionTagsSchema,
   brandAiAgentFilesSchema,
   interactionLocalActionSchema,
   jobListQuerySchema,
@@ -117,6 +118,7 @@ import {
   interactionBulkTriageSchema,
 } from "./schemas.js";
 import { buildSacReport, duplicateAccountGroups, esCasoSac, esMensajeGestionado, esTriajeManual, monthPeriod } from "./sac-report.js";
+import { countTags, MAX_TAGS_PER_CASE, normalizeTags, sumTagCounts, tagsOf } from "./case-tags.js";
 import {
   brandPictureKey,
   downloadPostThumbnail,
@@ -4192,24 +4194,37 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const snapshot = await repository.snapshotCatalog();
     const brands = filterBrandsForActor(actor, snapshot.brands).filter((brand) => brand.active && brand.account.active);
     const interactions = await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {}));
-    const reports = brands
-      .map((brand) => ({
-        brandId: brand.id,
-        brandName: brand.name,
-        accountHandle: brand.account.handle,
-        figures: buildSacReport(brand, interactions, {
-          from: period.from,
-          to: period.to,
-          previous: period.previous,
-          label: period.label,
-          volumen: query.volumen,
-        }),
-      }))
+    const allReports = brands.map((brand) => ({
+      brandId: brand.id,
+      brandName: brand.name,
+      accountHandle: brand.account.handle,
+      figures: buildSacReport(brand, interactions, {
+        from: period.from,
+        to: period.to,
+        previous: period.previous,
+        label: period.label,
+        volumen: query.volumen,
+        ...(query.etiqueta ? { etiqueta: query.etiqueta } : {}),
+      }),
+    }));
+    // Etiquetas del mes en todas las marcas visibles (sin el filtro), para elegir en Reportes.
+    const etiquetas = sumTagCounts(allReports.map((report) => report.figures.etiquetas));
+    // Con una etiqueta elegida las marcas siguen todas (la web elige cuentas sobre esta lista); las
+    // que no la usaron quedan en cero.
+    const reports = allReports
       .sort((left, right) => right.figures.casosSac - left.figures.casosSac || left.brandName.localeCompare(right.brandName, "es"));
     const warnings = duplicateAccountGroups(brands).map((names) =>
       `Cuentas con el mismo usuario: ${names.join(", ")}. Sus mensajes se cuentan dos veces; oculta la duplicada en Clientes.`);
     return {
-      data: { ...period, volumen: query.volumen, brands: reports, warnings, generatedAt: new Date().toISOString() },
+      data: {
+        ...period,
+        volumen: query.volumen,
+        ...(query.etiqueta ? { etiqueta: normalizeTags([query.etiqueta])[0] ?? query.etiqueta } : {}),
+        etiquetas,
+        brands: reports,
+        warnings,
+        generatedAt: new Date().toISOString(),
+      },
       meta: apiMeta(config),
     };
   });
@@ -6589,6 +6604,65 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       data: publicInboxInteraction(updated),
       meta: { ...apiMeta(config), externalWrites: false },
     };
+  });
+
+  // Etiquetas libres del caso para Reportes y el Excel (server/case-tags.ts). Como el nivel, no
+  // cambian el estado, la versión ni Metricool; la lista enviada reemplaza a la anterior.
+  app.put("/api/interactions/:id/tags", async (request) => {
+    const actor = requirePermission(config, request, "inbox.triage");
+    const { id } = interactionParamsSchema.parse(request.params);
+    const body = interactionTagsSchema.parse(request.body);
+    const tags = normalizeTags(body.tags);
+    if (tags.length > MAX_TAGS_PER_CASE) {
+      throw new ApiError(422, "TOO_MANY_TAGS", `Un caso puede tener hasta ${MAX_TAGS_PER_CASE} etiquetas.`);
+    }
+    const interaction = await repository.findInteraction(id);
+    if (!interaction) throw new ApiError(404, "INTERACTION_NOT_FOUND", "La interacción no existe.");
+    assertBrandAccess(actor, interaction.brandId);
+    if (interaction.direction !== "inbound") {
+      throw new ApiError(422, "INBOUND_ONLY", "Solo se pueden etiquetar mensajes del cliente.");
+    }
+    await repository.updateMessageDetail(id, (item) => {
+      const previous = tagsOf(item);
+      if (previous.length === tags.length && previous.every((tag, index) => tag === tags[index])) return false;
+      const at = new Date().toISOString();
+      const ref = { ...(item.metricoolRef ?? {}) };
+      if (tags.length) ref.tags = { values: tags, at, byId: actor.userId, by: actor.displayName };
+      else delete ref.tags;
+      item.metricoolRef = ref;
+      const added = tags.filter((tag) => !previous.includes(tag));
+      const removed = previous.filter((tag) => !tags.includes(tag));
+      const parts = [
+        added.length ? `agregó ${added.map((tag) => `«${tag}»`).join(", ")}` : "",
+        removed.length ? `quitó ${removed.map((tag) => `«${tag}»`).join(", ")}` : "",
+      ].filter(Boolean);
+      item.audit.push({
+        id: randomUUID(),
+        at,
+        action: "note_added",
+        actor: "agent",
+        detail: `Etiquetas: ${parts.join(" y ") || "orden cambiado"}.`,
+        metadata: { tags: tags.join(", "), added: added.join(", "), removed: removed.join(", "), actorId: actor.userId },
+      });
+      return true;
+    });
+    // Solo la cantidad: las etiquetas las escribe el equipo y podrían nombrar a alguien.
+    request.log.info({ event: "interaction_tags_set", count: tags.length, by: actor.userId }, "Etiquetas de un caso cambiadas.");
+    const updated = (await repository.findInteraction(id)) ?? interaction;
+    return {
+      data: publicInboxInteraction(updated),
+      meta: { ...apiMeta(config), externalWrites: false },
+    };
+  });
+
+  // Etiquetas ya usadas en la marca, para sugerirlas al escribir y evitar variantes.
+  app.get("/api/brands/:brandId/tags", async (request) => {
+    const actor = requireRole(config, request, "viewer");
+    const { brandId } = brandParamsSchema.parse(request.params);
+    assertBrandAccess(actor, brandId);
+    const interactions = await repository.listInteractions({ brandId });
+    const data = countTags(interactions).slice(0, 100);
+    return { data, meta: { ...apiMeta(config), count: data.length, externalWrites: false } };
   });
 
   app.post("/api/interactions/:id/local-action", async (request) => {

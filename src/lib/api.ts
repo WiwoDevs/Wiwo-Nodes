@@ -145,6 +145,7 @@ type ApiInteraction = {
   critical?: boolean;
   criticalReason?: string;
   levelOverride?: Interaction["levelOverride"];
+  tags?: string[];
   /** Persona del equipo que envió a mano la última respuesta desde wiwo.sac. */
   respondedBy?: string;
   voiceTranscript?: string;
@@ -822,6 +823,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     ...(interaction.theme ? { theme: interaction.theme } : {}),
     ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
     ...(interaction.levelOverride ? { levelOverride: interaction.levelOverride } : {}),
+    ...(interaction.tags?.length ? { tags: interaction.tags } : {}),
     ...(interaction.respondedBy ? { respondedBy: interaction.respondedBy } : {}),
     ...(interaction.voiceTranscript ? { voiceTranscript: interaction.voiceTranscript } : {}),
     ...(interaction.commentDm ? { commentDm: interaction.commentDm } : {}),
@@ -862,6 +864,7 @@ function mapInteractionDetail(
     priority: mapPriority(interaction),
     ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
     ...(interaction.levelOverride ? { levelOverride: interaction.levelOverride } : {}),
+    ...(interaction.tags?.length ? { tags: interaction.tags } : {}),
     sentiment: interaction.sentiment,
     source: interaction.source,
     text: interaction.text,
@@ -2052,6 +2055,26 @@ export async function setInteractionLevel(interactionId: string, level: Interact
   if (!response.ok) await throwApiError(response);
 }
 
+/** Etiquetas libres de un caso; la lista reemplaza a la anterior (vacía las quita todas). */
+export async function setInteractionTags(interactionId: string, tags: string[]): Promise<string[]> {
+  const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/tags`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tags }),
+  });
+  if (!response.ok) await throwApiError(response);
+  const payload = (await response.json()) as { data?: { tags?: string[] } };
+  return payload.data?.tags ?? [];
+}
+
+/** Etiquetas ya usadas en la marca, de más a menos usada, para sugerirlas al escribir. */
+export async function fetchBrandTags(brandId: string): Promise<Array<{ tag: string; count: number }>> {
+  const response = await fetch(`${API_BASE}/brands/${encodeURIComponent(brandId)}/tags`);
+  if (!response.ok) await throwApiError(response);
+  const payload = (await response.json()) as { data?: Array<{ tag: string; count: number }> };
+  return payload.data ?? [];
+}
+
 export async function commentLocalAction(interactionId: string, action: CommentLocalAction, expectedVersion = 1): Promise<void> {
   const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/local-action`, {
     method: "POST",
@@ -2251,8 +2274,8 @@ export async function setAccountAutomation(
 }
 
 /** Cifras del informe SAC del mes (AAAA-MM) para cada marca activa. */
-export async function loadSacMonthlyReport(month: string, volumen: "gestionado" | "bruto" = "gestionado"): Promise<SacMonthlyReport> {
-  const query = new URLSearchParams({ month, volumen });
+export async function loadSacMonthlyReport(month: string, volumen: "gestionado" | "bruto" = "gestionado", etiqueta?: string): Promise<SacMonthlyReport> {
+  const query = new URLSearchParams({ month, volumen, ...(etiqueta ? { etiqueta } : {}) });
   const response = await fetchJson<{ data: SacMonthlyReport }>(`/reports/sac?${query}`, { cache: "no-store" });
   return response.data;
 }

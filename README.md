@@ -111,6 +111,8 @@ Antes de presentar, la sección avisa de datos dudosos: mensajes sin clasificar,
 
 **Caso o ruido:** sin IA, las reglas separan el ruido social (reacciones, menciones, emojis sueltos, textos muy cortos). El equipo corrige a mano desde el detalle de cada caso o en lote desde la Bandeja, y lo marcado a mano manda. La sección muestra cuánto del mes se decidió a mano, con IA o por reglas.
 
+**Etiquetas:** el equipo puede escribir etiquetas libres en cada caso («cambio de talla», «pedido atrasado», «influencer») desde el panel del caso o la barra del compositor de Mensajes directos, Comentarios y DM WhatsApp; al escribir se sugieren las que la marca ya usa. Las pone quien puede clasificar casos (agentes incluidos) y no cambian el estado del caso. Reportes muestra cuántos mensajes y casos del mes lleva cada etiqueta, y el filtro **Etiqueta** recalcula todas las cifras solo con esos mensajes. El Excel trae la columna *Etiquetas* y la hoja *Etiquetas* con el conteo por marca.
+
 **IA (opcional, apagada por defecto):** la clasificación con IA queda en modo sombra y todavía no cambia estas cifras; ver [Inteligencia artificial](#inteligencia-artificial).
 
 Notas para que los números sean confiables:

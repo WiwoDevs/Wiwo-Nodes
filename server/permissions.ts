@@ -44,7 +44,7 @@ export interface PermissionDefinition {
  */
 export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { key: "inbox.reply", group: "Bandeja", label: "Responder", description: "Redactar, guardar y enviar respuestas, y ver el estado de los envíos." },
-  { key: "inbox.triage", group: "Bandeja", label: "Notas y estados", description: "Agregar notas internas, cambiar el estado de un caso y evaluar el protocolo SAC." },
+  { key: "inbox.triage", group: "Bandeja", label: "Notas y estados", description: "Agregar notas internas, cambiar el estado, el nivel y las etiquetas de un caso y evaluar el protocolo SAC." },
   { key: "inbox.assign", group: "Bandeja", label: "Tomar casos", description: "Asignarse un caso y soltar los propios." },
   { key: "inbox.assign_others", group: "Bandeja", label: "Asignar a otras personas", description: "Asignar casos a otra persona y soltar casos ajenos." },
   { key: "inbox.archive_expired", group: "Bandeja", label: "Archivar vencidos en lote", description: "Cerrar como histórico los casos fuera del plazo de respuesta (nunca los sensibles)." },

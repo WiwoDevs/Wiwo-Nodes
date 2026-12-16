@@ -2135,14 +2135,14 @@ describe("SAC Flow API", () => {
     expect(allowed.json().data.autoReplyEnabled).toBe(true);
   });
 
-  it("exports a valid workbook with Interacciones and Resumen sheets", async () => {
+  it("exports a valid workbook with Interacciones, Resumen and Etiquetas sheets", async () => {
     const { app } = await makeApp();
     const response = await app.inject({ method: "GET", url: "/api/export/xlsx" });
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("spreadsheetml.sheet");
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(response.rawPayload);
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Interacciones", "Resumen"]);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Interacciones", "Resumen", "Etiquetas"]);
     expect(workbook.getWorksheet("Interacciones")?.rowCount).toBe(61);
   });
 

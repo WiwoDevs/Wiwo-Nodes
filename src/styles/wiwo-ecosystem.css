@@ -4860,7 +4860,44 @@ input[type="search"]::-ms-clear { display: none; }
 .level-select--critical { border-color: var(--rose); }
 .level-select--critical select { color: var(--rose); }
 .level-select--high { border-color: #E0A100; }
-.case-level-row { display: flex; justify-content: flex-start; }
+.case-level-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; }
+
+/* Etiquetas libres del caso (CaseTags.tsx): chips neutros, un campo corto y sugerencias de la marca. */
+.case-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.case-tags__label { display: inline-flex; align-items: center; gap: 4px; color: var(--neo-muted-fg); font-size: 12px; font-weight: 600; }
+.case-tags__list { display: contents; margin: 0; padding: 0; list-style: none; }
+.case-tags__chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 220px; min-height: 26px; padding: 0 4px 0 10px;
+  border: 1px solid var(--neo-border); border-radius: 999px; background: var(--neo-hover); color: var(--neo-fg);
+  font-size: 12px; font-weight: 600;
+}
+.case-tags__chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case-tags__chip button, .case-tags__add {
+  display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 999px;
+  color: var(--neo-muted-fg); background: transparent; cursor: pointer;
+}
+.case-tags__chip button:hover, .case-tags__add:hover:not(:disabled) { color: var(--neo-fg); background: var(--neo-card); }
+.case-tags__chip button:focus-visible, .case-tags__add:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: 1px; }
+.case-tags__add:disabled { opacity: .4; cursor: default; }
+.case-tags__form {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 28px; padding: 0 3px 0 10px;
+  border: 1px dashed var(--neo-border); border-radius: 999px; background: transparent;
+}
+.case-tags__form:focus-within { border-style: solid; border-color: var(--wiwo-blue); box-shadow: 0 0 0 3px rgba(66, 66, 255, .18); }
+.case-tags form.case-tags__form input[type="text"] {
+  width: 128px; min-width: 0; height: 24px; padding: 0; border: 0; outline: 0; color: var(--neo-fg);
+  background: transparent; font: inherit; font-size: 12.5px;
+}
+.case-tags__form input::placeholder { color: var(--neo-muted-fg); }
+.case-tags--compact .case-tags__chip { min-height: 24px; max-width: 150px; }
+.case-tags--compact .case-tags__form { min-height: 26px; }
+.case-tags--compact form.case-tags__form input[type="text"] { width: 82px; }
+.manual-inbox-composer__tags { display: flex; min-width: 0; margin-right: auto; }
+.manual-inbox-view .manual-inbox-composer__actions .case-tags button,
+.manual-inbox-view .manual-inbox-composer__actions .case-tags button:hover:not(:disabled) {
+  width: 20px; min-height: 0; height: 20px; padding: 0; border: 0; border-radius: 999px; background: transparent;
+}
+.manual-inbox-view .manual-inbox-composer__actions .case-tags button:hover:not(:disabled) { background: var(--neo-card); }
 
 /* Asistente IA: «Alimentar con archivos» y la lectura diaria del sitio. */
 .aia-files__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
@@ -4906,3 +4943,25 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar-slot .manual-inbox-live { font-size: 0; gap: 0; }
   .topbar-slot .manual-inbox-live i { margin: 0; }
 }
+
+/* Reportes: filtro y tabla de etiquetas libres del equipo (server/case-tags.ts). */
+.reports-tag-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px;
+  border: 1px solid var(--neo-border); border-radius: 12px; background: var(--neo-card); color: var(--neo-fg); font-size: 13px;
+}
+.reports-tag-filter > svg { color: var(--neo-muted-fg); }
+.reports-tag-filter .text-button { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.reports-tags-panel { margin-top: 16px; }
+.reports-tags-panel .reports-bars > li:has(> .reports-tags-panel__pick) { display: block; }
+.reports-tags-panel__pick {
+  display: grid; width: calc(100% + 12px); padding: 4px 6px; margin: -4px -6px;
+  border: 0; border-radius: 8px; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer;
+  grid-template-columns: minmax(110px, 0.9fr) minmax(0, 1.4fr) auto; align-items: center; gap: 10px;
+}
+.reports-tags-panel__pick:hover { background: var(--neo-hover); }
+.reports-tags-panel__pick:focus-visible { outline: 3px solid var(--wiwo-blue); outline-offset: 1px; }
+.reports-tags-panel .is-active .reports-tags-panel__pick { background: var(--neo-hover); font-weight: 700; }
+.reports-tags-panel__pick > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Con el filtro Etiqueta los controles no caben junto al título en 1366 px: pasan debajo. */
+.reports-view .view-header { flex-wrap: wrap; }
+.reports-view .view-header .reports-controls { flex: 0 1 auto; }
