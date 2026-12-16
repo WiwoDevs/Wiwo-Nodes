@@ -60,6 +60,11 @@ type AccountFilterProps = {
    * las cuentas dentro de las cuentas que hay ahí, y al lado cajas que se puedan seleccionar»).
    */
   pickMine?: boolean;
+  /**
+   * Opción «Mis cuentas (N)» arriba de todo (valor "mine"): Mensajes y comentarios y DM WhatsApp unen
+   * en una lista los chats de las cuentas marcadas (pedido del usuario, diciembre 2026).
+   */
+  mineOption?: boolean;
 };
 
 type Option = {
@@ -136,6 +141,7 @@ export function AccountFilter({
   disabled = false,
   label,
   pickMine = false,
+  mineOption = false,
 }: AccountFilterProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -165,6 +171,12 @@ export function AccountFilter({
       || left.name.localeCompare(right.name, "es"));
     return [
       ...(hideAll ? [] : [{ id: "all", name: allLabel, detail: `${accounts.length} cuentas` }]),
+      ...(mineOption && mine.size ? [{
+        id: "mine",
+        name: `Mis cuentas (${mine.size})`,
+        detail: mine.size === 1 ? "La cuenta que marcaste" : `Los chats de las ${mine.size} cuentas que marcaste, juntos`,
+        count: [...mine].reduce((sum, id) => sum + (inWindowCounts[id] ?? 0), 0),
+      }] : []),
       ...(sacOption && mine.size ? [{
         id: "mine",
         name: "Solo mis cuentas",
@@ -195,14 +207,14 @@ export function AccountFilter({
         };
       }),
     ];
-  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, myAccountIds, sacOption, sortByCount]);
+  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, mineOption, myAccountIds, sacOption, sortByCount]);
 
   const visible = useMemo(() => {
     const term = normalize(query.trim());
     if (!term) return options;
-    return options.filter((option) => option.id === "all" || option.id === "sac" || normalize(`${option.name} ${option.detail}`).includes(term));
-  }, [options, query]);
-  const matches = visible.filter((option) => option.id !== "all" && option.id !== "sac").length;
+    return options.filter((option) => option.id === "all" || option.id === "sac" || (mineOption && option.id === "mine") || normalize(`${option.name} ${option.detail}`).includes(term));
+  }, [mineOption, options, query]);
+  const matches = visible.filter((option) => option.account).length;
 
   const selected = options.find((option) => option.id === value) ?? (hideAll ? { id: "", name: placeholder, detail: "" } as Option : options[0]!);
 

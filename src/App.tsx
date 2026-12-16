@@ -127,7 +127,7 @@ import { confirmAction } from "./lib/confirm";
 import { useMinuteTick } from "./lib/use-minute-tick";
 import { greetingNameOf } from "./lib/greeting";
 import { readWorkScope, writeWorkScope, type WorkScope } from "./lib/work-scope";
-import { useMyAccounts } from "./lib/my-accounts";
+import { MY_ACCOUNTS_OPTION, readManualMineChoice, useMyAccounts, writeManualMineChoice } from "./lib/my-accounts";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { OrbLoader, BusyOrb } from "./components/ThinkingOrb";
 
@@ -760,13 +760,6 @@ export function App({ onSignOut, sessionActor }: {
   const rememberInboxOrder = useCallback((interactions: Interaction[]) => { inboxOrderRef.current = interactions; }, []);
   /** Orden de la bandeja al abrir el caso: si se resuelve y sale de la lista, "siguiente" sigue siendo su vecino. */
   const navSnapshotRef = useRef<string[]>([]);
-  const manualInteractions = useMemo(() => {
-    if (!manualAccountId) return [];
-    // WhatsApp tiene su propia sección: Gestión DMs y comentarios no muestran esos chats.
-    const whatsappView = view === "manual-whatsapp";
-    return visibleData.interactions.filter((interaction) => interaction.accountId === manualAccountId
-      && (interaction.platform === "whatsapp") === whatsappView);
-  }, [manualAccountId, view, visibleData.interactions]);
   /** Números de WhatsApp de las marcas visibles (estado para DM WhatsApp). */
   const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatusData | null>(null);
 
@@ -824,6 +817,28 @@ export function App({ onSignOut, sessionActor }: {
         };
       });
   }, [operationalAccounts, visibleData.interactions, whatsappStatus]);
+  /**
+   * «Mis cuentas (N)» en Mensajes y comentarios y DM WhatsApp (pedido del usuario, diciembre 2026:
+   * «cuando se seleccionen varias cuentas, solo aparezcan los chats de esas cuentas unificados»):
+   * con `manualAccountId === "mine"` la lista une las cuentas marcadas que esta vista atiende. Cada
+   * acción sigue ligada a la interacción exacta y a su propia cuenta.
+   */
+  const manualViewAccounts = view === "manual-whatsapp" ? whatsappAccounts : socialAccounts;
+  const manualMineIds = useMemo(
+    () => manualViewAccounts.filter((account) => myAccountIds.has(account.id)).map((account) => account.id),
+    [manualViewAccounts, myAccountIds],
+  );
+  const manualMine = manualAccountId === MY_ACCOUNTS_OPTION;
+  const manualScopeKey = manualMine ? manualMineIds.join(",") : manualAccountId ?? "";
+  const manualScopeIds = useMemo(() => manualScopeKey ? manualScopeKey.split(",") : [], [manualScopeKey]);
+  const manualInteractions = useMemo(() => {
+    if (!manualScopeIds.length) return [];
+    const ids = new Set(manualScopeIds);
+    // WhatsApp tiene su propia sección: Mensajes directos y Comentarios no muestran esos chats.
+    const whatsappView = view === "manual-whatsapp";
+    return visibleData.interactions.filter((interaction) => ids.has(interaction.accountId)
+      && (interaction.platform === "whatsapp") === whatsappView);
+  }, [manualScopeIds, view, visibleData.interactions]);
   const selectedContactKey = selectedInteractionDetail?.contactKey
     ?? visibleData.interactions.find((interaction) => interaction.id === selectedInteractionId)?.contactKey
     ?? null;
@@ -861,19 +876,33 @@ export function App({ onSignOut, sessionActor }: {
   const [liveCheckedAt, setLiveCheckedAt] = useState<string | null>(null);
   const liveSyncBusyRef = useRef(false);
   // WhatsApp no se lee en Metricool: sus mensajes llegan solos por el worker y la bandeja en vivo.
-  const liveAccountId = isManualView(view) && view !== "manual-whatsapp" && canSync && !connectionIssue
-    ? selectedManualAccount?.id
-    : undefined;
+  // Con «Mis cuentas» se leen varias cuentas sin pasar el límite del servidor (una lectura cada
+  // 10 s por cuenta y superficie): cada vuelta de 15 s lee UNA cuenta. Con un chat abierto, una
+  // vuelta de cada dos es para su cuenta y las otras rotan entre las demás.
+  const liveAccountKey = isManualView(view) && view !== "manual-whatsapp" && canSync && !connectionIssue
+    ? manualScopeKey
+    : "";
   const liveSurface = view === "manual-comments" ? "comments" : "conversations";
+  const liveOpenAccountRef = useRef<string | undefined>(undefined);
+  liveOpenAccountRef.current = selectedInteractionDetail && manualScopeIds.includes(selectedInteractionDetail.accountId)
+    ? selectedInteractionDetail.accountId
+    : undefined;
   useEffect(() => {
     setLiveCheckedAt(null);
-    if (!liveAccountId) return;
+    if (!liveAccountKey) return;
+    const ids = liveAccountKey.split(",");
     let cancelled = false;
+    let turn = 0;
+    let rotation = 0;
     const tick = async () => {
       if (cancelled || document.visibilityState !== "visible" || !navigator.onLine || liveSyncBusyRef.current) return;
+      const open = ids.length > 1 ? liveOpenAccountRef.current : undefined;
+      const accountId = ids.length === 1
+        ? ids[0]!
+        : open && turn++ % 2 === 0 ? open : ids[rotation++ % ids.length]!;
       liveSyncBusyRef.current = true;
       try {
-        const result = await liveSyncAccount(liveAccountId, liveSurface);
+        const result = await liveSyncAccount(accountId, liveSurface);
         if (!cancelled) setLiveCheckedAt(result.checkedAt ?? result.lastAt ?? new Date().toISOString());
       } catch {
         // Sin red o Metricool ocupado: el próximo intento vuelve a probar, sin avisos molestos.
@@ -890,7 +919,7 @@ export function App({ onSignOut, sessionActor }: {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [liveAccountId, liveSurface]);
+  }, [liveAccountKey, liveSurface]);
   const isActive = visibleData.workflow.enabled;
   const platformSection = ({
     "platform-home": "home",
@@ -1108,21 +1137,36 @@ export function App({ onSignOut, sessionActor }: {
   }, [connectionIssue, hasOperationalData]);
 
 
+  const manualAccountNames = useMemo(
+    () => new Map(visibleData.accounts.map((account) => [account.id, account.name])),
+    [visibleData.accounts],
+  );
+  // Cuenta de la publicación abierta (con «Mis cuentas» puede ser cualquiera de las marcadas).
+  const manualPostAccountId = manualPostSummaries.find((post) => post.postKey === selectedManualPostKey)?.accountId
+    ?? (selectedInteractionDetail?.postKey === selectedManualPostKey ? selectedInteractionDetail?.accountId : undefined)
+    ?? selectedManualAccount?.id;
+  const manualPostAccountName = manualPostAccountId ? manualAccountNames.get(manualPostAccountId) : undefined;
   useEffect(() => {
-    if (view !== "manual-comments" || !manualAccountId || !selectedManualAccount || connectionIssue) return;
+    if (view !== "manual-comments" || !manualScopeKey || !manualAccountId || connectionIssue) return;
+    const scopeValue = manualAccountId;
+    const ids = manualScopeKey.split(",");
     const requestSequence = ++manualCommentsRequestSequence.current;
     let cancelled = false;
     setRefreshingManualPosts(true);
-    void loadManualAccountPosts(manualAccountId, selectedManualAccount.name)
-      .then((posts) => {
+    // Con «Mis cuentas» se piden las publicaciones de cada cuenta y se muestran juntas; si una
+    // falla, las demás igual se ven.
+    void Promise.allSettled(ids.map((id) => loadManualAccountPosts(id, manualAccountNames.get(id) ?? "")))
+      .then((results) => {
         if (cancelled || manualCommentsRequestSequence.current !== requestSequence) return;
-        setManualPostSummaries(posts);
-        setManualPostsAccountId(manualAccountId);
-        setManualCommentsIssue(null);
-      })
-      .catch((error) => {
-        if (cancelled || manualCommentsRequestSequence.current !== requestSequence) return;
-        setManualCommentsIssue(error instanceof Error ? error.message : "No se pudieron cargar las publicaciones.");
+        const loaded = results.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+        const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+        if (failed && loaded.length === 0) {
+          setManualCommentsIssue(failed.reason instanceof Error ? failed.reason.message : "No se pudieron cargar las publicaciones.");
+          return;
+        }
+        setManualPostSummaries(loaded);
+        setManualPostsAccountId(scopeValue);
+        setManualCommentsIssue(failed ? "No se pudieron cargar las publicaciones de alguna cuenta." : null);
       })
       .finally(() => {
         if (!cancelled && manualCommentsRequestSequence.current === requestSequence) {
@@ -1132,19 +1176,21 @@ export function App({ onSignOut, sessionActor }: {
     return () => {
       cancelled = true;
     };
-  }, [connectionIssue, lastInboxRefreshAt, manualAccountId, selectedManualAccount?.name, view]);
+    // `manualAccountNames` se lee al pedir; cambiar un nombre no recarga.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionIssue, lastInboxRefreshAt, manualAccountId, manualScopeKey, view]);
 
   useEffect(() => {
     if (
       view !== "manual-comments"
       || !selectedManualPostKey
-      || !selectedManualAccount
+      || !manualPostAccountName
       || connectionIssue
     ) return;
     const requestSequence = ++manualPostCommentsRequestSequence.current;
     let cancelled = false;
     setRefreshingManualPostComments(true);
-    void loadManualPostComments(selectedManualPostKey, selectedManualAccount.name)
+    void loadManualPostComments(selectedManualPostKey, manualPostAccountName)
       .then((comments) => {
         if (cancelled || manualPostCommentsRequestSequence.current !== requestSequence) return;
         setManualPostComments(comments);
@@ -1171,7 +1217,7 @@ export function App({ onSignOut, sessionActor }: {
     return () => {
       cancelled = true;
     };
-  }, [connectionIssue, lastInboxRefreshAt, manualPostCommentsReloadToken, selectedManualAccount?.name, selectedManualPostKey, view]);
+  }, [connectionIssue, lastInboxRefreshAt, manualPostCommentsReloadToken, manualPostAccountName, selectedManualPostKey, view]);
 
   useEffect(() => {
     if (view !== "workflow") return;
@@ -1204,6 +1250,14 @@ export function App({ onSignOut, sessionActor }: {
       if (manualAccountId !== null) setManualAccountId(null);
       return;
     }
+    const hasMine = accounts.some((account) => myAccountIds.has(account.id));
+    // «Mis cuentas» elegida (o recordada) se mantiene mientras quede alguna cuenta marcada.
+    if (manualAccountId === MY_ACCOUNTS_OPTION && hasMine) return;
+    if (!manualAccountSettled.current && hasMine && readManualMineChoice()) {
+      setManualAccountId(MY_ACCOUNTS_OPTION);
+      if (operationalData?.interactions.length) manualAccountSettled.current = true;
+      return;
+    }
     const current = manualAccountId && accounts.some((account) => account.id === manualAccountId);
     if (current && manualAccountSettled.current) return;
     // Por defecto, la cuenta con más casos en plazo de la superficie que se está viendo (DMs o
@@ -1222,7 +1276,7 @@ export function App({ onSignOut, sessionActor }: {
     })[0]!;
     if (best.id !== manualAccountId) setManualAccountId(best.id);
     if (operationalData?.interactions.length) manualAccountSettled.current = true;
-  }, [manualAccountId, manualPendingCounts, myAccountList, operationalData?.accounts, operationalData?.interactions.length, view, whatsappAccounts]);
+  }, [manualAccountId, manualPendingCounts, myAccountIds, myAccountList, operationalData?.accounts, operationalData?.interactions.length, view, whatsappAccounts]);
 
   async function refreshExecutions() {
     setLoadingExecutions(true);
@@ -2387,22 +2441,41 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
-  /** "Actualizar cuenta" en Gestión DMs/comentarios: la lectura en vivo, sin esperar la completa. */
-  async function refreshManualAccount(account: BrandAccount) {
-    if (liveSyncBusyRef.current) return;
+  /**
+   * "Actualizar cuenta" en Mensajes y comentarios: la lectura en vivo, sin esperar la completa. Con
+   * «Mis cuentas» lee las cuentas marcadas una tras otra (cada una respeta su límite en el servidor).
+   */
+  async function refreshManualAccounts(accounts: BrandAccount[]) {
+    if (liveSyncBusyRef.current || accounts.length === 0) return;
     liveSyncBusyRef.current = true;
     setIsRunning(true);
+    const label = accounts.length === 1 ? accounts[0]!.name : "Mis cuentas";
+    let created = 0;
+    let failure: unknown = null;
     try {
-      const result = await liveSyncAccount(account.id, view === "manual-comments" ? "comments" : "conversations");
-      setLiveCheckedAt(result.checkedAt ?? result.lastAt ?? new Date().toISOString());
+      for (const account of accounts) {
+        try {
+          const result = await liveSyncAccount(account.id, view === "manual-comments" ? "comments" : "conversations");
+          created += result.created ?? 0;
+          setLiveCheckedAt(result.checkedAt ?? result.lastAt ?? new Date().toISOString());
+        } catch (error) {
+          failure ??= error;
+        }
+      }
       await syncInboxChanges();
-      if (result.created) {
-        setToast({ tone: "success", sound: true, title: `${account.name} al día`, detail: `${result.created} mensaje(s) nuevo(s).` });
+      if (failure) {
+        setToast({
+          tone: "warning",
+          title: `No se pudo actualizar ${accounts.length === 1 ? label : "alguna de tus cuentas"}`,
+          detail: failure instanceof Error ? failure.message : "Revisa la API real.",
+        });
+      } else if (created) {
+        setToast({ tone: "success", sound: true, title: `${label} al día`, detail: `${created} mensaje(s) nuevo(s).` });
       }
     } catch (error) {
       setToast({
         tone: "warning",
-        title: `No se pudo actualizar ${account.name}`,
+        title: `No se pudo actualizar ${label}`,
         detail: error instanceof Error ? error.message : "Revisa la API real.",
       });
     } finally {
@@ -2428,7 +2501,9 @@ export function App({ onSignOut, sessionActor }: {
     setManualDraftDirty(false);
     manualCommentsRequestSequence.current += 1;
     manualPostCommentsRequestSequence.current += 1;
-    if (manualAccountId !== interaction.accountId) {
+    // Con «Mis cuentas» elegida y el mensaje en una de ellas, la lista unida se mantiene.
+    const keepMine = manualAccountId === MY_ACCOUNTS_OPTION && myAccountIds.has(interaction.accountId);
+    if (!keepMine && manualAccountId !== interaction.accountId) {
       setManualPostSummaries([]);
       setManualPostsAccountId(null);
     }
@@ -2436,7 +2511,7 @@ export function App({ onSignOut, sessionActor }: {
     setManualPostComments([]);
     setManualPostCommentsPostKey(null);
     setManualCommentsIssue(null);
-    setManualAccountId(interaction.accountId);
+    if (!keepMine) setManualAccountId(interaction.accountId);
     setView(destination);
     const detail = await openInteractionDetail(interaction, "embedded");
     if (destination === "manual-comments" && detail?.postKey && selectedInteractionIdRef.current === interaction.id) {
@@ -2762,8 +2837,8 @@ export function App({ onSignOut, sessionActor }: {
                 sectionSwitch: {
                   active: view === "manual-comments" ? "comment" as const : "dm" as const,
                   counts: {
-                    dm: manualAccountId ? manualPendingCounts.dm[manualAccountId]?.inWindow ?? 0 : 0,
-                    comment: manualAccountId ? manualPendingCounts.comment[manualAccountId]?.inWindow ?? 0 : 0,
+                    dm: manualScopeIds.reduce((sum, id) => sum + (manualPendingCounts.dm[id]?.inWindow ?? 0), 0),
+                    comment: manualScopeIds.reduce((sum, id) => sum + (manualPendingCounts.comment[id]?.inWindow ?? 0), 0),
                   },
                   onChange: (kind: "dm" | "comment") => navigateToView(kind === "comment" ? "manual-comments" : "manual-dms"),
                 },
@@ -2791,6 +2866,7 @@ export function App({ onSignOut, sessionActor }: {
               } : {})}
               interactions={manualInteractions}
               selectedAccountId={manualAccountId}
+              combinedAccountIds={manualMine ? manualScopeIds : undefined}
               selectedInteractionId={selectedInteractionId}
               selectedContactKey={selectedContactKey}
               detail={selectedInteractionDetail}
@@ -2814,6 +2890,7 @@ export function App({ onSignOut, sessionActor }: {
               statusReasons={visibleData.statusReasons}
               onSelectAccount={(account) => {
                 manualAccountSettled.current = true;
+                writeManualMineChoice(false);
                 closeInteractionDetail();
                 setManualDraftDirty(false);
                 manualCommentsRequestSequence.current += 1;
@@ -2825,6 +2902,21 @@ export function App({ onSignOut, sessionActor }: {
                 setManualPostCommentsPostKey(null);
                 setManualCommentsIssue(null);
                 setManualAccountId(account.id);
+              }}
+              onSelectMine={() => {
+                manualAccountSettled.current = true;
+                writeManualMineChoice(true);
+                closeInteractionDetail();
+                setManualDraftDirty(false);
+                manualCommentsRequestSequence.current += 1;
+                manualPostCommentsRequestSequence.current += 1;
+                setManualPostSummaries([]);
+                setManualPostsAccountId(null);
+                setSelectedManualPostKey(null);
+                setManualPostComments([]);
+                setManualPostCommentsPostKey(null);
+                setManualCommentsIssue(null);
+                setManualAccountId(MY_ACCOUNTS_OPTION);
               }}
               onSelectInteraction={(interaction) => { void openInteractionDetail(interaction, "embedded"); }}
               onSelectPost={(post) => {
@@ -2850,7 +2942,7 @@ export function App({ onSignOut, sessionActor }: {
                 setManualCommentsIssue(null);
                 setManualPostCommentsReloadToken((current) => current + 1);
               }}
-              onRefreshAccount={view === "manual-whatsapp" ? undefined : refreshManualAccount}
+              onRefreshAccounts={view === "manual-whatsapp" ? undefined : refreshManualAccounts}
               liveCheckedAt={canSync && view !== "manual-whatsapp" ? liveCheckedAt : undefined}
               onSaveDraft={saveDetailDraft}
               onSendReply={sendDetailReply}

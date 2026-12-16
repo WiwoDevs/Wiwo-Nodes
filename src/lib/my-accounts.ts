@@ -66,3 +66,20 @@ export function useMyAccounts(): [string[], (ids: string[]) => void] {
   const set = useCallback((next: string[]) => writeMyAccounts(next), []);
   return [ids, set];
 }
+
+/**
+ * Valor de «Mis cuentas (N)» en el selector de Mensajes y comentarios y DM WhatsApp (pedido del
+ * usuario, diciembre 2026: «cuando se seleccionen varias cuentas, solo aparezcan los chats de esas
+ * cuentas unificados»): la lista une los chats y publicaciones de todas las cuentas marcadas.
+ */
+export const MY_ACCOUNTS_OPTION = "mine";
+const MANUAL_MINE_KEY = "wiwo-nodes-manual-mine";
+
+/** Si la persona dejó elegida «Mis cuentas» en Mensajes y comentarios (se recuerda por navegador). */
+export function readManualMineChoice(): boolean {
+  try { return window.localStorage.getItem(MANUAL_MINE_KEY) === "1"; } catch { return false; }
+}
+
+export function writeManualMineChoice(mine: boolean): void {
+  try { window.localStorage.setItem(MANUAL_MINE_KEY, mine ? "1" : "0"); } catch { /* sin almacenamiento */ }
+}

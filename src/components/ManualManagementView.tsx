@@ -251,6 +251,12 @@ export interface ManualManagementViewProps {
   pendingCounts?: Record<string, { inWindow: number; total: number }>;
   interactions: Interaction[];
   selectedAccountId: string | null;
+  /**
+   * «Mis cuentas (N)»: cuentas cuyos chats (y publicaciones) se ven juntos en la lista. Con este
+   * valor `selectedAccountId` es "mine"; cada fila muestra su marca y cada respuesta sale de la
+   * cuenta de ese chat.
+   */
+  combinedAccountIds?: string[];
   selectedInteractionId?: string | null;
   selectedContactKey?: string | null;
   detail: InteractionDetail | null;
@@ -265,8 +271,11 @@ export interface ManualManagementViewProps {
   refreshIssue?: string | null;
   statusReasons: StatusReasonCatalog;
   onSelectAccount: (account: BrandAccount) => void | Promise<void>;
+  /** Elegir «Mis cuentas (N)» en el selector. */
+  onSelectMine?: () => void | Promise<void>;
   onSelectInteraction: (interaction: Interaction) => void | Promise<void>;
-  onRefreshAccount?: (account: BrandAccount) => void | Promise<void>;
+  /** «Actualizar cuenta»: lee ahora la cuenta abierta (o, con «Mis cuentas», todas las marcadas). */
+  onRefreshAccounts?: (accounts: BrandAccount[]) => void | Promise<void>;
   /** Última lectura en vivo de esta cuenta en Metricool (cada ~15 s). Ya no se muestra (pedido del usuario, diciembre 2026). */
   liveCheckedAt?: string | null;
   onSaveDraft: (detail: InteractionDetail, text: string) => void | Promise<void>;
@@ -636,6 +645,7 @@ export function ManualManagementView({
   pendingCounts,
   interactions,
   selectedAccountId,
+  combinedAccountIds,
   selectedInteractionId = null,
   selectedContactKey = null,
   detail,
@@ -649,8 +659,9 @@ export function ManualManagementView({
   refreshIssue = null,
   statusReasons,
   onSelectAccount,
+  onSelectMine,
   onSelectInteraction,
-  onRefreshAccount,
+  onRefreshAccounts,
   onSaveDraft,
   onSendReply,
   onResolve,
@@ -741,6 +752,17 @@ export function ManualManagementView({
   const draftDirtyRef = useRef(false);
 
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
+  // Cuentas que se ven en la lista: la elegida o, con «Mis cuentas», todas las marcadas.
+  const combined = Boolean(combinedAccountIds);
+  const scopeAccounts = useMemo(
+    () => combinedAccountIds
+      ? accounts.filter((account) => combinedAccountIds.includes(account.id))
+      : selectedAccount ? [selectedAccount] : [],
+    [accounts, combinedAccountIds, selectedAccount],
+  );
+  const scopeIds = useMemo(() => new Set(scopeAccounts.map((account) => account.id)), [scopeAccounts]);
+  const hasScope = scopeAccounts.length > 0;
+  const accountById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
   // Las reseñas acompañan a los comentarios: ambas son respuestas públicas sobre contenido.
   // Así ninguna superficie queda inalcanzable al separar las vistas.
   const allowedKinds = useMemo<InteractionKind[]>(
@@ -750,24 +772,24 @@ export function ManualManagementView({
     [surfaceKind],
   );
   const accountInteractions = useMemo(
-    () => selectedAccountId
+    () => hasScope
       ? interactions
         // Persona con DMs y comentarios cuya fila general es un comentario: en los DMs se ve su chat.
         .map((interaction) => surfaceKind === "dm" && interaction.kind !== "dm" && interaction.dmView ? interaction.dmView : interaction)
-        .filter((interaction) => interaction.accountId === selectedAccountId
+        .filter((interaction) => scopeIds.has(interaction.accountId)
           && allowedKinds.includes(interaction.kind))
       : [],
-    [allowedKinds, interactions, selectedAccountId, surfaceKind],
+    [allowedKinds, hasScope, interactions, scopeIds, surfaceKind],
   );
-  const visibleDetail = detail?.accountId === selectedAccountId
+  const visibleDetail = detail && scopeIds.has(detail.accountId)
     && allowedKinds.includes(detail.kind)
     && (activeSurfaceId === "all" || activeSurfaceId === `${detail.platform}:${detail.kind}`)
     ? detail
     : null;
 
   const surfaceTabs = useMemo<ManualSurfaceTab[]>(() => {
-    if (!selectedAccount) return [{ id: "all", label: "Todos", count: 0 }];
-    const configuredPlatforms = selectedAccount.channels
+    if (!hasScope) return [{ id: "all", label: "Todos", count: 0 }];
+    const configuredPlatforms = scopeAccounts.flatMap((account) => account.channels)
       .filter((channel) => channel.status !== "disconnected")
       .map((channel) => channel.platform);
     const platforms = [...new Set([
@@ -779,7 +801,7 @@ export function ManualManagementView({
       for (const kind of surfaceKinds(platform).filter((item) => allowedKinds.includes(item))) {
         const count = kind === "comment" && postSummaries
           ? postSummaries
-            .filter((post) => post.accountId === selectedAccount.id && post.platform === platform)
+            .filter((post) => scopeIds.has(post.accountId) && post.platform === platform)
             .reduce((total, post) => total + post.commentCount, 0)
           : accountInteractions.filter((interaction) =>
             interaction.platform === platform && interaction.kind === kind).length;
@@ -797,7 +819,7 @@ export function ManualManagementView({
       { id: "all", label: "Todos", count: tabs.reduce((total, tab) => total + tab.count, 0) },
       ...tabs,
     ];
-  }, [accountInteractions, allowedKinds, postSummaries, selectedAccount, surfaceKind]);
+  }, [accountInteractions, allowedKinds, hasScope, postSummaries, scopeAccounts, scopeIds, surfaceKind]);
 
   // Al cambiar de vista o de cuenta se vuelve a lo recordado (la red cae en "Todos" si la cuenta no la tiene).
   useEffect(() => {
@@ -826,7 +848,7 @@ export function ManualManagementView({
     const normalizedQuery = normalizeSearch(query);
     const matchingPostSummaries = isCommentSurface && postSummaries
       ? postSummaries.filter((post) =>
-        post.accountId === selectedAccountId
+        scopeIds.has(post.accountId)
         && (!activeTab.platform || post.platform === activeTab.platform))
       : undefined;
     const sourceEntries = matchingPostSummaries
@@ -871,7 +893,7 @@ export function ManualManagementView({
     postCommentsPostKey,
     postSummaries,
     query,
-    selectedAccountId,
+    scopeIds,
     selectedPostKey,
   ]);
 
@@ -908,6 +930,8 @@ export function ManualManagementView({
   const postOrderDetail = entries.some((entry) => entry.postSortSource === "latest_comment_at")
     ? "ordenadas por último comentario"
     : "más nuevas primero";
+  // Cuenta del chat abierto: con «Mis cuentas», la de ese chat (la respuesta sale de ella).
+  const detailAccount = visibleDetail ? accountById.get(visibleDetail.accountId) : undefined;
   const timeline = useMemo(
     () => visibleDetail ? timelineFor(visibleDetail) : [],
     [visibleDetail],
@@ -1066,6 +1090,12 @@ export function ManualManagementView({
   };
 
   const requestAccountChange = async (accountId: string) => {
+    if (accountId === "mine") {
+      if (combined || !onSelectMine || !(await confirmDiscardDraft())) return;
+      setDirty(false);
+      void onSelectMine();
+      return;
+    }
     const account = accounts.find((item) => item.id === accountId);
     if (!account || account.id === selectedAccountId || !(await confirmDiscardDraft())) return;
     setDirty(false);
@@ -1275,11 +1305,12 @@ export function ManualManagementView({
             expiredCounts={accountExpiredCounts}
             variant="detailed"
             pickMine={accounts.length > 1}
+            mineOption={Boolean(onSelectMine)}
             countLabel={`${pickerNoun[0]!.toUpperCase()}${pickerNoun.slice(1)} por responder dentro del plazo`}
             countCaption="por responder"
             intro={
               <>
-                Elige la cuenta que vas a atender. El <span className="account-filter__intro-pill">número</span> son los {pickerNoun} por responder
+                Elige la cuenta que vas a atender{onSelectMine ? <> (o «Mis cuentas» para ver juntas las que marcaste)</> : null}. El <span className="account-filter__intro-pill">número</span> son los {pickerNoun} por responder
                 {whatsappSurface ? " dentro del plazo" : ` dentro del plazo de Meta (${pickerWindow})`}; los vencidos ya están fuera de plazo.
               </>
             }
@@ -1288,17 +1319,19 @@ export function ManualManagementView({
             disabled={accounts.length === 0 || isSaving}
             label="Cuenta"
           />
-          {selectedAccount && onRefreshAccount && canRefresh ? (
+          {hasScope && onRefreshAccounts && canRefresh ? (
             <button
               className="manual-inbox-refresh"
               type="button"
-              onClick={() => void onRefreshAccount(selectedAccount)}
+              onClick={() => void onRefreshAccounts(scopeAccounts)}
               disabled={!canRefresh || isRefreshing || isSaving}
               aria-busy={isRefreshing}
-              title={!canRefresh ? "Requiere permisos de operación" : "Leer ahora los mensajes nuevos de esta cuenta (se hace solo cada 15 s)"}
+              title={!canRefresh ? "Requiere permisos de operación" : combined
+                ? "Leer ahora los mensajes nuevos de tus cuentas (se hace solo, una cuenta por vez)"
+                : "Leer ahora los mensajes nuevos de esta cuenta (se hace solo cada 15 s)"}
             >
               {isRefreshing ? <BusyOrb /> : <ArrowClockwise size={17} weight="bold" aria-hidden="true" />}
-              {isRefreshing ? "Actualizando" : "Actualizar cuenta"}
+              {isRefreshing ? "Actualizando" : combined ? "Actualizar cuentas" : "Actualizar cuenta"}
             </button>
           ) : null}
           <div className="manual-inbox-refresh-status" aria-live="polite">
@@ -1308,7 +1341,7 @@ export function ManualManagementView({
           </div>
           {headerActions}
         </div>
-        {selectedAccount ? (
+        {hasScope ? (
             <nav className="manual-inbox-surfaces" aria-label="Superficies de atención" role="tablist">
               {surfaceTabs.map((tab, index) => {
                 const tabDomId = `manual-inbox-tab-${tab.id.replace(":", "-")}`;
@@ -1381,7 +1414,7 @@ export function ManualManagementView({
         </div>
       ) : null}
 
-      {!selectedAccount ? (
+      {!hasScope ? (
         <div className="manual-inbox-required-state">
           <Buildings size={34} weight="duotone" aria-hidden="true" />
           <strong>{accounts.length === 0 && emptyAccounts ? emptyAccounts.title : "Selecciona una cuenta para comenzar"}</strong>
@@ -1399,7 +1432,7 @@ export function ManualManagementView({
             aria-labelledby={`manual-inbox-tab-${activeTab.id.replace(":", "-")}`}
           >
             <aside className="manual-inbox-column manual-inbox-column--contacts" aria-label="Conversaciones de la cuenta">
-              {selectedAccount.health !== "healthy" ? (
+              {selectedAccount && selectedAccount.health !== "healthy" ? (
                 <p className={`manual-inbox-health manual-inbox-health--${selectedAccount.health} manual-inbox-health--banner`} title={selectedAccount.healthDetail}>
                   {selectedAccount.health === "attention" ? "La cuenta requiere atención" : "La cuenta está desconectada"}
                 </p>
@@ -1449,6 +1482,8 @@ export function ManualManagementView({
                     ? `${countLabel(entry.messageCount, "comentario", "comentarios")} · ${countLabel(entry.participantCount ?? new Set(entry.items.map((item) => item.customerHandle)).size, "persona", "personas")}`
                     : visibleHandle(entry.target.customerHandle, entry.target.customerName);
                   const entryDateTime = entry.postId ? entry.postSortAt ?? entry.latest.receivedAt : entry.latest.receivedAt;
+                  // Con «Mis cuentas» cada fila dice de qué marca es.
+                  const entryAccount = combined ? accountById.get(entry.target.accountId) : undefined;
                   const entryDateLabel = entry.postId
                     ? `${entry.postSortSource === "published_at" ? "Publicado" : "Actividad"} ${formatDateTime(entryDateTime)}`
                     : entry.latest.receivedAtLabel;
@@ -1488,6 +1523,14 @@ export function ManualManagementView({
                             </span>
                           ) : null}
                         </span>
+                        {entryAccount ? (
+                          <span className="manual-inbox-contact__brand" title={`Cuenta: ${entryAccount.name}`}>
+                            <span className="manual-inbox-contact__brand-photo" aria-hidden="true">
+                              <ProfileAvatar url={`/api/media/brand-picture/${entryAccount.brandId ?? entryAccount.id}`} initials={entryAccount.initials || entryAccount.name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("")} />
+                            </span>
+                            <span><span className="manual-inbox-sr-only">Cuenta </span>{entryAccount.name}</span>
+                          </span>
+                        ) : null}
                         {entrySubtitle ? <small>{entrySubtitle}</small> : null}
                         <p>
                           {entry.postId
@@ -1585,8 +1628,8 @@ export function ManualManagementView({
                             : "Publicación al día"
                           : visibleDetail.customerName}</strong>
                         <small>{isCommentSurface
-                          ? `${platformLabel(visibleDetail.platform)} · ${sortOrder === "priority" ? "críticos y urgentes primero" : "los más antiguos primero"}`
-                          : [visibleHandle(visibleDetail.customerHandle, visibleDetail.customerName), platformLabel(visibleDetail.platform)].filter(Boolean).join(" · ")}</small>
+                          ? [combined ? detailAccount?.name : null, platformLabel(visibleDetail.platform), sortOrder === "priority" ? "críticos y urgentes primero" : "los más antiguos primero"].filter(Boolean).join(" · ")
+                          : [visibleHandle(visibleDetail.customerHandle, visibleDetail.customerName), platformLabel(visibleDetail.platform), combined ? detailAccount?.name : null].filter(Boolean).join(" · ")}</small>
                       </div>
                     </div>
                     <div className="manual-inbox-conversation-header__actions">
@@ -1783,8 +1826,8 @@ export function ManualManagementView({
                               {message.direction === "inbound"
                                 ? visibleDetail.customerName
                                 : message.whatsapp?.sentBy
-                                  ? `${message.whatsapp.sentBy} · ${selectedAccount.name}`
-                                  : `${selectedAccount.name} · Equipo`}
+                                  ? `${message.whatsapp.sentBy} · ${detailAccount?.name ?? ""}`
+                                  : `${detailAccount?.name ?? "Cuenta"} · Equipo`}
                             </strong>
                             <time dateTime={message.createdAt}>
                               {formatDateTime(message.createdAt)}{message.whatsapp?.edited ? " · editado" : ""}
