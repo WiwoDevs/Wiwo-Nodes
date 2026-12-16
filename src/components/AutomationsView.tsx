@@ -34,7 +34,7 @@ import {
 import { confirmAction } from "../lib/confirm";
 import { BusyOrb } from "./ThinkingOrb";
 import { ProfileAvatar } from "./ProfileAvatar";
-import { PillToggle, initialsOf } from "./AgentBrandPicker";
+import { AgentBrandPicker, PillToggle, initialsOf, type AgentBrandOption } from "./AgentBrandPicker";
 
 type Toast = { tone: "success" | "warning"; title: string; detail: string; sound?: boolean };
 type Filter = "all" | "active" | "paused";
@@ -160,6 +160,19 @@ export function AutomationsView({ onToast, onOpenAssistant }: { onToast: (toast:
     if (await persist(brand.brandId, brand.automations.filter((item) => item.id !== draft.id), "Automatización eliminada")) setDraft(null);
   }
 
+  // Selector de marca con foto, como en Asistente IA: las marcas con automatizaciones activas primero.
+  const pickerOptions = useMemo<AgentBrandOption[]>(() => brands.map((brand) => {
+    const active = brand.automations.filter((item) => item.active).length;
+    return {
+      id: brand.brandId,
+      name: brand.brandName,
+      state: active
+        ? { text: `${active} ${active === 1 ? "activa" : "activas"}`, tone: "on" }
+        : { text: brand.automations.length ? "En pausa" : "Sin reglas", tone: "off" },
+    };
+  }), [brands]);
+  const groupLabels = { on: "Con automatizaciones activas", off: "Sin automatizaciones activas" };
+
   const draftBrand = draft ? brandById.get(draft.brandId) : undefined;
   const draftChannels = surfaceChannels(draftBrand, draft?.surface ?? "dm");
   const aiAvailable = Boolean(data?.aiReady && draftBrand?.aiAllowed);
@@ -195,20 +208,16 @@ export function AutomationsView({ onToast, onOpenAssistant }: { onToast: (toast:
             <button type="button" className="icon-button" onClick={() => setDraft(null)} aria-label="Cerrar sin guardar" title="Cerrar sin guardar"><X size={18} aria-hidden="true" /></button>
           </header>
           <div className="aia-grid">
-            <label className="cdm-field">
+            <div className="cdm-field">
               <span>Marca</span>
-              <select
-                className="auto-select"
+              <AgentBrandPicker
+                options={pickerOptions}
                 value={draft.brandId}
+                groupLabels={groupLabels}
                 disabled={!draft.isNew}
-                onChange={(event) => {
-                  const brand = brandById.get(event.target.value);
-                  setDraft({ ...draft, brandId: event.target.value, channels: surfaceChannels(brand, draft.surface) });
-                }}
-              >
-                {brands.map((brand) => <option key={brand.brandId} value={brand.brandId}>{brand.brandName}</option>)}
-              </select>
-            </label>
+                onChange={(brandId) => setDraft({ ...draft, brandId, channels: surfaceChannels(brandById.get(brandId), draft.surface) })}
+              />
+            </div>
             <label className="cdm-field">
               <span>Nombre</span>
               <input value={draft.name} maxLength={80} placeholder="Responder a productos no entregados" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
@@ -300,13 +309,7 @@ export function AutomationsView({ onToast, onOpenAssistant }: { onToast: (toast:
                 </button>
               ))}
             </div>
-            <label className="auto-brand-filter">
-              <span className="sr-only">Marca</span>
-              <select className="auto-select" value={brandFilter} onChange={(event) => setBrandFilter(event.target.value)}>
-                <option value="">Todas las marcas</option>
-                {brands.map((brand) => <option key={brand.brandId} value={brand.brandId}>{brand.brandName}</option>)}
-              </select>
-            </label>
+            <AgentBrandPicker options={pickerOptions} value={brandFilter} allLabel="Todas las marcas" groupLabels={groupLabels} className="auto-brand-filter" onChange={setBrandFilter} />
           </div>
 
           {!rows.length ? (
