@@ -34,6 +34,7 @@ import type {
 } from "./types.js";
 import type { AutomationState } from "./automation-types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
+import { isEmptyMentionProfile, type MentionProfile } from "./brand-mentions.js";
 import type { AccessRole, BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import { normalizePermissions, type AccessRoleRecord, type BaseRole, type Permission } from "./permissions.js";
@@ -2313,6 +2314,33 @@ export class PostgresRepository implements SacFlowRepository {
            config = EXCLUDED.config,
            updated_at = EXCLUDED.updated_at`,
         [organizationId, agent.brandId, JSON.stringify(agent), agent.updatedAt ?? new Date().toISOString()],
+      );
+    }, { write: true });
+  }
+
+  async listMentionProfiles(): Promise<MentionProfile[]> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const result = await client.query<{ person_key: string; record: MentionProfile }>(
+        "SELECT person_key, record FROM mention_profiles WHERE organization_id = $1 ORDER BY person_key",
+        [organizationId],
+      );
+      return result.rows.map((row) => ({ ...row.record, personKey: row.person_key }));
+    });
+  }
+
+  async saveMentionProfile(profile: MentionProfile): Promise<void> {
+    await this.withTenantClient(async (client, organizationId) => {
+      if (isEmptyMentionProfile(profile)) {
+        await client.query("DELETE FROM mention_profiles WHERE organization_id = $1 AND person_key = $2", [organizationId, profile.personKey]);
+        return;
+      }
+      await client.query(
+        `INSERT INTO mention_profiles (organization_id, person_key, record, updated_at)
+         VALUES ($1, $2, $3::jsonb, $4::timestamptz)
+         ON CONFLICT (organization_id, person_key) DO UPDATE SET
+           record = EXCLUDED.record,
+           updated_at = EXCLUDED.updated_at`,
+        [organizationId, profile.personKey, JSON.stringify(profile), profile.updatedAt],
       );
     }, { write: true });
   }

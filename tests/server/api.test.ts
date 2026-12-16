@@ -1175,7 +1175,8 @@ describe("SAC Flow API", () => {
     expect(listBody.data.every((item: { channel: string; type: string }) =>
       item.channel === "instagram" && item.type === "dm",
     )).toBe(true);
-    expect(listBody.pagination).toMatchObject({ page: 1, pageSize: 5, total: 20, totalPages: 4 });
+    // 20 de los mensajes de la demo y 13 menciones en historias (DMs de Instagram).
+    expect(listBody.pagination).toMatchObject({ page: 1, pageSize: 5, total: 33, totalPages: 7 });
 
     const stats = await app.inject({ method: "GET", url: "/api/stats/summary?brandId=brand-01" });
     expect(stats.statusCode).toBe(200);
@@ -1531,7 +1532,8 @@ describe("SAC Flow API", () => {
     const second = await app.inject(request);
     expect(second.headers["idempotent-replay"]).toBe("true");
     const listed = await app.inject({ method: "GET", url: "/api/interactions?pageSize=200" });
-    expect(listed.json().pagination.total).toBe(100);
+    // 60 de la semilla, 13 menciones en historias y 40 de la sincronización demo.
+    expect(listed.json().pagination.total).toBe(113);
   });
 
   it("uses stable demo provider ids to prove deduplication across distinct sync requests", async () => {
@@ -2143,7 +2145,7 @@ describe("SAC Flow API", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(response.rawPayload);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Interacciones", "Resumen", "Etiquetas"]);
-    expect(workbook.getWorksheet("Interacciones")?.rowCount).toBe(61);
+    expect(workbook.getWorksheet("Interacciones")?.rowCount).toBe(74);
   });
 
   it("exports only the requested period and brand, naming the file after them", async () => {

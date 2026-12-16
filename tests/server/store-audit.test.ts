@@ -12,12 +12,12 @@ describe("store audit", () => {
     expect(report.counts).toMatchObject({
       brands: 20,
       accounts: 20,
-      interactions: 60,
+      interactions: 73,
       workflowNodes: 19,
       workflowEdges: 22,
     });
     expect(report.interactions.byChannel).toEqual({
-      instagram: 20,
+      instagram: 33,
       facebook: 40,
       x: 0,
       tiktok: 0,
@@ -26,7 +26,7 @@ describe("store audit", () => {
       google_business: 0,
       whatsapp: 0,
     });
-    expect(report.interactions.byType).toEqual({ dm: 40, comment: 20, review: 0 });
+    expect(report.interactions.byType).toEqual({ dm: 53, comment: 20, review: 0 });
     expect(report.metricool).toMatchObject({ configuredAccounts: 0, unconfiguredAccounts: 20 });
   });
 

@@ -1048,6 +1048,37 @@ Cifras del informe SAC mensual de cada marca activa dentro del alcance del actor
 
 `variacion` trae `revisar: true` cuando, siendo comparable, cambió ±200 % o más (casi siempre un mes anterior con pocos datos), con su advertencia. Lo decidido por reglas no se repite como advertencia de cada marca: viaja en `clasificacion`. Cada `figures` incluye `clasificacion: { manual, ia, reglas }`: cuántos mensajes entrantes del mes se decidieron como caso o ruido a mano, con IA o por reglas sin IA (reacciones, menciones en historias, emojis sueltos, textos de menos de cuatro palabras e ilegibles no son casos). `brands` viene ordenado por casos SAC de mayor a menor. `warnings` avisa de cuentas activas que apuntan al mismo usuario de red social (sus mensajes se contarían dos veces). `400 VALIDATION_ERROR` con un mes inválido o ausente; `403` sin `metrics.read`. El Excel (`GET /api/export/xlsx`, también `/api/integrations/sac-export`) trae la columna *Etiquetas* en la hoja *Interacciones* y una hoja *Etiquetas* con Marca, Etiqueta y Mensajes (mensajes del cliente del período con cada etiqueta, sin historial importado de WhatsApp ni eliminados). El Excel del mes se descarga con `GET /api/export/xlsx` usando `from=<mes>-01T00:00:00.000Z` y `to=<último día>T23:59:59.999Z`.
 
+### Menciones e influencers (Reportes → Menciones)
+
+Quién mencionó a cada marca en una **historia** en el mes, cuántas veces y cuándo (pedido del usuario, diciembre 2026; `server/brand-mentions.ts`). Solo lectura de lo que ya trajo Metricool; nunca escribe en Metricool. Una mención es un mensaje recibido (`isReceivedMessage`: sin salientes, planilla ni historial importado) cuyo contenido es `story_mention`; se cuenta por día de Chile. Metricool **no** entrega los seguidores de quien menciona ni las publicaciones donde etiquetan a la marca, así que el equipo marca a mano a los influencers y anota seguidores. Una persona es la misma red y el mismo usuario en todas las marcas; `personKey` es un hash de eso (el usuario nunca viaja en la URL ni se guarda en la marca manual).
+
+**`GET /api/reports/mentions?month=AAAA-MM[&brandIds=a,b]`** (permiso `metrics.read` u `operation.use`, alcance de marcas del actor, solo marcas activas):
+
+```json
+{
+  "data": {
+    "month": "2026-11", "label": "Noviembre 2026", "from": "2026-11-01", "to": "2026-11-30",
+    "totals": { "mentions": 4, "people": 3, "influencers": 1, "recurring": 1 },
+    "byBrand": [{ "brandId": "...", "brandName": "...", "mentions": 3, "people": 2 }],
+    "people": [{
+      "personKey": "base64url-22", "name": "...", "handle": "...", "channel": "instagram", "avatarUrl": "/api/media/image/...",
+      "count": 2, "firstAt": "...", "lastAt": "...", "historicCount": 5, "historicFirstAt": "...",
+      "brands": [{ "brandId": "...", "brandName": "...", "count": 2 }],
+      "influencer": true, "followers": 25000, "note": "...",
+      "mentions": [{ "id": "...", "at": "...", "brandId": "...", "channel": "instagram", "storyUrl": "https://..." }]
+    }],
+    "generatedAt": "..."
+  },
+  "meta": { "source": "metricool_story_mentions", "followersFromProvider": false }
+}
+```
+
+`people` va con los influencers primero y luego por menciones del mes y la más reciente; `mentions` trae las 10 más recientes del mes; `historicCount` cuenta toda la historia guardada. `storyUrl` es el enlace que entregó Metricool: Meta borra la historia a las 24 h. `followers` y `note` existen solo si el equipo los anotó. `recurring` = personas con más de una mención en el mes. Una marca de `brandIds` fuera del alcance devuelve `403`.
+
+**`GET /api/reports/mentions/export?month=AAAA-MM[&brandIds=…]`** (permiso `export.xlsx`): Excel `menciones[-<marca>|-N-cuentas]-AAAA-MM.xlsx` con las hojas **Personas** (una fila por persona; «Sin dato» cuando no hay seguidores anotados), **Menciones** (todas las del mes) y **Resumen** (por marca). Textos que empiezan con `= + - @` se escapan.
+
+**`PUT /api/reports/mentions/profiles`** (permiso `metrics.read`): `{ personKey, influencer: boolean, followers?: number | null, note?: string (≤ 200) }` guarda la marca manual (Postgres `mention_profiles`, migración `0033_mention_profiles.sql`; JSON `mentionProfiles`), que vale para esa persona en todas las marcas. Sin influencer, seguidores ni nota, se borra. `404 MENTION_PERSON_NOT_FOUND` si la persona no mencionó a ninguna marca del alcance de quien edita. Responde el registro guardado con `externalWrites: false`; el log solo dice si es influencer y si tiene seguidores.
+
 ### `PUT /api/interactions/:id/triage`
 
 Marca a mano si un mensaje entrante cuenta como caso SAC en el reporte mensual (permiso `inbox.triage`, alcance de marca). Cuerpo `{ esCasoSac: boolean | null, requiereDerivacion?: boolean, expectedVersion }`; `null` quita la marca manual y vuelve a la decisión automática (IA si existe, si no reglas). La marca manual manda sobre la IA y las reglas, queda en `sacTriage` con `modelo: "manual"` y `marcadoPor` (en PostgreSQL, columna `interactions.sac_triage`, migración `0019_manual_records_and_triage.sql`; antes de esa migración la marca no se guardaba en PostgreSQL), y deja una entrada `classified` en la auditoría. No cambia el estado del caso ni escribe en Metricool. Responde el estado del caso más `reportTriage`. `GET /api/interactions/:id` también incluye `reportTriage: { esCasoSac, requiereDerivacion, source: "manual" | "ia" | "reglas", marcadoPor?, clasificadoEn? }`.

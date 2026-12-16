@@ -87,7 +87,9 @@ Meta sí lo permite, pero el proceso es más largo:
 3. Que **cada marca autorice** la conexión desde su cuenta de Instagram o Facebook.
 4. Preparar wiwo.sac para recibir los avisos que envía Meta cada vez que alguien menciona o etiqueta a la marca.
 
-Por el tiempo y los pasos que implica, **por el momento no es posible**. Si más adelante se decide avanzar, con esa conexión wiwo.sac podría mostrar una sección de menciones y etiquetas por marca: quién mencionó o etiquetó, en qué publicación, con el enlace, y un aviso cuando llegue una nueva.
+Por el tiempo y los pasos que implica, **por el momento no es posible**.
+
+Lo que sí está disponible desde diciembre 2026 es **Reportes → Menciones**: quién mencionó a cada marca en una **historia** (eso sí lo entrega Metricool), cuántas veces y cuándo, con una marca manual de **influencer** y los seguidores anotados por el equipo, porque Metricool tampoco entrega los seguidores. Se descarga en Excel. Si más adelante se decide avanzar, con esa conexión wiwo.sac podría mostrar una sección de menciones y etiquetas por marca: quién mencionó o etiquetó, en qué publicación, con el enlace, y un aviso cuando llegue una nueva.
 
 ---
 

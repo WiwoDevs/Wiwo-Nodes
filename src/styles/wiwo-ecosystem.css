@@ -4944,6 +4944,40 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar-slot .manual-inbox-live i { margin: 0; }
 }
 
+/* Reportes → Menciones (pedido del usuario, diciembre 2026): pestañas del reporte, tabla de quienes
+   mencionan a las marcas en historias y la marca manual de influencer. Tokens neutros; el azul solo
+   en la pestaña activa y el foco. */
+.reports-tabs { align-self: flex-start; margin-bottom: 4px; }
+.mentions-report { display: grid; gap: 18px; }
+.mentions-report__header { flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.mentions-report__note { display: flex; gap: 6px; align-items: baseline; max-width: 640px; }
+.mentions-report__tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mentions-report__tools .search-field { width: min(260px, 100%); }
+.mentions-table td { vertical-align: middle; }
+.mentions-table .reports-brand__copy strong { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mentions-table .reports-brand__copy small { display: inline-flex; align-items: center; gap: 4px; }
+.mentions-table td.numeric small { display: block; }
+.mentions-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; background: var(--wiwo-green, #3BFF00); color: #1A1A1A; font-size: 11px; font-weight: 700; }
+.mentions-brands { display: flex; flex-wrap: wrap; gap: 4px; }
+.mentions-chip { padding: 2px 9px; border-radius: 999px; background: var(--neo-hover); color: var(--neo-fg); font-size: 12px; white-space: nowrap; }
+.mentions-row__action { width: 48px; text-align: right; }
+.mentions-row__action .is-flipped { transform: rotate(180deg); }
+.mentions-row.is-open td { border-bottom-color: transparent; }
+.mentions-detail-row > td { background: var(--neo-hover); }
+.mentions-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 24px; padding: 6px 4px 10px; }
+.mentions-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.mentions-list li { display: grid; grid-template-columns: minmax(140px, auto) minmax(0, 1fr) auto; gap: 12px; align-items: baseline; }
+.mentions-editor { display: grid; gap: 10px; align-content: start; }
+.mentions-editor .filter-field { display: grid; gap: 6px; }
+.mentions-editor .filter-field input { width: 100%; min-height: 38px; padding: 0 12px; border: 1px solid var(--neo-input); border-radius: 10px; font-size: 14px; }
+.mentions-editor .filter-field input[aria-invalid="true"] { border-color: var(--lab-danger); }
+.mentions-editor__check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.mentions-editor__actions { display: flex; gap: 8px; }
+@media (max-width: 900px) {
+  .mentions-detail { grid-template-columns: 1fr; }
+  .mentions-list li { grid-template-columns: 1fr; gap: 2px; }
+}
+
 /* Reportes: filtro y tabla de etiquetas libres del equipo (server/case-tags.ts). */
 .reports-tag-filter {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px;

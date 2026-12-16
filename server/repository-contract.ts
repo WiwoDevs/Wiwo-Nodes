@@ -1,3 +1,4 @@
+import type { MentionProfile } from "./brand-mentions.js";
 import type { StoredPostThumbnail } from "./post-thumbnails.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type {
@@ -186,6 +187,10 @@ export interface SacFlowRepository {
   /** Crea o reemplaza la conexión de la marca. Falla con `COMMENT_DM_LOCATION_TAKEN` si la subcuenta es de otra marca. */
   saveCommentDmConnection(connection: CommentDmConnection): Promise<CommentDmConnection>;
   deleteCommentDmConnection(brandId: string): Promise<boolean>;
+  /** Marcas manuales de quienes mencionan a las marcas (influencer, seguidores, nota). */
+  listMentionProfiles(): Promise<MentionProfile[]>;
+  /** Crea o reemplaza la marca de una persona; sin influencer, seguidores ni nota se elimina. */
+  saveMentionProfile(profile: MentionProfile): Promise<void>;
 }
 
 export interface SetUserPermissionOverridesInput {
