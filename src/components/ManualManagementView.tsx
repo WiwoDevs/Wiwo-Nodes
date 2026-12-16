@@ -1251,23 +1251,6 @@ export function ManualManagementView({
 
   const header = (
       <header className={`manual-inbox-header${topbarSlot ? " manual-inbox-header--topbar" : ""}`}>
-        {sectionSwitch ? (
-          <div className="manual-section-switch" role="group" aria-label="Mensajes o comentarios">
-            {(["dm", "comment"] as const).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={sectionSwitch.active === kind}
-                title={kind === "dm" ? "Mensajes directos de Instagram y Facebook" : "Comentarios y reseñas, por publicación"}
-                onClick={() => { if (sectionSwitch.active !== kind) sectionSwitch.onChange(kind); }}
-                disabled={isSaving}
-              >
-                {kind === "dm" ? "Mensajes" : "Comentarios"}
-                {sectionSwitch.counts[kind] ? <small aria-label={`${sectionSwitch.counts[kind]} por responder`}>{sectionSwitch.counts[kind]}</small> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
         {/* El título ya está en la barra superior: aquí queda solo para lectores de pantalla
             (pedido del usuario, noviembre 2026: el encabezado repetido le quitaba espacio al chat). */}
         <div className="manual-inbox-header__copy sr-only">
@@ -1380,6 +1363,27 @@ export function ManualManagementView({
   return (
     <section className="manual-inbox-view" aria-labelledby="manual-inbox-title">
       {topbarSlot ? createPortal(header, topbarSlot) : header}
+      {/* Mensajes | Comentarios bajo el título (pedido del usuario, diciembre 2026): la cuenta queda
+          junto al título en la barra superior. */}
+      {sectionSwitch ? (
+        <div className="manual-inbox-sectionbar">
+          <div className="manual-section-switch" role="group" aria-label="Mensajes o comentarios">
+            {(["dm", "comment"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={sectionSwitch.active === kind}
+                title={kind === "dm" ? "Mensajes directos de Instagram y Facebook" : "Comentarios y reseñas, por publicación"}
+                onClick={() => { if (sectionSwitch.active !== kind) sectionSwitch.onChange(kind); }}
+                disabled={isSaving}
+              >
+                {kind === "dm" ? "Mensajes" : "Comentarios"}
+                {sectionSwitch.counts[kind] ? <small aria-label={`${sectionSwitch.counts[kind]} por responder`}>{sectionSwitch.counts[kind]}</small> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {!selectedAccount ? (
         <div className="manual-inbox-required-state">

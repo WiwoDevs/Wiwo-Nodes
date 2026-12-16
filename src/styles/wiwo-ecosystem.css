@@ -4785,7 +4785,7 @@ input[type="search"]::-ms-clear { display: none; }
   .topbar--chat .page-heading { display: none; }
   .topbar--chat { gap: 12px; }
 }
-/* Mensajes y comentarios: una sección con un selector Mensajes | Comentarios al inicio de la fila. */
+/* Mensajes y comentarios: una sección con un selector Mensajes | Comentarios bajo el título (sobre la lista). */
 .manual-section-switch {
   display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px;
   border: 1px solid var(--neo-border); border-radius: 999px; background: var(--neo-card);
@@ -4840,7 +4840,8 @@ input[type="search"]::-ms-clear { display: none; }
   /* Laptops de 1366 px con el menú abierto: todo en una fila sin cortar las redes. */
   .topbar-slot .manual-inbox-header { gap: 6px; }
   .topbar-slot .manual-inbox-account-picker { gap: 6px; }
-  .topbar-slot .manual-inbox-account-picker .account-filter.account-filter { width: 150px; }
+  /* Mensajes | Comentarios ya no está en esta fila: la cuenta recupera su ancho. */
+  .topbar-slot .manual-inbox-account-picker .account-filter.account-filter { width: 210px; }
   .topbar-slot .manual-section-switch button { padding: 0 8px; }
   .topbar-slot .manual-inbox-header .manual-inbox-surface.manual-inbox-surface { padding: 0 6px; }
 }
@@ -5111,3 +5112,5 @@ input[type="search"]::-ms-clear { display: none; }
 .auto-list .auto-brand-filter { flex: 0 1 320px; min-width: min(100%, 240px); margin-left: auto; }
 .auto-list .auto-brand-filter .account-filter__popover { right: 0; left: auto; }
 .account-filter__avatar--all { display: inline-grid; place-items: center; background: var(--neo-hover); color: var(--neo-muted-fg); border-radius: 50%; }
+/* Mensajes | Comentarios bajo el título, sobre la lista (la cuenta queda junto al título arriba). */
+.manual-inbox-sectionbar { display: flex; flex: 0 0 auto; align-items: center; margin: 0 0 10px; }
