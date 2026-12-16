@@ -5011,6 +5011,8 @@ input[type="search"]::-ms-clear { display: none; }
   padding: 12px 14px; border-radius: 12px;
 }
 .aia-strip .agent-brand-picker, .aia-strip .cdm-brand-picker { min-width: 0; }
+/* .panel recorta su contenido (overflow: hidden): el menú de marcas debe salir de la franja y quedar sobre las pestañas. */
+.aia-strip.panel { position: relative; z-index: 20; overflow: visible; }
 .aia-strip__channels { justify-self: start; }
 .aia-strip__switch { grid-column: 4; display: inline-flex; align-items: center; gap: 10px; }
 .aia-strip__hint { grid-column: 1 / -1; margin: 0; color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45; }
