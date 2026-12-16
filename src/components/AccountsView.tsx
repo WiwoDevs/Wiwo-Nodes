@@ -11,6 +11,7 @@ import {
   FolderOpen,
   LinkSimple,
   MagnifyingGlass,
+  MinusCircle,
   PauseCircle,
   PencilSimple,
   PlayCircle,
@@ -470,6 +471,25 @@ export function AccountsView({
     }
   };
 
+  /** Quita la cuenta de «En SAC» (desmarca todas sus redes) tras confirmar. */
+  const removeFromSac = async (account: BrandAccount) => {
+    if (!onSetSacUsage) return;
+    const confirmed = await confirmAction({
+      title: `¿Quitar ${account.name} de En SAC?`,
+      message: "Los agentes dejan de verla y sale de «Cuentas En SAC» en Inicio, la Bandeja y el Dashboard. "
+        + "No se borra nada: sigue sincronizando, conserva su historial y aparece en «Todas las cuentas» y en Reportes."
+        + "\n\nPuedes volver a agregarla con «Pasar a En SAC».",
+      confirmLabel: "Quitar de En SAC",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    try {
+      await onSetSacUsage(account, []);
+    } catch {
+      // El contenedor muestra el error en el toast.
+    }
+  };
+
   const openWorkbookDialog = (account: BrandAccount) => {
     setWorkbookAccountId(account.id);
   };
@@ -680,6 +700,17 @@ export function AccountsView({
                               title="Editar qué redes se usan en SAC"
                             >
                               <PencilSimple size={14} weight="bold" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                          {onSetSacUsage && canEditSac && account.sacChannels?.length ? (
+                            <button
+                              type="button"
+                              className="icon-button sac-usage-cell__edit sac-usage-cell__remove"
+                              onClick={() => void removeFromSac(account)}
+                              aria-label={`Quitar ${account.name} de En SAC`}
+                              title="Quitar de En SAC"
+                            >
+                              <MinusCircle size={15} weight="bold" aria-hidden="true" />
                             </button>
                           ) : null}
                         </div>
