@@ -267,7 +267,7 @@ export interface ManualManagementViewProps {
   onSelectAccount: (account: BrandAccount) => void | Promise<void>;
   onSelectInteraction: (interaction: Interaction) => void | Promise<void>;
   onRefreshAccount?: (account: BrandAccount) => void | Promise<void>;
-  /** Última lectura en vivo de esta cuenta en Metricool (cada ~15 s mientras la vista está abierta). */
+  /** Última lectura en vivo de esta cuenta en Metricool (cada ~15 s). Ya no se muestra (pedido del usuario, diciembre 2026). */
   liveCheckedAt?: string | null;
   onSaveDraft: (detail: InteractionDetail, text: string) => void | Promise<void>;
   onSendReply: (
@@ -651,7 +651,6 @@ export function ManualManagementView({
   onSelectAccount,
   onSelectInteraction,
   onRefreshAccount,
-  liveCheckedAt,
   onSaveDraft,
   onSendReply,
   onResolve,
@@ -1303,11 +1302,8 @@ export function ManualManagementView({
             </button>
           ) : null}
           <div className="manual-inbox-refresh-status" aria-live="polite">
-            {liveCheckedAt ? (
-              <small className="manual-inbox-live" title={`En vivo · revisado ${new Date(liveCheckedAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · la cuenta abierta se lee en Metricool cada 15 segundos; lo nuevo aparece solo.`}>
-                <i aria-hidden="true" />En vivo · revisado {new Date(liveCheckedAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-              </small>
-            ) : null}
+            {/* Sin «En vivo · revisado hh:mm:ss» (pedido del usuario, diciembre 2026): la lectura cada 15 s
+                sigue igual; solo se avisa si falla. */}
             {refreshIssue ? <small className="is-warning"><WarningCircle size={14} weight="fill" aria-hidden="true" />{refreshIssue}</small> : null}
           </div>
           {headerActions}
