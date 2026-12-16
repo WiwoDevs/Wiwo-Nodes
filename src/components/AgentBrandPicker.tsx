@@ -2,10 +2,11 @@
  * Piezas compartidas por «Asistente IA» y «Comentarios a DM» (rediseño «clean», pedido del usuario,
  * diciembre 2026): el selector de marca con búsqueda, con la misma anatomía que el de Mensajes
  * directos (`AccountFilter variant="detailed"`: foto, rótulo «MARCA», nombre y su estado, las
- * encendidas primero en su grupo), y el interruptor tipo píldora verde WiWO.
+ * encendidas primero en su grupo), y el interruptor tipo píldora verde WiWO. También lo usa
+ * «Automatizaciones» (con sus propios nombres de grupo y la opción «Todas las marcas» del filtro).
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { CaretDown, Check, MagnifyingGlass } from "@phosphor-icons/react";
+import { CaretDown, Check, MagnifyingGlass, Stack } from "@phosphor-icons/react";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 export type AgentState = { text: string; tone: "on" | "practice" | "off" };
@@ -22,10 +23,19 @@ export function BrandAvatar({ brandId, name }: { brandId: string; name: string }
   );
 }
 
-export function AgentBrandPicker({ options: raw, value, onChange }: {
+/** Opción «todas» del filtro: su id es la cadena vacía. */
+const ALL_ID = "";
+
+export function AgentBrandPicker({ options: raw, value, onChange, groupLabels = { on: "Encendidas", off: "Apagadas" }, allLabel, disabled = false, className = "" }: {
   options: AgentBrandOption[];
   value: string | null;
   onChange: (brandId: string) => void;
+  /** Nombres de los grupos (las marcas con estado distinto de «off» van primero). */
+  groupLabels?: { on: string; off: string };
+  /** Agrega arriba una opción sin marca (id ""), p. ej. «Todas las marcas». */
+  allLabel?: string;
+  disabled?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -41,10 +51,11 @@ export function AgentBrandPicker({ options: raw, value, onChange }: {
   [raw]);
   const visible = useMemo(() => {
     const term = normalize(query.trim());
-    return term ? options.filter((option) => normalize(option.name).includes(term)) : options;
-  }, [options, query]);
+    const found = term ? options.filter((option) => normalize(option.name).includes(term)) : options;
+    return allLabel && !term ? [{ id: ALL_ID, name: allLabel, state: { text: "", tone: "off" as const } }, ...found] : found;
+  }, [options, query, allLabel]);
   const grouped = options.some((option) => option.state.tone !== "off") && options.some((option) => option.state.tone === "off");
-  const selected = options.find((option) => option.id === value);
+  const selected = options.find((option) => option.id === value) ?? (allLabel && value === ALL_ID ? { id: ALL_ID, name: allLabel, state: { text: "", tone: "off" as const } } : undefined);
 
   useEffect(() => {
     if (!open) return;
@@ -83,22 +94,23 @@ export function AgentBrandPicker({ options: raw, value, onChange }: {
   }
 
   return (
-    <div className="account-filter account-filter--detailed cdm-brand-picker" ref={rootRef}>
+    <div className={`account-filter account-filter--detailed cdm-brand-picker${className ? ` ${className}` : ""}`} ref={rootRef}>
       <button
         ref={triggerRef}
         type="button"
         className="account-filter__trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={selected ? `Marca: ${selected.name}. ${selected.state.text}` : "Elegir marca"}
+        aria-label={selected ? `Marca: ${selected.name}${selected.state.text ? `. ${selected.state.text}` : ""}` : "Elegir marca"}
+        disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        {selected ? <BrandAvatar brandId={selected.id} name={selected.name} /> : null}
+        {selected && selected.id !== ALL_ID ? <BrandAvatar brandId={selected.id} name={selected.name} /> : null}
         <span className="account-filter__trigger-copy">
           <small>Marca</small>
           <span>{selected?.name ?? "Elige una marca"}</span>
         </span>
-        {selected ? <span className={`ai-agent-state ai-agent-state--${selected.state.tone}`} aria-hidden="true">{selected.state.text}</span> : null}
+        {selected?.state.text ? <span className={`ai-agent-state ai-agent-state--${selected.state.tone}`} aria-hidden="true">{selected.state.text}</span> : null}
         <CaretDown className="account-filter__caret" size={14} weight="bold" aria-hidden="true" />
       </button>
       {open ? (
@@ -121,12 +133,14 @@ export function AgentBrandPicker({ options: raw, value, onChange }: {
           </label>
           <ul id={listId} ref={listRef} role="listbox" aria-label="Marcas" className="account-filter__list">
             {visible.map((option, index) => {
+              const isAll = option.id === ALL_ID;
               const on = option.state.tone !== "off";
-              const startsGroup = grouped && (index === 0 || (visible[index - 1]!.state.tone !== "off") !== on);
+              const previous = visible[index - 1];
+              const startsGroup = !isAll && grouped && (!previous || previous.id === ALL_ID || (previous.state.tone !== "off") !== on);
               return [
                 startsGroup ? (
                   <li key={`grupo-${on ? "on" : "off"}`} role="presentation" className="account-filter__group">
-                    {on ? "Encendidas" : "Apagadas"} ({visible.filter((item) => (item.state.tone !== "off") === on).length})
+                    {on ? groupLabels.on : groupLabels.off} ({visible.filter((item) => item.id !== ALL_ID && (item.state.tone !== "off") === on).length})
                   </li>
                 ) : null,
                 <li
@@ -135,14 +149,14 @@ export function AgentBrandPicker({ options: raw, value, onChange }: {
                   data-option-id={option.id}
                   role="option"
                   aria-selected={option.id === value}
-                  aria-label={`${option.name}. ${option.state.text}`}
+                  aria-label={option.state.text ? `${option.name}. ${option.state.text}` : option.name}
                   className={`account-filter__option${index === active ? " is-active" : ""}${option.id === value ? " is-selected" : ""}`}
                   onMouseEnter={() => setActive(index)}
                   onMouseDown={(event) => { event.preventDefault(); choose(option.id); }}
                 >
-                  <BrandAvatar brandId={option.id} name={option.name} />
+                  {isAll ? <span className="account-filter__avatar account-filter__avatar--all" aria-hidden="true"><Stack size={16} /></span> : <BrandAvatar brandId={option.id} name={option.name} />}
                   <span className="account-filter__copy"><strong>{option.name}</strong></span>
-                  <span className={`ai-agent-state ai-agent-state--${option.state.tone}`} aria-hidden="true">{option.state.text}</span>
+                  {option.state.text ? <span className={`ai-agent-state ai-agent-state--${option.state.tone}`} aria-hidden="true">{option.state.text}</span> : <span aria-hidden="true" />}
                   {option.id === value ? <Check className="account-filter__check" size={15} weight="bold" aria-hidden="true" /> : <span aria-hidden="true" />}
                 </li>,
               ];

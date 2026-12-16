@@ -5077,16 +5077,13 @@ input[type="search"]::-ms-clear { display: none; }
 .auto-editor__problem { margin: 0; color: #f5a524; }
 .auto-editor__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .auto-editor__delete { margin-left: auto; color: #e5484d; background: transparent; border: 1px solid var(--neo-border); }
-.auto-select {
-  width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--neo-input); border-radius: 10px;
-  color: var(--neo-fg); background: var(--neo-canvas); font: inherit; font-size: 13px;
-}
-.auto-select:focus-visible { border-color: var(--neo-blue); outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
-.auto-select:disabled { opacity: .7; }
-.auto-list { display: grid; padding: 0; border-radius: 12px; overflow: hidden; }
+.auto-list { display: grid; padding: 0; border-radius: 12px; }
+/* .panel recorta (overflow: hidden): los menús de marca deben poder salir de la tarjeta. */
+.auto-list.panel, .auto-editor.panel { overflow: visible; }
+.auto-list__toolbar { position: relative; z-index: 5; }
+.auto-editor { position: relative; z-index: 6; }
 .auto-list__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px; border-bottom: 1px solid var(--neo-border); }
 .auto-list__toolbar .search-field { flex: 1 1 240px; max-width: 360px; }
-.auto-brand-filter { flex: 0 1 220px; margin-left: auto; }
 .auto-table td { vertical-align: middle; }
 .auto-table tr.is-paused .auto-table__name strong { color: var(--neo-muted-fg); }
 .auto-table__name { display: flex; align-items: center; gap: 10px; min-width: 220px; }
@@ -5106,5 +5103,11 @@ input[type="search"]::-ms-clear { display: none; }
 .auto-empty svg { color: var(--neo-link); }
 .auto-empty strong { color: var(--neo-fg); font-size: 15px; }
 .auto-empty p { max-width: 420px; margin: 0 0 6px; color: var(--neo-muted-fg); font-size: 13px; }
-@media (max-width: 760px) { .auto-brand-filter { flex: 1 1 100%; margin-left: 0; } }
+@media (max-width: 760px) { .auto-list .auto-brand-filter { flex: 1 1 100%; margin-left: 0; } }
 .aia-strip__label { color: var(--neo-fg); font-size: 13px; font-weight: 600; }
+/* Automatizaciones: el selector de marca con foto (el mismo de Asistente IA). */
+.auto-editor .cdm-brand-picker { flex: none; width: 100%; min-width: 0; }
+.auto-editor .cdm-brand-picker .account-filter__trigger:disabled { cursor: default; opacity: .8; }
+.auto-list .auto-brand-filter { flex: 0 1 320px; min-width: min(100%, 240px); margin-left: auto; }
+.auto-list .auto-brand-filter .account-filter__popover { right: 0; left: auto; }
+.account-filter__avatar--all { display: inline-grid; place-items: center; background: var(--neo-hover); color: var(--neo-muted-fg); border-radius: 50%; }
