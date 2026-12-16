@@ -4999,3 +4999,7 @@ input[type="search"]::-ms-clear { display: none; }
 /* Con el filtro Etiqueta los controles no caben junto al título en 1366 px: pasan debajo. */
 .reports-view .view-header { flex-wrap: wrap; }
 .reports-view .view-header .reports-controls { flex: 0 1 auto; }
+
+/* Reportes → Automatización: marcas sin envíos automáticos, más tenues. */
+.automation-table__brand { font-weight: 600; }
+.automation-table tr.is-muted td { color: var(--neo-muted-fg); }

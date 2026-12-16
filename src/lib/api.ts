@@ -2282,6 +2282,30 @@ export async function loadSacMonthlyReport(month: string, volumen: "gestionado" 
 }
 
 /** Menciones en historias del mes (Reportes → Menciones); opcional, solo algunas cuentas. */
+/** Reportes → Automatización: mensajes que salieron sin una persona, por marca (server/automation-counts.ts). */
+export interface AutomationCountRow {
+  brandId: string;
+  brandName: string;
+  assistant: number;
+  commentDm: number;
+  talkBot: number;
+  total: number;
+  practice: number;
+}
+export interface AutomationCounts {
+  month: string;
+  label: string;
+  brands: AutomationCountRow[];
+  totals: Omit<AutomationCountRow, "brandId" | "brandName">;
+  generatedAt: string;
+}
+export async function loadAutomationCounts(month: string, brandIds: string[] = []): Promise<AutomationCounts> {
+  const query = new URLSearchParams({ month });
+  if (brandIds.length) query.set("brandIds", brandIds.join(","));
+  const response = await fetchJson<{ data: AutomationCounts }>(`/reports/automation?${query}`, { cache: "no-store" });
+  return response.data;
+}
+
 export async function loadBrandMentions(month: string, brandIds: string[] = []): Promise<BrandMentionsReport> {
   const query = new URLSearchParams({ month });
   if (brandIds.length) query.set("brandIds", brandIds.join(","));
