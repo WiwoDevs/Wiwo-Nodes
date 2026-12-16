@@ -27,7 +27,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { AgentReplyError, agentDueAt, dataRequestText, generateAgentReply, isDelicateTheme, sensitiveForAgent, wantsHuman } from "../ai-agent.js";
 import type { AiProvider } from "../ai-provider.js";
-import { applicableApprovedAnswers } from "../ai-reply-draft.js";
+import { applicableApprovedAnswers, fillName } from "../ai-reply-draft.js";
+import { findAutomation } from "../automations.js";
 import type { SacFlowRepository } from "../repository-contract.js";
 import { greetingName } from "../sac-automation.js";
 import { isImportedHistory, type Brand, type BrandAiAgent, type CommentDmConnection, type CommentDmPost, type Interaction, type Workflow } from "../types.js";
@@ -106,8 +107,11 @@ interface Job {
 export type CommentDmDecision =
   /** `quiet`: no hay nada que mostrar en el comentario (apagado, post no elegido, comentario anterior). */
   | { action: "skip"; reason: string; quiet?: boolean }
-  | { action: "notice"; text: string; reason: string }
-  | { action: "ai"; post: CommentDmPost };
+  | { action: "notice"; text: string; reason: string; automation?: AutomationTag }
+  | { action: "ai"; post: CommentDmPost; automation?: AutomationTag };
+
+/** La respuesta sale por una automatización (Operación SAC → Automatizaciones). */
+type AutomationTag = { automationId: string; automationName: string };
 
 function asText(value: unknown, max = 2_000): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;
@@ -145,6 +149,24 @@ export function decideCommentDm(
   workflow: Pick<Workflow, "minimumConfidence" | "requireHumanFor">,
   now: number,
 ): CommentDmDecision {
+  // Automatizaciones de comentarios: responden por privado lo que dice sus palabras clave, en cualquier
+  // publicación, aunque la respuesta privada por posts esté apagada. Nunca lo delicado.
+  const automation = findAutomation(agent, interaction, "comment");
+  if (automation) {
+    const tag = { automationId: automation.id, automationName: automation.name };
+    if (wantsHuman(interaction.text, agent.handoff.keywords) || sensitiveForAgent(interaction, workflow) || isDelicateTheme(interaction)) {
+      return { action: "skip", reason: `Comentario delicado: la automatización «${automation.name}» no responde; queda para el equipo.` };
+    }
+    if (automation.action === "text") {
+      return { action: "notice", text: fillName(automation.text.trim(), greetingName(interaction)).slice(0, 1_000), reason: `Automatización «${automation.name}».`, automation: tag };
+    }
+    const postId = interaction.metricoolRef?.postId ?? interaction.metricoolRef?.post?.id ?? "";
+    return {
+      action: "ai",
+      post: { postId, label: automation.name, instructions: automation.instruction, links: [], keywords: [], active: true },
+      automation: tag,
+    };
+  }
   const config = agent.commentDm;
   if (!config?.enabled) return { action: "skip", reason: "La respuesta privada está apagada.", quiet: true };
   const created = Date.parse(interaction.createdAt);
@@ -443,10 +465,12 @@ export class CommentDmService {
     if (!brand || !brand.active || !brand.account.active || !agent) return this.finish(job, interaction, { reason: "La marca no tiene el asistente configurado." });
     const decision = decideCommentDm(agent, interaction, catalog.workflow, now);
     if (decision.action === "skip") return this.finish(job, interaction, { reason: decision.reason, ...(decision.quiet ? { quiet: true } : {}) });
-    if (decision.action === "notice") return this.finish(job, interaction, { text: decision.text, reason: decision.reason });
+    if (decision.action === "notice") return this.finish(job, interaction, { text: decision.text, reason: decision.reason, automation: decision.automation });
+    const automation = decision.automation;
 
-    // Lo no urgente espera su tiempo (4 a 8 minutos por defecto) desde el comentario.
-    const due = agentDueAt(interaction, agent, catalog.workflow);
+    // Lo no urgente espera su tiempo (4 a 8 minutos por defecto) desde el comentario; las
+    // automatizaciones responden de inmediato.
+    const due = automation ? now : agentDueAt(interaction, agent, catalog.workflow);
     if (now < due) {
       job.nextAt = due;
       return false;
@@ -467,6 +491,7 @@ export class CommentDmService {
         customerTexts: [interaction.text],
       }, provider);
       if (reply.requiereHumano) {
+        if (automation) return this.finish(job, interaction, { reason: reply.motivo || "La IA consideró que necesita a una persona." });
         const text = dataRequestText(agent) || agent.handoff.message.trim();
         return this.finish(job, interaction, text
           ? { text, reason: reply.motivo || "La IA consideró que necesita a una persona." }
@@ -474,7 +499,7 @@ export class CommentDmService {
       }
       if (reply.sinRespuesta) return this.finish(job, interaction, { reason: reply.motivo || "La IA no tenía la respuesta: queda para el equipo." });
       if (reply.advertencias.length) return this.finish(job, interaction, { reason: reply.advertencias[0]! });
-      return this.finish(job, interaction, { text: reply.texto, reason: reply.motivo });
+      return this.finish(job, interaction, { text: reply.texto, reason: reply.motivo, automation });
     } catch (error) {
       if (error instanceof AgentReplyError) return this.finish(job, interaction, { reason: "La IA no respondió a tiempo." });
       throw error;
@@ -485,7 +510,7 @@ export class CommentDmService {
   private async finish(
     job: Job,
     interaction: Interaction | undefined,
-    outcome: { text?: string; reason: string; record?: boolean; quiet?: boolean },
+    outcome: { text?: string; reason: string; record?: boolean; quiet?: boolean; automation?: AutomationTag },
   ): Promise<true> {
     const practice = Boolean(outcome.text) && !this.options.canSend();
     const value = outcome.text && !practice ? outcome.text : COMMENT_DM_SKIP;
@@ -500,6 +525,7 @@ export class CommentDmService {
           commentDm: {
             at,
             ...(outcome.text ? { text: outcome.text.slice(0, 1_000) } : {}),
+            ...(outcome.automation && outcome.text ? outcome.automation : {}),
             ...(practice ? { practice: true } : {}),
             ...(!outcome.text ? { skippedReason: outcome.reason.slice(0, 300) } : {}),
             ...(!outcome.text && outcome.quiet ? { quiet: true } : {}),

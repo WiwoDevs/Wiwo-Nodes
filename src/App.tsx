@@ -5,6 +5,7 @@ import {
   PresentationChart,
   Robot,
   PaperPlaneTilt,
+  Lightning,
   MonitorPlay,
   ChatCircleDots,
   ChatCircleText,
@@ -35,6 +36,7 @@ import { ManualManagementView } from "./components/ManualManagementView";
 import { WiwoTalkPanel } from "./components/WiwoTalkPanel";
 import { CommentDmConnectionsPanel } from "./components/CommentDmConnectionsPanel";
 import { CommentDmView } from "./components/CommentDmView";
+import { AutomationsView } from "./components/AutomationsView";
 import { TeamClientsView } from "./components/TeamClientsView";
 import { AiAgentView } from "./components/AiAgentView";
 import { NavidadTheme, NavidadToggle } from "./components/navidad/NavidadTheme";
@@ -136,7 +138,7 @@ const AutomationPlatform = lazy(() =>
   import("./components/AutomationPlatform").then((module) => ({ default: module.AutomationPlatform })),
 );
 
-type ViewId = "platform-home" | "automation-executions" | "workflow" | "live-dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm";
+type ViewId = "platform-home" | "automation-executions" | "workflow" | "live-dashboard" | "reports" | "interactions" | "manual-dms" | "manual-whatsapp" | "manual-comments" | "accounts" | "users" | "settings" | "ai-agent" | "comment-dm" | "automations";
 type EditorTab = "editor" | "executions" | "evaluations";
 
 /**
@@ -221,6 +223,7 @@ const navigation: Array<{
   { id: "reports", label: "Reportes", icon: PresentationChart, group: "Operación SAC" },
   { id: "ai-agent", label: "Asistente IA", railLabel: "Asis­tente IA", icon: Robot, group: "Operación SAC" },
   { id: "comment-dm", label: "Comentarios a DM", railLabel: "Comen­tarios a DM", icon: PaperPlaneTilt, group: "Operación SAC" },
+  { id: "automations", label: "Automatizaciones", railLabel: "Automa­tizaciones", icon: Lightning, group: "Operación SAC" },
   { id: "accounts", label: "Clientes", icon: Buildings, badge: "0", group: "Sistema" },
   { id: "automation-executions", label: "Ejecuciones", railLabel: "Ejecu­ciones", icon: ClockCounterClockwise, group: "Sistema" },
   { id: "users", label: "Usuarios", icon: UsersThree, group: "Sistema", adminOnly: true },
@@ -240,6 +243,7 @@ const VIEW_PERMISSIONS: Partial<Record<ViewId, Permission[]>> = {
   reports: ["metrics.read", "operation.use"],
   "ai-agent": ["operation.use"],
   "comment-dm": ["operation.use"],
+  automations: ["operation.use"],
   workflow: ["workflow.edit", "workflow.publish"],
   accounts: ["brands.manage", "metrics.read"],
   "automation-executions": ["automations.edit"],
@@ -296,6 +300,10 @@ const pageTitles: Record<ViewId, { title: string; description: string }> = {
   "comment-dm": {
     title: "Comentarios a DM",
     description: "La IA responde por mensaje privado a quien comenta las publicaciones elegidas",
+  },
+  automations: {
+    title: "Automatizaciones",
+    description: "Respuestas automáticas a los mensajes que dicen ciertas palabras, por marca",
   },
   accounts: {
     title: "Clientes",
@@ -585,7 +593,7 @@ export function App({ onSignOut, sessionActor }: {
     // Usuarios: los supervisores abren solo «Clientes por persona» (ocultar clientes a agentes y lectores).
     if (destination === "users" && navActor.role === "supervisor") return true;
     // Asistente IA: lo ajustan supervisores y admins (pedido del usuario, noviembre 2026).
-    if ((destination === "ai-agent" || destination === "comment-dm") && navActor.role === "supervisor") return true;
+    if ((destination === "ai-agent" || destination === "comment-dm" || destination === "automations") && navActor.role === "supervisor") return true;
     if (navigation.some((item) => item.id === destination && item.adminOnly)) return false;
     const required = VIEW_PERMISSIONS[destination];
     return !required || required.some((permission) => can(navActor, permission));
@@ -2901,7 +2909,12 @@ export function App({ onSignOut, sessionActor }: {
         ) : null}
         {view === "ai-agent" && canSeeView("ai-agent") ? (
           <div className="content-page">
-            <AiAgentView onToast={showPlatformToast} onOpenCommentDm={() => void navigateToView("comment-dm")} />
+            <AiAgentView onToast={showPlatformToast} onOpenCommentDm={() => void navigateToView("comment-dm")} onOpenAutomations={() => void navigateToView("automations")} />
+          </div>
+        ) : null}
+        {view === "automations" && canSeeView("automations") ? (
+          <div className="content-page">
+            <AutomationsView onToast={showPlatformToast} onOpenAssistant={() => void navigateToView("ai-agent")} />
           </div>
         ) : null}
         {view === "comment-dm" && canSeeView("comment-dm") ? (

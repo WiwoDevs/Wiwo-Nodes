@@ -378,4 +378,50 @@ describe("asistente IA por marca", () => {
     expect(response.statusCode).toBe(403);
     expect(response.json().error.code).toBe("AI_AGENT_SERVICE_ONLY");
   });
+
+  it("automatizaciones: responden lo que calza aunque el asistente esté apagado, y nunca lo delicado", async () => {
+    const { provider, calls } = agentProvider();
+    const app = await makeApp(provider);
+    const automation = { id: "auto-1", name: "Código promocional", active: true, surface: "dm", channels: ["instagram"], keywords: ["descuento"], action: "text", instruction: "", text: "¡Hola {nombre}! Tu código es PRUEBA10." };
+    // Un lector no edita automatizaciones.
+    const forbidden = await app.inject({ method: "PUT", url: "/api/brands/brand-01/automations", headers: headers("viewer"), payload: { automations: [automation] } });
+    expect(forbidden.statusCode).toBe(403);
+    const saved = await app.inject({ method: "PUT", url: "/api/brands/brand-01/automations", headers: headers("supervisor"), payload: { automations: [automation] } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.automations[0]).toMatchObject({ activeSince: expect.any(String), createdBy: "Usuario supervisor" });
+    // Guardar el Asistente IA no borra las automatizaciones.
+    await app.inject({ method: "PUT", url: "/api/brands/brand-01/ai-agent", headers: headers("supervisor"), payload: agentBody() });
+
+    const sent: Array<{ text: string; automationId?: string }> = [];
+    const runner = new AiAgentRunner({
+      repository: app.sacFlow.repository,
+      provider: () => provider,
+      canSend: () => true,
+      send: async (_interaction, text, options) => { sent.push({ text, automationId: options?.automationId }); return true; },
+    });
+    const match = await addCustomerMessage(app, "Hola, ¿tienen algún descuento?");
+    const other = await addCustomerMessage(app, "¿A qué hora abren?");
+    const delicate = await addCustomerMessage(app, "Quiero un descuento o hablo con una persona real");
+    const result = await runner.runOnce();
+    expect(result.automated).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ automationId: "auto-1", text: expect.stringContaining("PRUEBA10") });
+    expect(calls).toHaveLength(0);
+    expect((await app.sacFlow.repository.findInteraction(match.id))?.metricoolRef?.aiAgent).toMatchObject({ automationId: "auto-1", automationName: "Código promocional", repliedAt: expect.any(String) });
+    expect((await app.sacFlow.repository.findInteraction(other.id))?.metricoolRef?.aiAgent).toBeUndefined();
+    expect((await app.sacFlow.repository.findInteraction(delicate.id))?.metricoolRef?.aiAgent).toBeUndefined();
+
+    const listed = await app.inject({ method: "GET", url: "/api/automations", headers: headers("supervisor") });
+    const brand = listed.json().data.brands.find((item: { brandId: string }) => item.brandId === "brand-01");
+    expect(brand.automations[0].stats).toMatchObject({ sent: 1 });
+
+    // La ruta de respuesta acepta la automatización activa aunque el asistente esté apagado.
+    const reply = await app.inject({
+      method: "POST",
+      url: `/api/interactions/${encodeURIComponent(other.id)}/reply`,
+      headers: { ...headers("supervisor"), "idempotency-key": "auto-test" },
+      payload: { text: "x", mode: "send", approvedByHuman: false, aiAgent: true, aiAutomationId: "auto-1", expectedVersion: 1 },
+    });
+    expect(reply.json().error.code).toBe("AI_AGENT_SERVICE_ONLY");
+  });
 });

@@ -493,7 +493,7 @@ export interface ConversationMessage {
   /** Detalle propio de WhatsApp: tics, cita, reacciones, editado/borrado y quién envió. */
   whatsapp?: WhatsAppMessageDetail;
   /** Asistente IA: respondió (con su nombre), lo pasó a una persona (motivo) o, en modo práctica, qué habría respondido. */
-  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
+  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string; automationName?: string };
   /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
   respondedBy?: string;
   /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */

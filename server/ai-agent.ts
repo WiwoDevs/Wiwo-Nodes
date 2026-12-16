@@ -39,9 +39,10 @@ import { currentDateText } from "./brand-time.js";
 import { afterHoursText, businessMinutesBetween, hoursActive, hoursSummary, isOpenAt, setBrandHours } from "./business-hours.js";
 import { parsePromisedContact } from "./promised-contact.js";
 import { messageText, ruleText } from "./voice-transcript.js";
+import { automationInstruction, findAutomation } from "./automations.js";
 export { currentDateText } from "./brand-time.js";
 import type { SacFlowRepository } from "./repository-contract.js";
-import type { AgentDataField, Brand, BrandAiAgent, BrandAiAgentTiming, Channel, Interaction, Workflow } from "./types.js";
+import type { AgentDataField, Brand, BrandAiAgent, BrandAiAgentTiming, BrandAutomation, Channel, Interaction, Workflow } from "./types.js";
 
 export const AGENT_PROMPT_VERSION = "sac-agent-v1";
 /**
@@ -539,6 +540,32 @@ export function agentCandidates(
   return candidates.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
 }
 
+/**
+ * El asistente visto por las automatizaciones de mensajes directos: «encendido» desde la automatización
+ * más antigua, en sus redes, sin espera (responden en la siguiente pasada) y sin horario de atención.
+ */
+export function automationAgent(agent: BrandAiAgent): BrandAiAgent | undefined {
+  const dm = (agent.automations ?? []).filter((item) => item.active && item.surface === "dm" && item.activeSince);
+  if (!dm.length) return undefined;
+  return {
+    ...agent,
+    enabled: true,
+    enabledAt: dm.map((item) => item.activeSince!).sort()[0],
+    channels: [...new Set(dm.flatMap((item) => item.channels))],
+    timing: { generalMinMinutes: 0, generalMaxMinutes: 0, assignedFallbackMinutes: agent.timing?.assignedFallbackMinutes ?? 0 },
+    hours: undefined,
+  };
+}
+
+/** Respuestas de la IA (asistente o automatizaciones) en esta conversación en las últimas 24 h. */
+function aiRepliesIn(interaction: Interaction, brandInteractions: Interaction[]): number {
+  const key = conversationKey(interaction);
+  const since = Date.parse(interaction.createdAt) - MAX_AGE_MS;
+  return brandInteractions.filter((item) => conversationKey(item) === key
+    && item.metricoolRef?.aiAgent?.repliedAt
+    && Date.parse(item.metricoolRef.aiAgent.repliedAt) >= since).length;
+}
+
 export interface AgentRunnerOptions {
   repository: SacFlowRepository;
   provider: () => AiProvider | undefined;
@@ -551,7 +578,7 @@ export interface AgentRunnerOptions {
    * Envía por la ruta de respuesta (actor de servicio). Devuelve si salió. `notice`: es el aviso fijo
    * al pasar el caso al equipo (traspaso o pedido de datos), que puede salir aunque el caso sea delicado.
    */
-  send: (interaction: Interaction, text: string, options?: { notice?: boolean }) => Promise<boolean>;
+  send: (interaction: Interaction, text: string, options?: { notice?: boolean; automationId?: string }) => Promise<boolean>;
   log?: (event: string, detail: Record<string, unknown>) => void;
   now?: () => number;
 }
@@ -582,26 +609,49 @@ export class AiAgentRunner {
     await this.current?.catch(() => undefined);
   }
 
-  async runOnce(): Promise<{ replied: number; handedOff: number; practiced: number; afterHours: number }> {
-    if (this.running) return { replied: 0, handedOff: 0, practiced: 0, afterHours: 0 };
+  async runOnce(): Promise<{ replied: number; handedOff: number; practiced: number; afterHours: number; automated: number }> {
+    if (this.running) return { replied: 0, handedOff: 0, practiced: 0, afterHours: 0, automated: 0 };
     this.running = true;
-    const totals = { replied: 0, handedOff: 0, practiced: 0, afterHours: 0 };
+    const totals = { replied: 0, handedOff: 0, practiced: 0, afterHours: 0, automated: 0 };
     const work = (async () => {
       const saved = await this.options.repository.listBrandAiAgents();
       // Copia en memoria de los horarios (etiqueta «Fuera de horario» y tiempos en horario).
       setBrandHours(saved);
-      const agents = saved.filter((agent) => agent.enabled);
+      // Marcas con el asistente encendido o con alguna automatización de mensajes directos activa.
+      const agents = saved.filter((agent) => agent.enabled || automationAgent(agent));
       if (!agents.length) return;
       const provider = this.options.provider();
-      if (!provider) return;
       const store = await this.options.repository.snapshot();
       const now = this.options.now?.() ?? Date.now();
       for (const agent of agents) {
         const brand = store.brands.find((item) => item.id === agent.brandId);
         if (!brand || !brand.active || !brand.account.active) continue;
         const brandInteractions = store.interactions.filter((item) => item.brandId === brand.id);
+        // Primero las automatizaciones: responden en la siguiente pasada lo que dice sus palabras clave.
+        const automated = new Set<string>();
+        const viaAutomations = automationAgent(agent);
+        if (viaAutomations) {
+          for (const interaction of agentCandidates(viaAutomations, brandInteractions, now, store.workflow)) {
+            if (automated.size >= PER_BRAND_PER_RUN) break;
+            const automation = findAutomation(agent, interaction, "dm");
+            if (!automation || this.inFlight.has(interaction.id)) continue;
+            this.inFlight.add(interaction.id);
+            try {
+              const result = await this.handleAutomation({ brand, agent, automation, interaction, brandInteractions, workflow: store.workflow }, provider);
+              if (result !== "skipped") {
+                automated.add(interaction.id);
+                totals.automated += 1;
+              }
+            } catch (error) {
+              this.log("ai_automation_failed", { brandId: brand.id, code: error instanceof Error ? error.name : "unknown" });
+            } finally {
+              this.inFlight.delete(interaction.id);
+            }
+          }
+        }
+        if (!agent.enabled || !provider) continue;
         for (const interaction of agentCandidates(agent, brandInteractions, now, store.workflow).slice(0, PER_BRAND_PER_RUN)) {
-          if (this.inFlight.has(interaction.id)) continue;
+          if (automated.has(interaction.id) || this.inFlight.has(interaction.id)) continue;
           this.inFlight.add(interaction.id);
           try {
             const result = await this.handle({ brand, agent, interaction, brandInteractions, workflow: store.workflow }, provider);
@@ -620,7 +670,7 @@ export class AiAgentRunner {
     } finally {
       this.running = false;
     }
-    if (totals.replied || totals.handedOff || totals.practiced || totals.afterHours) this.log("ai_agent_run", totals);
+    if (totals.replied || totals.handedOff || totals.practiced || totals.afterHours || totals.automated) this.log("ai_agent_run", totals);
     return totals;
   }
 
@@ -691,6 +741,75 @@ export class AiAgentRunner {
       return "replied";
     }
     return this.handOff(interaction, agent, personaName, decision.reason, at, true, decision.notice, decision.askedData);
+  }
+
+  /**
+   * Una automatización responde un mensaje directo. Nunca lo delicado ni a quien pide una persona
+   * (queda para el asistente, si está encendido, o para el equipo). Si la IA no sabe qué responder:
+   * con el asistente encendido se lo deja a él; si no, pasa el caso al equipo sin avisar al cliente.
+   */
+  private async handleAutomation(
+    input: { brand: Brand; agent: BrandAiAgent; automation: BrandAutomation; interaction: Interaction; brandInteractions: Interaction[]; workflow: Workflow },
+    provider: AiProvider | undefined,
+  ): Promise<"replied" | "practiced" | "handedOff" | "skipped"> {
+    const { brand, agent, automation, interaction, brandInteractions, workflow } = input;
+    if (wantsHuman(ruleText(interaction), agent.handoff.keywords) || sensitiveForAgent(interaction, workflow) || isDelicateTheme(interaction)) return "skipped";
+    if (aiRepliesIn(interaction, brandInteractions) >= Math.max(1, agent.handoff.maxAiReplies)) return "skipped";
+    const at = new Date(this.options.now?.() ?? Date.now()).toISOString();
+    const personaName = agent.persona.name || brand.name;
+    const tag = { automationId: automation.id, automationName: automation.name };
+    let text: string;
+    if (automation.action === "text") {
+      text = fillName(automation.text.trim(), greetingName(interaction)).slice(0, 1_000);
+    } else {
+      if (!provider) return "skipped";
+      const instructed: BrandAiAgent = {
+        ...agent,
+        persona: { ...agent.persona, knowledge: [agent.persona.knowledge, automationInstruction(automation)].filter(Boolean).join("\n\n").slice(0, 12_000) },
+      };
+      const reply = await generateAgentReply({
+        brand,
+        agent: instructed,
+        message: messageText(interaction),
+        history: historyFor(interaction, brandInteractions),
+        answers: applicableApprovedAnswers(brand, interaction),
+        firstReply: aiRepliesIn(interaction, brandInteractions) === 0,
+        customerName: greetingName(interaction),
+        customerTexts: threadHistory(interaction, brandInteractions).filter((item) => item.direction === "inbound").map((item) => messageText(item)),
+      }, provider);
+      const problem = reply.requiereHumano || reply.sinRespuesta || reply.advertencias.length > 0;
+      if (problem) {
+        if (agent.enabled) return "skipped";
+        const reason = reply.advertencias[0] ?? (reply.motivo || "La IA no tenía una respuesta para esta automatización.");
+        if (!this.options.canSend(interaction)) {
+          await this.options.repository.updateMessageDetail(interaction.id, (item) => {
+            if (!item.metricoolRef || item.metricoolRef.aiAgent) return false;
+            item.metricoolRef.aiAgent = { practiceText: "(pasaría la conversación a una persona sin avisar)", personaName, handoffReason: `Automatización «${automation.name}»: ${reason}`.slice(0, 300), ...tag };
+            return true;
+          });
+          return "practiced";
+        }
+        return this.handOff(interaction, agent, personaName, `Automatización «${automation.name}»: ${reason}`, at, false);
+      }
+      text = reply.texto;
+    }
+    if (!this.options.canSend(interaction)) {
+      await this.options.repository.updateMessageDetail(interaction.id, (item) => {
+        if (!item.metricoolRef || item.metricoolRef.aiAgent) return false;
+        item.metricoolRef.aiAgent = { practiceText: text, personaName, ...tag };
+        return true;
+      });
+      return "practiced";
+    }
+    const sent = await this.options.send(interaction, text, { automationId: automation.id });
+    if (!sent) return this.handOff(interaction, agent, personaName, `Automatización «${automation.name}»: no se pudo enviar la respuesta.`, at, false);
+    await this.options.repository.updateMessageDetail(interaction.id, (item) => {
+      if (!item.metricoolRef) item.metricoolRef = {};
+      item.metricoolRef.aiAgent = { ...item.metricoolRef.aiAgent, repliedAt: at, personaName, ...tag };
+      return true;
+    });
+    this.log("ai_automation_replied", { brandId: brand.id, action: automation.action });
+    return "replied";
   }
 
   /**
