@@ -822,7 +822,7 @@ export interface ConversationMessage {
     sentBy?: string;
   };
   /** Asistente IA: respondió (con su nombre), lo pasó a una persona (motivo) o, en modo práctica, qué habría respondido. */
-  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
+  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string; automationName?: string };
   /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
   respondedBy?: string;
   /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */
@@ -1128,8 +1128,38 @@ export interface BrandAiAgent {
   hours?: BrandBusinessHours;
   /** Respuesta privada (DM) a comentarios de posts elegidos, por WiWO Talk. */
   commentDm?: CommentDmConfig;
+  /** Automatizaciones por palabras clave (Operación SAC → Automatizaciones; server/automations.ts). */
+  automations?: BrandAutomation[];
   updatedBy?: string;
   updatedAt?: string;
+}
+
+/**
+ * Automatización por palabras clave (pedido del usuario, diciembre 2026, inspirada en Vistasocial):
+ * cuando un mensaje directo o un comentario dice alguna palabra clave, responde sola con IA (siguiendo
+ * una instrucción) o con un texto fijo. Usa la personalidad y el conocimiento del Asistente IA de la
+ * marca; lo delicado y quien pide una persona nunca se responden por automatización.
+ */
+export interface BrandAutomation {
+  id: string;
+  name: string;
+  active: boolean;
+  /** Desde cuándo está activa: nunca responde mensajes anteriores. */
+  activeSince?: string;
+  /** Mensajes directos, o comentarios respondidos por privado (WiWO Talk). */
+  surface: "dm" | "comment";
+  channels: Channel[];
+  /** Responde si el mensaje dice alguna; vacío = cualquier mensaje. */
+  keywords: string[];
+  action: "ai" | "text";
+  /** Para «ai»: qué debe hacer la IA (rol, propósito, datos que pide…). */
+  instruction: string;
+  /** Para «text»: el texto fijo ({nombre} = nombre del cliente). */
+  text: string;
+  createdAt: string;
+  createdBy?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 /**
@@ -1261,9 +1291,15 @@ export interface InteractionAiAgentState {
     /** Cuándo se enviaron los correos del vencimiento (una sola vez). */
     emailedAt?: string;
   };
+  /** La respondió una automatización (Operación SAC → Automatizaciones). */
+  automationId?: string;
+  automationName?: string;
   /** Respuesta privada (DM) a este comentario por WiWO Talk. */
   commentDm?: {
     at: string;
+    /** La respuesta privada salió por una automatización. */
+    automationId?: string;
+    automationName?: string;
     /** Lo que se dejó para enviar (o lo que habría enviado en modo práctica). */
     text?: string;
     practice?: boolean;

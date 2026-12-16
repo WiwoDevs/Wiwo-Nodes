@@ -17,6 +17,7 @@ import { CriticalAlerts } from "./critical-alerts.js";
 import { createWhisperTranscriber, TranscriptionRunner, type Transcriber } from "./transcription.js";
 import { buildInteractionsWorkbook, buildMentionsWorkbook } from "./excel-export.js";
 import { buildAutomationCounts } from "./automation-counts.js";
+import { automationStats } from "./automations.js";
 import { buildBrandMentions, mentionPersonKey, isStoryMention, type MentionProfile } from "./brand-mentions.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
@@ -68,6 +69,7 @@ import {
   brandAiAgentSchema,
   brandAiAgentPreviewSchema,
   brandAiAgentImproveSchema,
+  brandAutomationsSchema,
   brandAiAgentLearnSchema,
   brandAiAgentPersonaSchema,
   commentDmSuggestSchema,
@@ -4135,6 +4137,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
               ...(item.metricoolRef.aiAgent.repliedAt ? { repliedBy: item.metricoolRef.aiAgent.personaName || "Asistente IA" } : {}),
               ...(item.metricoolRef.aiAgent.handoffReason ? { handoffReason: item.metricoolRef.aiAgent.handoffReason } : {}),
               ...(item.metricoolRef.aiAgent.practiceText ? { practiceText: item.metricoolRef.aiAgent.practiceText } : {}),
+              ...(item.metricoolRef.aiAgent.automationName ? { automationName: item.metricoolRef.aiAgent.automationName } : {}),
             },
           } : {}),
           ...(item.metricoolRef?.whatsapp ? {
@@ -4676,6 +4679,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       brandId: brand.id,
       // La lectura diaria del sitio la escribe solo el servidor: se conserva al guardar.
       ...(previous.siteKnowledge ? { siteKnowledge: previous.siteKnowledge } : {}),
+      // Las automatizaciones se guardan desde su propia pantalla (PUT …/automations).
+      ...(previous.automations ? { automations: previous.automations } : {}),
       // Desde que se enciende: nunca contesta mensajes anteriores.
       ...(body.enabled ? { enabledAt: previous.enabled && previous.enabledAt ? previous.enabledAt : at } : {}),
       // Igual para la respuesta privada a comentarios.
@@ -4896,6 +4901,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           approvedByHuman: false,
           aiAgent: true,
           ...(sendOptions?.notice ? { aiAgentNotice: true } : {}),
+          ...(sendOptions?.automationId ? { aiAutomationId: sendOptions.automationId } : {}),
           expectedVersion: current.version,
         },
       });
@@ -4981,6 +4987,87 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     log: (event, detail) => app.log.info({ event, ...detail }, event),
   });
   app.sacFlow.commentDm = commentDm;
+
+  /**
+   * Automatizaciones por palabras clave (Operación SAC → Automatizaciones, server/automations.ts):
+   * la lista por marca con cuántas veces respondió cada una, y guardar las de una marca.
+   */
+  app.get("/api/automations", async (request) => {
+    const actor = requireOperation(config, request);
+    const catalog = await repository.snapshotCatalog();
+    const brands = filterBrandsForActor(actor, catalog.brands)
+      .filter((brand) => brand.active && brand.account.active)
+      .filter((brand) => brand.account.channels.some((channel) => AGENT_CHANNELS.includes(channel)))
+      .sort((left, right) => left.name.localeCompare(right.name, "es"));
+    const [saved, connections, interactions] = await Promise.all([
+      repository.listBrandAiAgents(),
+      commentDm.list(),
+      repository.listInteractions(scopedInteractionFilters(actor, catalog.brands, {})),
+    ]);
+    const agents = new Map(saved.map((agent) => [agent.brandId, agent]));
+    const connected = new Set(connections.filter((item) => item.status === "active").map((item) => item.brandId));
+    const stats = automationStats(interactions);
+    return {
+      data: {
+        aiReady: aiProviderState.ready,
+        brands: brands.map((brand) => {
+          const automations = agents.get(brand.id)?.automations ?? [];
+          return {
+            brandId: brand.id,
+            brandName: brand.name,
+            channels: AGENT_CHANNELS.filter((channel) => brand.account.channels.includes(channel)),
+            aiAllowed: aiAllowedForBrand(brand.id),
+            sendsAllowed: brand.account.channels.some((channel) => channel !== "whatsapp" && AGENT_CHANNELS.includes(channel))
+              ? aiAgentCanSend()
+              : aiAgentCanSend({ channel: "whatsapp" }),
+            commentSendsAllowed: commentDmCanSend(),
+            commentDmConnected: connected.has(brand.id),
+            assistantEnabled: Boolean(agents.get(brand.id)?.enabled),
+            automations: automations.map((automation) => ({ ...automation, stats: stats.get(automation.id) ?? { sent: 0, practice: 0 } })),
+          };
+        }),
+      },
+      meta: { ...apiMeta(config), externalWrites: false },
+    };
+  });
+
+  app.put("/api/brands/:brandId/automations", async (request) => {
+    const actor = requireOperation(config, request);
+    const { brandId } = brandParamsSchema.parse(request.params);
+    const brand = await brandForAgent(actor, brandId);
+    const body = brandAutomationsSchema.parse(request.body);
+    const usesAi = body.automations.some((item) => item.active && item.action === "ai");
+    if (usesAi && !aiAllowedForBrand(brand.id)) {
+      throw new ApiError(409, "AI_BRAND_NOT_AUTHORIZED", "Este cliente no está autorizado para usar IA en el servidor (SAC_FLOW_AI_BRAND_IDS). Usa un texto fijo o pide que lo autoricen.");
+    }
+    if (usesAi && !aiProviderState.ready) throw new ApiError(409, "AI_DISABLED", "La IA no está configurada en el servidor. Usa un texto fijo.");
+    const ids = new Set<string>();
+    for (const item of body.automations) {
+      if (ids.has(item.id)) throw new ApiError(422, "AUTOMATION_DUPLICATED", "Hay dos automatizaciones con el mismo identificador.");
+      ids.add(item.id);
+    }
+    const previous = await agentFor(brand);
+    const before = new Map((previous.automations ?? []).map((item) => [item.id, item]));
+    const at = new Date().toISOString();
+    const editable = (item: { name: string; active: boolean; surface: string; channels: string[]; keywords: string[]; action: string; instruction: string; text: string }) =>
+      JSON.stringify([item.name, item.active, item.surface, item.channels, item.keywords, item.action, item.instruction, item.text]);
+    const automations = body.automations.map((item) => {
+      const old = before.get(item.id);
+      const changed = !old || editable(old) !== editable(item);
+      return {
+        ...item,
+        // Desde que se activa: nunca responde mensajes anteriores.
+        ...(item.active ? { activeSince: old?.active && old.activeSince ? old.activeSince : at } : {}),
+        createdAt: old?.createdAt ?? at,
+        ...(old?.createdBy || !old ? { createdBy: old?.createdBy ?? actor.displayName } : {}),
+        ...(changed ? { updatedAt: at, updatedBy: actor.displayName } : old?.updatedAt ? { updatedAt: old.updatedAt, updatedBy: old.updatedBy } : {}),
+      };
+    });
+    await repository.saveBrandAiAgent({ ...previous, brandId: brand.id, automations });
+    request.log.info({ event: "automations_saved", brandId: brand.id, count: automations.length, active: automations.filter((item) => item.active).length, by: actor.userId }, "Automatizaciones guardadas.");
+    return { data: { brandId: brand.id, automations }, meta: { ...apiMeta(config), externalWrites: false } };
+  });
+
   registerCommentDmRoutes(app, {
     service: commentDm,
     requireSupervisorForBrand: async (request, brandId) => {
@@ -5894,7 +5981,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         throw new ApiError(403, "AI_AGENT_SERVICE_ONLY", "Solo el asistente IA interno puede enviar como asistente.");
       }
       const agent = (await repository.listBrandAiAgents()).find((item) => item.brandId === interaction.brandId);
-      if (!agent?.enabled || interaction.type !== "dm" || !AGENT_CHANNELS.includes(interaction.channel) || !agent.channels.includes(interaction.channel)
+      // Una automatización activa de mensajes directos también puede enviar, aunque el asistente esté apagado.
+      const automation = body.aiAutomationId
+        ? (agent?.automations ?? []).find((item) => item.id === body.aiAutomationId && item.active && item.surface === "dm" && item.channels.includes(interaction.channel))
+        : undefined;
+      const allowed = Boolean(automation) || Boolean(agent?.enabled && agent.channels.includes(interaction.channel));
+      if (!agent || !allowed || interaction.type !== "dm" || !AGENT_CHANNELS.includes(interaction.channel)
         || !agentWhatsAppAllowed(interaction)) {
         throw new ApiError(409, "AI_AGENT_NOT_ENABLED", "El asistente IA no está encendido para esta conversación.");
       }

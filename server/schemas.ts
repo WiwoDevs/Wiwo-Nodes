@@ -351,6 +351,8 @@ export const replySchema = z.object({
    * datos). Puede salir aunque el caso sea delicado, y solo si el texto es exactamente uno de esos.
    */
   aiAgentNotice: z.boolean().default(false),
+  /** La envía una automatización (Operación SAC → Automatizaciones); solo con `aiAgent`. */
+  aiAutomationId: z.string().trim().min(1).max(60).optional(),
 }).strict().refine(
   // Sin adjunto el texto es obligatorio; con adjunto puede ir vacío (el archivo es el mensaje).
   (value) => value.text.length > 0 || Boolean(value.attachmentKey && value.mode === "send"),
@@ -578,6 +580,30 @@ export const brandAiAgentSchema = z.object({
       active: z.boolean().default(true),
     }).strict()).max(30).default([]),
   }).strict().optional(),
+}).strict();
+
+/** Automatizaciones por palabras clave de una marca (Operación SAC → Automatizaciones). */
+export const brandAutomationsSchema = z.object({
+  automations: z.array(z.object({
+    id: z.string().trim().min(1).max(60),
+    name: z.string().trim().min(1, "Ponle un nombre.").max(80),
+    active: z.boolean(),
+    surface: z.enum(["dm", "comment"]),
+    channels: z.array(z.enum(["instagram", "facebook", "whatsapp"])).min(1, "Elige al menos una red.").max(3)
+      .transform((channels) => [...new Set(channels)]),
+    keywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+    action: z.enum(["ai", "text"]),
+    instruction: z.string().trim().max(4_000).default(""),
+    text: z.string().trim().max(1_000).default(""),
+  }).strict()
+    .refine((item) => (item.action === "text" ? item.text.length > 0 : item.instruction.length > 0), {
+      message: "Escribe la instrucción para la IA o el texto que se envía.",
+      path: ["instruction"],
+    })
+    .refine((item) => item.surface === "dm" || !item.channels.includes("whatsapp"), {
+      message: "Los comentarios solo vienen de Instagram y Facebook.",
+      path: ["channels"],
+    })).max(30),
 }).strict();
 
 /** Probar el asistente con un mensaje de ejemplo (con la configuración aún sin guardar). */

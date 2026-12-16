@@ -244,7 +244,7 @@ type ApiConversationMessage = {
   contentContext?: InteractionContentContext;
   postContext?: InteractionPostContext;
   whatsapp?: WhatsAppMessageDetail;
-  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string };
+  aiAgent?: { repliedBy?: string; handoffReason?: string; practiceText?: string; automationName?: string };
   /** Persona del equipo que respondió a mano este mensaje del cliente desde wiwo.sac. */
   respondedBy?: string;
   voiceTranscript?: string;
@@ -2397,8 +2397,50 @@ export async function setTeamHiddenBrands(email: string, brandIds: string[]): Pr
 export type AiAgentChannel = "instagram" | "facebook" | "whatsapp";
 
 /** Asistente IA por marca (ver server/ai-agent.ts). */
+/** Automatización por palabras clave (Operación SAC → Automatizaciones; server/automations.ts). */
+export interface BrandAutomation {
+  id: string;
+  name: string;
+  active: boolean;
+  activeSince?: string;
+  surface: "dm" | "comment";
+  channels: AiAgentChannel[];
+  keywords: string[];
+  action: "ai" | "text";
+  instruction: string;
+  text: string;
+  createdAt?: string;
+  createdBy?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+export interface AutomationWithStats extends BrandAutomation {
+  stats: { sent: number; practice: number; lastAt?: string };
+}
+export interface AutomationsBrand {
+  brandId: string;
+  brandName: string;
+  channels: AiAgentChannel[];
+  aiAllowed: boolean;
+  sendsAllowed: boolean;
+  commentSendsAllowed: boolean;
+  commentDmConnected: boolean;
+  assistantEnabled: boolean;
+  automations: AutomationWithStats[];
+}
+export async function loadAutomations(): Promise<{ aiReady: boolean; brands: AutomationsBrand[] }> {
+  const response = await fetchJson<{ data: { aiReady: boolean; brands: AutomationsBrand[] } }>("/automations", { cache: "no-store" });
+  return response.data;
+}
+export async function saveBrandAutomations(brandId: string, automations: BrandAutomation[]): Promise<BrandAutomation[]> {
+  const payload = automations.map(({ id, name, active, surface, channels, keywords, action, instruction, text }) => ({ id, name, active, surface, channels, keywords, action, instruction, text }));
+  const response = await fetchJson<{ data: { automations: BrandAutomation[] } }>(`/brands/${encodeURIComponent(brandId)}/automations`, jsonInit("PUT", { automations: payload }));
+  return response.data.automations;
+}
+
 export interface BrandAiAgentConfig {
   brandId: string;
+  automations?: BrandAutomation[];
   enabled: boolean;
   enabledAt?: string;
   channels: Array<AiAgentChannel>;
@@ -2467,7 +2509,8 @@ export type AiAgentPreview =
   | { action: "handoff"; reason: string; text: string; draft?: string };
 
 function agentPayload(agent: BrandAiAgentConfig) {
-  const { brandId: _brandId, enabledAt: _enabledAt, updatedAt: _updatedAt, updatedBy: _updatedBy, siteKnowledge: _siteKnowledge, ...body } = agent;
+  // Las automatizaciones se guardan aparte (saveBrandAutomations).
+  const { brandId: _brandId, enabledAt: _enabledAt, updatedAt: _updatedAt, updatedBy: _updatedBy, siteKnowledge: _siteKnowledge, automations: _automations, ...body } = agent;
   if (body.commentDm) {
     const { enabledAt: _commentEnabledAt, ...commentDm } = body.commentDm;
     return { ...body, commentDm };
