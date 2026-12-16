@@ -30,6 +30,7 @@ import type {
   WorkflowVersion,
 } from "./types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
+import { isEmptyMentionProfile, type MentionProfile } from "./brand-mentions.js";
 import type { BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type { AccessRoleRecord } from "./permissions.js";
@@ -1118,6 +1119,17 @@ export class JsonRepository implements SacFlowRepository {
   async saveBrandAiAgent(agent: BrandAiAgent): Promise<void> {
     await this.mutate((store) => {
       store.aiAgents = [...(store.aiAgents ?? []).filter((item) => item.brandId !== agent.brandId), clone(agent)];
+    });
+  }
+
+  async listMentionProfiles(): Promise<MentionProfile[]> {
+    return this.exclusive(async () => clone((await this.readUnlocked()).mentionProfiles ?? []));
+  }
+
+  async saveMentionProfile(profile: MentionProfile): Promise<void> {
+    await this.mutate((store) => {
+      const rest = (store.mentionProfiles ?? []).filter((item) => item.personKey !== profile.personKey);
+      store.mentionProfiles = isEmptyMentionProfile(profile) ? rest : [...rest, clone(profile)];
     });
   }
 

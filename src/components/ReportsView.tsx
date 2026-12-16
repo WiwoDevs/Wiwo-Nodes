@@ -23,11 +23,14 @@ import { chileDayRange, chileMonth } from "../lib/chile-day";
 import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand } from "../types";
 import { BrandMultiPicker } from "./BrandMultiPicker";
 import { ManualRecordsDialog, type ManualRecordsBrandOption } from "./ManualRecordsDialog";
+import { MentionsReport } from "./MentionsReport";
 import { BusyOrb } from "./ThinkingOrb";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 type ReportsViewProps = {
   canExport: boolean;
+  /** Marcar influencers y anotar seguidores en Menciones (permiso «Ver métricas»). */
+  canEditMentions?: boolean;
   /** Permiso "Cargar registros manuales": subir el Excel BD SAC de TikTok y LinkedIn. */
   canImportRecords?: boolean;
   /** Marcas visibles a las que se les puede cargar el Excel. */
@@ -234,9 +237,19 @@ function coverageTone(pct: number): string {
 }
 
 const REPORT_BRANDS_KEY = "wiwo-nodes-reports-brands";
+const REPORT_TAB_KEY = "wiwo-nodes-reports-tab";
 
-export function ReportsView({ canExport, canImportRecords = false, importBrands = [], inboxSync, onToast }: ReportsViewProps) {
+export function ReportsView({ canExport, canEditMentions = false, canImportRecords = false, importBrands = [], inboxSync, onToast }: ReportsViewProps) {
   const [importOpen, setImportOpen] = useState(false);
+  // Informe SAC o Menciones (pedido del usuario, diciembre 2026); se recuerda por navegador.
+  const [tab, setTab] = useState<"sac" | "menciones">(() => {
+    try { return window.localStorage.getItem(REPORT_TAB_KEY) === "menciones" ? "menciones" : "sac"; } catch { return "sac"; }
+  });
+  const chooseTab = (next: "sac" | "menciones") => {
+    setTab(next);
+    try { window.localStorage.setItem(REPORT_TAB_KEY, next); } catch { /* sin almacenamiento */ }
+  };
+  const [mentionsReload, setMentionsReload] = useState(0);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "casos", desc: true });
   const months = useMemo(() => recentMonths(), []);
   const [month, setMonth] = useState(months[1]?.value ?? months[0]!.value);
@@ -363,7 +376,9 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
         <div className="view-header__copy">
           <h1 id="reports-title" className="view-header__title">Reportes</h1>
           <p className="view-header__description">
-            Las cifras del informe SAC de cada marca: casos, respuestas, motivos y tono del mes, con lo que hay que revisar antes de presentar.
+            {tab === "menciones"
+              ? "Quién mencionó a cada marca en una historia, cuántas veces y cuándo."
+              : "Las cifras del informe SAC de cada marca: casos, respuestas, motivos y tono del mes, con lo que hay que revisar antes de presentar."}
           </p>
         </div>
         <div className="view-header__actions reports-controls">
@@ -373,7 +388,7 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
               {months.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label className="filter-field">
+          {tab === "sac" ? <label className="filter-field">
             <span className="filter-field__label">
               Volumen{" "}
               <HoverTip
@@ -389,16 +404,16 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
               <option value="gestionado">Gestionado</option>
               <option value="bruto">Bruto</option>
             </select>
-          </label>
+          </label> : null}
           <div className="filter-field">
             <span className="filter-field__label">Cuentas</span>
             <BrandMultiPicker options={brandOptions} value={activeChoice} onChange={chooseBrands} />
           </div>
-          <button className="button button--secondary" type="button" onClick={() => void load()} disabled={loading}>
+          <button className="button button--secondary" type="button" onClick={() => { if (tab === "menciones") setMentionsReload((value) => value + 1); else void load(); }} disabled={loading}>
             {loading ? <BusyOrb /> : <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />}
             Recalcular
           </button>
-          {canImportRecords && importBrands.length ? (
+          {tab === "sac" && canImportRecords && importBrands.length ? (
             <button
               className="button button--secondary"
               type="button"
@@ -409,7 +424,7 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
               Cargar TikTok/LinkedIn
             </button>
           ) : null}
-          {canExport ? (
+          {tab === "sac" && canExport ? (
             <button className="button button--primary" type="button" onClick={() => void exportMonth(selected?.brandId)} disabled={!report || exporting}>
               <FileXls size={17} weight="bold" aria-hidden="true" />
               {exporting ? "Generando…" : selected ? "Excel de la marca" : activeChoice.length > 1 ? `Excel de ${activeChoice.length} cuentas` : activeChoice.length === 1 ? "Excel de la cuenta" : "Excel del mes"}
@@ -418,6 +433,21 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
         </div>
       </header>
 
+      <div className="cdm-segmented reports-tabs" role="tablist" aria-label="Qué reporte ver">
+        <button type="button" role="tab" aria-selected={tab === "sac"} className={tab === "sac" ? "is-active" : ""} onClick={() => chooseTab("sac")}>Informe SAC</button>
+        <button type="button" role="tab" aria-selected={tab === "menciones"} className={tab === "menciones" ? "is-active" : ""} onClick={() => chooseTab("menciones")}>Menciones</button>
+      </div>
+
+      {tab === "menciones" ? (
+        <MentionsReport
+          month={month}
+          brandIds={activeChoice}
+          reloadKey={mentionsReload}
+          canEdit={canEditMentions}
+          canExport={canExport}
+          onToast={onToast}
+        />
+      ) : <>
       {error ? <p className="reports-error" role="alert"><WarningCircle size={16} weight="fill" aria-hidden="true" />{error}</p> : null}
 
       {globalWarnings.length ? (
@@ -548,6 +578,7 @@ export function ReportsView({ canExport, canImportRecords = false, importBrands 
           </article>
         </>
       )}
+      </>}
 
       {importOpen ? (
         <ManualRecordsDialog

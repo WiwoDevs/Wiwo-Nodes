@@ -15,7 +15,8 @@ import { PostImageRecovery } from "./post-image-recovery.js";
 import { createSmtpMailer, PromisedContactAlerts, type Mailer } from "./promised-contact-alerts.js";
 import { CriticalAlerts } from "./critical-alerts.js";
 import { createWhisperTranscriber, TranscriptionRunner, type Transcriber } from "./transcription.js";
-import { buildInteractionsWorkbook } from "./excel-export.js";
+import { buildInteractionsWorkbook, buildMentionsWorkbook } from "./excel-export.js";
+import { buildBrandMentions, mentionPersonKey, isStoryMention, type MentionProfile } from "./brand-mentions.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
   buildManualRecords,
@@ -106,6 +107,8 @@ import {
   workflowRunSchema,
   workflowUpdateSchema,
   sacMonthlyReportQuerySchema,
+  brandMentionsQuerySchema,
+  mentionProfileSchema,
   aiAgreementQuerySchema,
   aiDraftBodySchema,
   clientErrorSchema,
@@ -4212,6 +4215,76 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       data: { ...period, volumen: query.volumen, brands: reports, warnings, generatedAt: new Date().toISOString() },
       meta: apiMeta(config),
     };
+  });
+
+  /**
+   * Menciones e influencers por marca (Reportes → Menciones): quién mencionó a cada marca en una
+   * historia en el mes, cuántas veces y cuándo, con la marca manual de influencer. Solo lectura de
+   * lo que ya trajo Metricool; nunca escribe en Metricool.
+   */
+  const mentionsFor = async (actor: ActorContext, month: string, rawBrandIds: string | undefined, itemsPerPerson?: number) => {
+    const period = monthPeriod(month);
+    const snapshot = await repository.snapshotCatalog();
+    const chosen = rawBrandIds
+      ? [...new Set(rawBrandIds.split(",").map((id) => id.trim()).filter(Boolean))].slice(0, 200)
+      : [];
+    for (const brandId of chosen) assertRequestedAccess(actor, snapshot.brands, { brandId });
+    const visible = filterBrandsForActor(actor, snapshot.brands).filter((brand) => brand.active && brand.account.active);
+    const brands = chosen.length ? visible.filter((brand) => chosen.includes(brand.id)) : visible;
+    const [interactions, profiles] = await Promise.all([
+      repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {})),
+      repository.listMentionProfiles(),
+    ]);
+    const report = buildBrandMentions(brands, interactions, { from: period.from, to: period.to, profiles, itemsPerPerson });
+    return { period, brands, report, chosen };
+  };
+
+  app.get("/api/reports/mentions", async (request) => {
+    const actor = requireMetricsOrOperation(config, request);
+    const query = brandMentionsQuerySchema.parse(request.query);
+    const { period, report } = await mentionsFor(actor, query.month, query.brandIds);
+    return {
+      data: { month: period.month, label: period.label, ...report, generatedAt: new Date().toISOString() },
+      meta: { ...apiMeta(config), source: "metricool_story_mentions", followersFromProvider: false },
+    };
+  });
+
+  app.get("/api/reports/mentions/export", async (request, reply) => {
+    const actor = requirePermission(config, request, "export.xlsx");
+    const query = brandMentionsQuerySchema.parse(request.query);
+    const { period, brands, report, chosen } = await mentionsFor(actor, query.month, query.brandIds, Number.POSITIVE_INFINITY);
+    const workbook = await buildMentionsWorkbook(report, period.label, new Map(brands.map((brand) => [brand.id, brand.name])));
+    const label = chosen.length === 1 ? `-${chosen[0]}` : chosen.length ? `-${chosen.length}-cuentas` : "";
+    return reply
+      .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+      .header("Content-Disposition", `attachment; filename="menciones${label}-${period.month}.xlsx"`)
+      .header("Cache-Control", "no-store")
+      .send(workbook);
+  });
+
+  /**
+   * Marca manual de quien menciona (influencer, seguidores, nota). Solo para personas que mencionan
+   * a alguna marca que quien edita puede ver; la tabla guarda solo la clave, nunca el usuario.
+   */
+  app.put("/api/reports/mentions/profiles", async (request) => {
+    const actor = requirePermission(config, request, "metrics.read");
+    const body = mentionProfileSchema.parse(request.body);
+    const snapshot = await repository.snapshotCatalog();
+    const visible = new Set(filterBrandsForActor(actor, snapshot.brands).map((brand) => brand.id));
+    const interactions = await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {}));
+    const known = interactions.some((item) => visible.has(item.brandId) && isStoryMention(item) && mentionPersonKey(item) === body.personKey);
+    if (!known) throw new ApiError(404, "MENTION_PERSON_NOT_FOUND", "No encontramos a esa persona entre las menciones de tus cuentas.");
+    const profile: MentionProfile = {
+      personKey: body.personKey,
+      influencer: body.influencer,
+      ...(typeof body.followers === "number" ? { followers: body.followers } : {}),
+      ...(body.note ? { note: body.note } : {}),
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor.email ?? actor.displayName,
+    };
+    await repository.saveMentionProfile(profile);
+    request.log.info({ event: "mention_profile_saved", influencer: profile.influencer, hasFollowers: profile.followers !== undefined }, "Marca de influencer guardada.");
+    return { data: profile, meta: { ...apiMeta(config), externalWrites: false } };
   });
 
   /**

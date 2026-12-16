@@ -243,6 +243,51 @@ export function createDemoStore(reference = new Date()): DataStore {
     }),
   );
 
+  // Menciones en historias ficticias (Reportes → Menciones): Metricool las entrega como un DM con
+  // contenido `story_mention`. Quedan resueltas para no sumar trabajo pendiente a la demo, y fuera
+  // de brand-01, que las pruebas usan para revisar alcance y conteos por marca. Son 13 DMs de
+  // Instagram más en la semilla (las pruebas de totales lo cuentan).
+  const DEMO_MENTIONS: Array<[person: number, brand: number, daysAgo: number]> = [
+    [1, 1, 1], [1, 1, 6], [1, 2, 12], [1, 1, 33], [2, 1, 2], [2, 3, 20], [3, 2, 3],
+    [3, 2, 9], [3, 2, 15], [4, 4, 4], [5, 1, 8], [5, 5, 40], [6, 3, 26],
+  ];
+  DEMO_MENTIONS.forEach(([person, brandIndex, daysAgo], index) => {
+    const brand = brands[brandIndex]!;
+    const createdAt = isoMinutesAgo(reference, daysAgo * 24 * 60 + 90 + index * 7);
+    interactions.push({
+      id: `interaction-mention-${String(index + 1).padStart(2, "0")}`,
+      externalId: `demo-mention-${brand.account.id}-${index + 1}`,
+      brandId: brand.id,
+      accountId: brand.account.id,
+      channel: "instagram",
+      type: "dm",
+      direction: "inbound",
+      customerName: `Creadora Demo ${person}`,
+      customerHandle: `@creadora_demo_${person}`,
+      text: "Mención en una historia",
+      category: "sin_clasificar",
+      sentiment: "neutral",
+      confidence: 0.55,
+      status: "resolved",
+      statusReason: {
+        code: "story_mention",
+        label: "Mención en una historia",
+        changedAt: createdAt,
+        changedBy: { userId: "system", displayName: "Demo" },
+      },
+      source: "demo",
+      version: 1,
+      createdAt,
+      updatedAt: createdAt,
+      internalNotes: [],
+      metricoolRef: {
+        conversationId: `demo-mention-conversation-${brand.id}-${person}`,
+        contentContext: { kind: "story_mention" },
+      },
+      audit: [{ id: randomUUID(), at: createdAt, action: "ingested", actor: "system", detail: "Mención ficticia del conjunto de demostración." }],
+    });
+  });
+
   const workflow = buildWorkflow(now);
   workflow.edges.forEach((edge) => {
     edge.connectorType = "smoothstep";

@@ -58,7 +58,8 @@ describe("JsonRepository", () => {
     const matches = await repository.listInteractions({ search: "ENVÍOS", channel: "instagram" });
     expect(matches).toHaveLength(20);
     const stats = await repository.stats();
-    expect(stats).toMatchObject({ total: 60, dms: 40, comments: 20 });
+    // Incluye las 13 menciones en historias de la demo (DMs).
+    expect(stats).toMatchObject({ total: 73, dms: 53, comments: 20 });
     expect(stats.byBrand).toHaveLength(20);
   });
 

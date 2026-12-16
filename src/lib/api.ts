@@ -1,6 +1,7 @@
 import { formatMinutes } from "./duration";
 import type {
   BrandAccount,
+  BrandMentionsReport,
   BrandAdminInput,
   BrandPerformance,
   AutomationSettings,
@@ -2255,6 +2256,40 @@ export async function loadSacMonthlyReport(month: string, volumen: "gestionado" 
   const query = new URLSearchParams({ month, volumen });
   const response = await fetchJson<{ data: SacMonthlyReport }>(`/reports/sac?${query}`, { cache: "no-store" });
   return response.data;
+}
+
+/** Menciones en historias del mes (Reportes → Menciones); opcional, solo algunas cuentas. */
+export async function loadBrandMentions(month: string, brandIds: string[] = []): Promise<BrandMentionsReport> {
+  const query = new URLSearchParams({ month });
+  if (brandIds.length) query.set("brandIds", brandIds.join(","));
+  const response = await fetchJson<{ data: BrandMentionsReport }>(`/reports/mentions?${query}`, { cache: "no-store" });
+  return response.data;
+}
+
+/** Marca manual de quien menciona: influencer, seguidores anotados y nota. */
+export async function saveMentionProfile(input: { personKey: string; influencer: boolean; followers?: number | null; note?: string }): Promise<void> {
+  const response = await fetch(`${API_BASE}/reports/mentions/profiles`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
+/** Excel de menciones del mes (personas, cada mención y resumen por marca). */
+export async function downloadMentionsExport(month: string, brandIds: string[] = []): Promise<void> {
+  const query = new URLSearchParams({ month });
+  if (brandIds.length) query.set("brandIds", brandIds.join(","));
+  const response = await fetch(`${API_BASE}/reports/mentions/export?${query}`);
+  if (!response.ok) await throwApiError(response);
+  const blob = await response.blob();
+  const serverName = (response.headers.get("content-disposition") ?? "").match(/filename="([^"]+)"/)?.[1];
+  const href = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = href;
+  anchor.download = serverName ?? `menciones-${month}.xlsx`;
+  anchor.click();
+  URL.revokeObjectURL(href);
 }
 
 /** Descarga el Excel de interacciones; acepta período (ISO) y marca. */

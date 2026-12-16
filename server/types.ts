@@ -966,6 +966,8 @@ export interface DataStore {
   aiAgents?: BrandAiAgent[];
   /** Solo JSON local; en PostgreSQL vive en la tabla `comment_dm_connections`. */
   commentDmConnections?: CommentDmConnection[];
+  /** Solo JSON local; en PostgreSQL vive en la tabla `mention_profiles` (Reportes → Menciones). */
+  mentionProfiles?: import("./brand-mentions.js").MentionProfile[];
   /** Solo JSON local; en PostgreSQL vive en la tabla `whatsapp_delivery_options`. */
   whatsappDeliveryOptions?: Array<{ deliveryId: string; options: import("./whatsapp/media.js").WhatsAppDeliveryOptions }>;
 }

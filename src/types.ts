@@ -639,6 +639,36 @@ export interface SacMonthlyReport {
   generatedAt: string;
 }
 
+/** Reportes → Menciones: quien mencionó a la marca en una historia (GET /api/reports/mentions). */
+export interface BrandMentionPerson {
+  personKey: string;
+  name: string;
+  handle: string;
+  channel: SocialPlatform;
+  avatarUrl?: string;
+  count: number;
+  firstAt: string;
+  lastAt: string;
+  historicCount: number;
+  historicFirstAt: string;
+  brands: Array<{ brandId: string; brandName: string; count: number }>;
+  influencer: boolean;
+  followers?: number;
+  note?: string;
+  mentions: Array<{ id: string; at: string; brandId: string; channel: SocialPlatform; storyUrl?: string }>;
+}
+
+export interface BrandMentionsReport {
+  month: string;
+  label: string;
+  from: string;
+  to: string;
+  totals: { mentions: number; people: number; influencers: number; recurring: number };
+  byBrand: Array<{ brandId: string; brandName: string; mentions: number; people: number }>;
+  people: BrandMentionPerson[];
+  generatedAt: string;
+}
+
 export interface InboxSyncStatus {
   enabled: boolean;
   intervalMinutes: number;

@@ -60,6 +60,20 @@ export const sacMonthlyReportQuerySchema = z.object({
   volumen: z.enum(["gestionado", "bruto"]).default("gestionado"),
 }).strict();
 
+/** Reportes → Menciones: mes y, opcional, cuentas separadas por coma. */
+export const brandMentionsQuerySchema = z.object({
+  month: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Usa el formato AAAA-MM."),
+  brandIds: z.string().trim().max(5000).optional(),
+}).strict();
+
+/** Marca manual de quien menciona: influencer, seguidores anotados a mano y una nota corta. */
+export const mentionProfileSchema = z.object({
+  personKey: z.string().trim().regex(/^[A-Za-z0-9_-]{16,64}$/, "Persona no válida."),
+  influencer: z.boolean(),
+  followers: z.number().int().min(0).max(2_000_000_000).nullable().optional(),
+  note: z.string().trim().max(200).optional(),
+}).strict();
+
 /** Error de la interfaz informado por el navegador (pantalla de recuperación). Sin datos de clientes. */
 export const clientErrorSchema = z.object({
   message: z.string().max(500),

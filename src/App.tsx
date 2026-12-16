@@ -2677,6 +2677,7 @@ export function App({ onSignOut, sessionActor }: {
           <div className="content-page">
             <ReportsView
               canExport={canExport}
+              canEditMentions={allowed("metrics.read")}
               canImportRecords={canImportRecords}
               importBrands={manualImportBrands}
               inboxSync={visibleData.inboxSync}

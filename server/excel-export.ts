@@ -161,3 +161,89 @@ export async function buildInteractionsWorkbook(
   const data = await workbook.xlsx.writeBuffer();
   return Buffer.from(data);
 }
+
+const CHANNEL_NAMES: Record<string, string> = { instagram: "Instagram", facebook: "Facebook" };
+
+/**
+ * Excel de menciones en historias (Reportes → Menciones): una hoja por persona y otra con cada
+ * mención. Mismo recorte que la vista (mes y cuentas elegidas, días de Chile).
+ */
+export async function buildMentionsWorkbook(
+  report: import("./brand-mentions.js").BrandMentionsReport,
+  label: string,
+  brandNames: Map<string, string>,
+): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "wiwo.sac";
+  workbook.created = new Date();
+  workbook.subject = `Menciones en historias · ${label}`;
+  const date = (value: string) => new Date(value);
+
+  const people = workbook.addWorksheet("Personas", { views: [{ state: "frozen", ySplit: 1 }] });
+  people.columns = [
+    { header: "Nombre", key: "name", width: 26 },
+    { header: "Usuario", key: "handle", width: 24 },
+    { header: "Red", key: "channel", width: 12 },
+    { header: "Marcas", key: "brands", width: 34 },
+    { header: `Menciones (${label})`, key: "count", width: 18 },
+    { header: "Primera del periodo", key: "firstAt", width: 20 },
+    { header: "Última", key: "lastAt", width: 20 },
+    { header: "Menciones en total", key: "historicCount", width: 18 },
+    { header: "Desde", key: "historicFirstAt", width: 20 },
+    { header: "Influencer", key: "influencer", width: 12 },
+    { header: "Seguidores (a mano)", key: "followers", width: 18 },
+    { header: "Nota", key: "note", width: 36 },
+  ];
+  styleHeader(people.getRow(1), ACCENT_FILL);
+  for (const person of report.people) {
+    people.addRow({
+      name: safeExcelText(person.name),
+      handle: safeExcelText(person.handle ? `@${person.handle}` : ""),
+      channel: CHANNEL_NAMES[person.channel] ?? person.channel,
+      brands: safeExcelText(person.brands.map((brand) => `${brand.brandName} (${brand.count})`).join(", ")),
+      count: person.count,
+      firstAt: date(person.firstAt),
+      lastAt: date(person.lastAt),
+      historicCount: person.historicCount,
+      historicFirstAt: date(person.historicFirstAt),
+      influencer: person.influencer ? "Sí" : "No",
+      followers: person.followers ?? "Sin dato",
+      note: safeExcelText(person.note),
+    });
+  }
+  for (const key of ["firstAt", "lastAt", "historicFirstAt"]) people.getColumn(key).numFmt = "dd-mm-yyyy hh:mm";
+
+  const items = workbook.addWorksheet("Menciones", { views: [{ state: "frozen", ySplit: 1 }] });
+  items.columns = [
+    { header: "Fecha", key: "at", width: 20 },
+    { header: "Marca", key: "brand", width: 26 },
+    { header: "Red", key: "channel", width: 12 },
+    { header: "Nombre", key: "name", width: 26 },
+    { header: "Usuario", key: "handle", width: 24 },
+    { header: "Influencer", key: "influencer", width: 12 },
+  ];
+  styleHeader(items.getRow(1), ACCENT_FILL);
+  const rows = report.people.flatMap((person) => person.mentions.map((item) => ({ person, item })))
+    .sort((left, right) => Date.parse(right.item.at) - Date.parse(left.item.at));
+  for (const { person, item } of rows) {
+    items.addRow({
+      at: date(item.at),
+      brand: safeExcelText(brandNames.get(item.brandId) ?? item.brandId),
+      channel: CHANNEL_NAMES[item.channel] ?? item.channel,
+      name: safeExcelText(person.name),
+      handle: safeExcelText(person.handle ? `@${person.handle}` : ""),
+      influencer: person.influencer ? "Sí" : "No",
+    });
+  }
+  items.getColumn("at").numFmt = "dd-mm-yyyy hh:mm";
+
+  const summary = workbook.addWorksheet("Resumen");
+  summary.columns = [{ header: "Marca", key: "brand", width: 30 }, { header: "Menciones", key: "mentions", width: 14 }, { header: "Personas", key: "people", width: 14 }];
+  styleHeader(summary.getRow(1));
+  for (const brand of report.byBrand) summary.addRow({ brand: safeExcelText(brand.brandName), mentions: brand.mentions, people: brand.people });
+  summary.addRow({});
+  summary.addRow({ brand: "Nota: Metricool solo entrega menciones en historias; no trae seguidores ni etiquetas en publicaciones. Los seguidores son los anotados por el equipo." });
+
+  const data = await workbook.xlsx.writeBuffer();
+  return Buffer.from(data);
+}
