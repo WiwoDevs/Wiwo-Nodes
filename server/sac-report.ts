@@ -15,6 +15,7 @@ import type { Brand, Channel, Interaction } from "./types.js";
 import { isImportedHistory, isLocallyDeleted } from "./types.js";
 import { santiagoDate } from "./figures.js";
 import { detectNoise } from "./noise-detection.js";
+import { hasTag, tagsOf, type TagReportRow } from "./case-tags.js";
 
 export interface SacReportOptions {
   /** Primer día del período, YYYY-MM-DD inclusive. */
@@ -34,6 +35,11 @@ export interface SacReportOptions {
    * Es una decisión editorial, no técnica, y por eso viaja en las opciones.
    */
   volumen?: "gestionado" | "bruto";
+  /**
+   * Solo los mensajes con esta etiqueta libre del equipo (`server/case-tags.ts`): todas las cifras
+   * del informe se calculan sobre ellos. La tabla `etiquetas` no se filtra.
+   */
+  etiqueta?: string;
 }
 
 export interface SacReportFigures {
@@ -74,6 +80,11 @@ export interface SacReportFigures {
    * (texto repetido, el mismo texto desde varias cuentas, solo etiquetas, spam promocional).
    */
   clasificacion: { manual: number; ia: number; reglas: number; spam: number };
+  /**
+   * Etiquetas libres que el equipo puso en los mensajes recibidos del período (todos, sin el
+   * filtro de `etiqueta` ni el de volumen): cuántos mensajes y cuántos casos SAC llevan cada una.
+   */
+  etiquetas: TagReportRow[];
 }
 
 /**
@@ -292,12 +303,14 @@ export function buildSacReport(
   const advertencias: string[] = [];
 
   // El historial antiguo de WhatsApp importado es contexto, no casos: no cambia meses ya informados.
-  const entrantes = interactions.filter((item) =>
+  const delPeriodo = interactions.filter((item) =>
     item.brandId === brand.id
     && item.direction === "inbound"
     && !isImportedHistory(item)
     && !isLocallyDeleted(item)
     && dentro(item, options.from, options.to));
+  const conEtiqueta = (item: Interaction) => !options.etiqueta || hasTag(item, options.etiqueta);
+  const entrantes = delPeriodo.filter(conEtiqueta);
 
   // Cuánto se decidió por reglas, a mano o con IA viaja en `clasificacion`: es una nota del
   // mes, no un problema de la marca, así que no se repite como advertencia en cada una.
@@ -311,6 +324,19 @@ export function buildSacReport(
 
   // Lo marcado (a mano o por IA) manda; lo demás se decide por reglas de contenido.
   const casos = entrantes.filter((item) => esCasoSac(item) && !esSpamPorReglas(item));
+
+  const conteoEtiquetas = new Map<string, TagReportRow>();
+  for (const item of delPeriodo) {
+    const caso = esCasoSac(item) && !esSpamPorReglas(item);
+    for (const etiqueta of tagsOf(item)) {
+      const fila = conteoEtiquetas.get(etiqueta) ?? { etiqueta, mensajes: 0, casosSac: 0 };
+      fila.mensajes += 1;
+      if (caso) fila.casosSac += 1;
+      conteoEtiquetas.set(etiqueta, fila);
+    }
+  }
+  const etiquetas = [...conteoEtiquetas.values()]
+    .sort((left, right) => right.mensajes - left.mensajes || left.etiqueta.localeCompare(right.etiqueta, "es"));
   const derivados = entrantes.filter((item) => item.sacTriage?.requiereDerivacion).length;
   const respondidos = casos.filter((item) => item.status === "replied").length;
 
@@ -390,7 +416,8 @@ export function buildSacReport(
       && item.direction === "inbound"
       && !isImportedHistory(item)
       && !isLocallyDeleted(item)
-      && dentro(item, options.previous!.from, options.previous!.to));
+      && dentro(item, options.previous!.from, options.previous!.to)
+      && conEtiqueta(item));
     const anterior = previos.filter(esCasoSac).length;
 
     // El inbox de Metricool solo conserva las conversaciones privadas recientes, así que un
@@ -456,6 +483,7 @@ export function buildSacReport(
     variacion,
     advertencias,
     clasificacion,
+    etiquetas,
   };
 }
 

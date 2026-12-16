@@ -105,6 +105,7 @@ import {
   updateInteractionStatus,
   commentLocalAction,
   setInteractionLevel,
+  setInteractionTags,
   type CommentLocalAction,
   validateCurrentWorkflow,
   saveWorkflowGraph,
@@ -1646,6 +1647,26 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
+  // Etiquetas libres del caso para Reportes: un guardado común, sin aviso de éxito ni sonido.
+  async function changeInteractionTags(detail: InteractionDetail, tags: string[]) {
+    if (isMutatingInteraction) return;
+    setMutatingInteraction(true);
+    try {
+      await setInteractionTags(detail.id, tags);
+      await syncInboxChanges();
+      setManualPostCommentsReloadToken((current) => current + 1);
+      if (selectedInteractionIdRef.current === detail.id) await refreshInteractionDetail(detail.id);
+    } catch (error) {
+      setToast({
+        tone: "warning",
+        title: "No se pudieron guardar las etiquetas",
+        detail: error instanceof Error ? error.message : "Revisa la API real.",
+      });
+    } finally {
+      setMutatingInteraction(false);
+    }
+  }
+
   async function runCommentLocalAction(interaction: Interaction, action: CommentLocalAction) {
     if (isMutatingInteraction || isRunning) return false;
     setMutatingInteraction(true);
@@ -2827,6 +2848,7 @@ export function App({ onSignOut, sessionActor }: {
               onResolve={resolveInteraction}
               onCommentAction={allowed("inbox.triage") ? runCommentLocalAction : undefined}
               onChangeLevel={allowed("inbox.triage") ? changeInteractionLevel : undefined}
+              onChangeTags={allowed("inbox.triage") ? changeInteractionTags : undefined}
               onEscalate={escalateInteraction}
               onChangeAssignment={changeInteractionAssignment}
               onDraftDirtyChange={setManualDraftDirty}
@@ -2970,6 +2992,7 @@ export function App({ onSignOut, sessionActor }: {
           onEscalate={async (detail, reasonCode, reasonNote) => { await escalateInteraction(detail, reasonCode, reasonNote); }}
           onChangeAssignment={changeInteractionAssignment}
           onChangeLevel={allowed("inbox.triage") ? changeInteractionLevel : undefined}
+          onChangeTags={allowed("inbox.triage") ? changeInteractionTags : undefined}
           onAddInternalNote={addInternalNote}
           onSetTriage={setReportTriage}
           onNavigate={view === "interactions" ? openAdjacentCase : undefined}
