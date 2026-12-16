@@ -62,7 +62,7 @@ function surfaceChannels(brand: AutomationsBrand | undefined, surface: BrandAuto
   return surface === "comment" ? channels.filter((channel) => channel !== "whatsapp") : channels;
 }
 
-export function AutomationsView({ onToast, onOpenAssistant }: { onToast: (toast: Toast) => void; onOpenAssistant?: () => void }) {
+export function AutomationsView({ onToast }: { onToast: (toast: Toast) => void; onOpenAssistant?: () => void }) {
   const [data, setData] = useState<{ aiReady: boolean; brands: AutomationsBrand[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -192,9 +192,12 @@ export function AutomationsView({ onToast, onOpenAssistant }: { onToast: (toast:
           <button className="icon-button" type="button" onClick={() => void load()} disabled={loading} aria-label="Actualizar" title="Actualizar">
             {loading ? <BusyOrb /> : <ArrowClockwise size={18} aria-hidden="true" />}
           </button>
-          <button className="button button--primary" type="button" onClick={startNew} disabled={!brands.length || Boolean(draft)}>
-            <Plus size={16} weight="bold" aria-hidden="true" /> Nueva automatización
-          </button>
+          {/* Con la lista vacía, el botón vive solo en el aviso del centro (pedido del usuario, diciembre 2026). */}
+          {rows.length ? (
+            <button className="button button--primary" type="button" onClick={startNew} disabled={!brands.length || Boolean(draft)}>
+              <Plus size={16} weight="bold" aria-hidden="true" /> Nueva automatización
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -383,10 +386,6 @@ export function AutomationsView({ onToast, onOpenAssistant }: { onToast: (toast:
               </table>
             </div>
           )}
-          <footer className="panel__footer reports-footnote">
-            Si un mensaje calza con varias, responde la primera creada. Lo delicado y quien pide una persona quedan para el equipo.
-            {onOpenAssistant ? <> La personalidad y lo que puede contar se ajustan en <button type="button" className="text-button" onClick={onOpenAssistant}>Asistente IA</button>.</> : null}
-          </footer>
         </section>
       ) : null}
     </section>
