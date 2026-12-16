@@ -26,6 +26,7 @@ import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand, SacReportTagRow
 import { BrandMultiPicker } from "./BrandMultiPicker";
 import { ManualRecordsDialog, type ManualRecordsBrandOption } from "./ManualRecordsDialog";
 import { MentionsReport } from "./MentionsReport";
+import { AutomationReport } from "./AutomationReport";
 import { BusyOrb } from "./ThinkingOrb";
 import { ProfileAvatar } from "./ProfileAvatar";
 
@@ -243,11 +244,14 @@ const REPORT_TAB_KEY = "wiwo-nodes-reports-tab";
 
 export function ReportsView({ canExport, canEditMentions = false, canImportRecords = false, importBrands = [], inboxSync, onToast }: ReportsViewProps) {
   const [importOpen, setImportOpen] = useState(false);
-  // Informe SAC o Menciones (pedido del usuario, diciembre 2026); se recuerda por navegador.
-  const [tab, setTab] = useState<"sac" | "menciones">(() => {
-    try { return window.localStorage.getItem(REPORT_TAB_KEY) === "menciones" ? "menciones" : "sac"; } catch { return "sac"; }
+  // Informe SAC, Menciones o Automatización (pedidos del usuario, diciembre 2026); se recuerda por navegador.
+  const [tab, setTab] = useState<"sac" | "menciones" | "automatizacion">(() => {
+    try {
+      const saved = window.localStorage.getItem(REPORT_TAB_KEY);
+      return saved === "menciones" || saved === "automatizacion" ? saved : "sac";
+    } catch { return "sac"; }
   });
-  const chooseTab = (next: "sac" | "menciones") => {
+  const chooseTab = (next: "sac" | "menciones" | "automatizacion") => {
     setTab(next);
     try { window.localStorage.setItem(REPORT_TAB_KEY, next); } catch { /* sin almacenamiento */ }
   };
@@ -389,7 +393,9 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
         <div className="view-header__copy">
           <h1 id="reports-title" className="view-header__title">Reportes</h1>
           <p className="view-header__description">
-            {tab === "menciones"
+            {tab === "automatizacion"
+              ? "Cuántos mensajes salieron solos, sin que una persona los escribiera, por marca."
+              : tab === "menciones"
               ? "Quién mencionó a cada marca en una historia, cuántas veces y cuándo."
               : "Las cifras del informe SAC de cada marca: casos, respuestas, motivos y tono del mes, con lo que hay que revisar antes de presentar."}
           </p>
@@ -431,7 +437,7 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
             <span className="filter-field__label">Cuentas</span>
             <BrandMultiPicker options={brandOptions} value={activeChoice} onChange={chooseBrands} />
           </div>
-          <button className="button button--secondary" type="button" onClick={() => { if (tab === "menciones") setMentionsReload((value) => value + 1); else void load(); }} disabled={loading}>
+          <button className="button button--secondary" type="button" onClick={() => { if (tab !== "sac") setMentionsReload((value) => value + 1); else void load(); }} disabled={loading}>
             {loading ? <BusyOrb /> : <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />}
             Recalcular
           </button>
@@ -458,9 +464,12 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
       <div className="cdm-segmented reports-tabs" role="tablist" aria-label="Qué reporte ver">
         <button type="button" role="tab" aria-selected={tab === "sac"} className={tab === "sac" ? "is-active" : ""} onClick={() => chooseTab("sac")}>Informe SAC</button>
         <button type="button" role="tab" aria-selected={tab === "menciones"} className={tab === "menciones" ? "is-active" : ""} onClick={() => chooseTab("menciones")}>Menciones</button>
+        <button type="button" role="tab" aria-selected={tab === "automatizacion"} className={tab === "automatizacion" ? "is-active" : ""} onClick={() => chooseTab("automatizacion")}>Automatización</button>
       </div>
 
-      {tab === "menciones" ? (
+      {tab === "automatizacion" ? (
+        <AutomationReport month={month} brandIds={activeChoice} reloadKey={mentionsReload} />
+      ) : tab === "menciones" ? (
         <MentionsReport
           month={month}
           brandIds={activeChoice}

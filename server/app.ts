@@ -16,6 +16,7 @@ import { createSmtpMailer, PromisedContactAlerts, type Mailer } from "./promised
 import { CriticalAlerts } from "./critical-alerts.js";
 import { createWhisperTranscriber, TranscriptionRunner, type Transcriber } from "./transcription.js";
 import { buildInteractionsWorkbook, buildMentionsWorkbook } from "./excel-export.js";
+import { buildAutomationCounts } from "./automation-counts.js";
 import { buildBrandMentions, mentionPersonKey, isStoryMention, type MentionProfile } from "./brand-mentions.js";
 import { buildBrandWorkbookExport, inspectBrandWorkbook } from "./brand-workbook.js";
 import {
@@ -4253,6 +4254,33 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const report = buildBrandMentions(brands, interactions, { from: period.from, to: period.to, profiles, itemsPerPerson });
     return { period, brands, report, chosen };
   };
+
+  /**
+   * Contador de automatización (Reportes → Automatización): mensajes que salieron sin una persona,
+   * por marca y mes de Chile. Ver server/automation-counts.ts.
+   */
+  app.get("/api/reports/automation", async (request) => {
+    const actor = requireMetricsOrOperation(config, request);
+    const query = brandMentionsQuerySchema.parse(request.query);
+    const period = monthPeriod(query.month);
+    const snapshot = await repository.snapshotCatalog();
+    const chosen = query.brandIds
+      ? [...new Set(query.brandIds.split(",").map((id) => id.trim()).filter(Boolean))].slice(0, 200)
+      : [];
+    for (const brandId of chosen) assertRequestedAccess(actor, snapshot.brands, { brandId });
+    const visible = filterBrandsForActor(actor, snapshot.brands).filter((brand) => brand.active && brand.account.active);
+    const brands = chosen.length ? visible.filter((brand) => chosen.includes(brand.id)) : visible;
+    const brandIds = brands.map((brand) => brand.id);
+    const [interactions, deliveries] = await Promise.all([
+      repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {})),
+      repository.listReplyDeliveries({ brandIds }),
+    ]);
+    const counts = buildAutomationCounts(brands, interactions, deliveries, period);
+    return {
+      data: { month: period.month, label: period.label, ...counts, generatedAt: new Date().toISOString() },
+      meta: apiMeta(config),
+    };
+  });
 
   app.get("/api/reports/mentions", async (request) => {
     const actor = requireMetricsOrOperation(config, request);
