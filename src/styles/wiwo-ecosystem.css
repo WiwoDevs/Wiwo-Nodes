@@ -5115,3 +5115,32 @@ input[type="search"]::-ms-clear { display: none; }
 .account-filter__avatar--all { display: inline-grid; place-items: center; background: var(--neo-hover); color: var(--neo-muted-fg); border-radius: 50%; }
 /* Mensajes | Comentarios bajo el título, sobre la lista (la cuenta queda junto al título arriba). */
 .manual-inbox-sectionbar { display: flex; flex: 0 0 auto; align-items: center; margin: 0 0 10px; }
+
+/* «Mis cuentas (N)» en Mensajes y comentarios: cada fila de la lista unida dice de qué marca es
+   (foto pequeña y nombre), en tono neutro para no competir con la persona que escribió. */
+.manual-inbox-contact__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--neo-muted-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.manual-inbox-contact__brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manual-inbox-contact__brand-photo {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--neo-muted);
+  color: var(--neo-muted-fg);
+  font-size: 7px;
+  font-weight: 700;
+}
+.manual-inbox-contact__brand-photo .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; }
