@@ -58,6 +58,8 @@ export const integrationTotalsQuerySchema = z.object({
 export const sacMonthlyReportQuerySchema = z.object({
   month: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Usa el formato AAAA-MM."),
   volumen: z.enum(["gestionado", "bruto"]).default("gestionado"),
+  /** Solo los mensajes con esta etiqueta libre del equipo (`server/case-tags.ts`). */
+  etiqueta: z.string().trim().min(1).max(120).optional(),
 }).strict();
 
 /** Reportes → Menciones: mes y, opcional, cuentas separadas por coma. */
@@ -380,6 +382,11 @@ export const interactionStatusUpdateSchema = z.object({
 /** Nivel de un mensaje puesto a mano; `null` lo devuelve a la regla automática. */
 export const interactionLevelSchema = z.object({
   level: z.enum(["critical", "high", "normal"]).nullable(),
+}).strict();
+
+/** Etiquetas libres de un caso (`server/case-tags.ts`); la lista reemplaza a la anterior. */
+export const interactionTagsSchema = z.object({
+  tags: z.array(z.string().max(120)).max(30),
 }).strict();
 
 /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */

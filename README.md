@@ -113,6 +113,8 @@ Antes de presentar, la sección avisa de datos dudosos: mensajes sin clasificar,
 
 **Menciones (pestaña de Reportes):** quién mencionó a cada marca en una **historia** en el mes, cuántas veces, cuándo fue la primera y la última, y cuántas lleva en total. Metricool solo entrega las menciones en historias de Instagram y Facebook: no trae los seguidores de quien menciona ni las publicaciones donde etiquetan a la marca. Por eso quien ve Reportes (permiso *Ver métricas*) puede marcar a una persona como **influencer** y anotar a mano sus seguidores y una nota; la marca vale para esa persona en todas las marcas y la columna dice «Sin dato» cuando no hay seguidores. **Excel de menciones** (permiso *Exportar a Excel*) descarga personas, cada mención y el resumen por marca. Usa el mismo mes y las mismas cuentas elegidas, por día de Chile. Rutas en `docs/API_CONTRACT.md` (*Menciones e influencers*).
 
+**Etiquetas:** el equipo puede escribir etiquetas libres en cada caso («cambio de talla», «pedido atrasado», «influencer») desde el panel del caso o la barra del compositor de Mensajes directos, Comentarios y DM WhatsApp; al escribir se sugieren las que la marca ya usa. Las pone quien puede clasificar casos (agentes incluidos) y no cambian el estado del caso. Reportes muestra cuántos mensajes y casos del mes lleva cada etiqueta, y el filtro **Etiqueta** recalcula todas las cifras solo con esos mensajes. El Excel trae la columna *Etiquetas* y la hoja *Etiquetas* con el conteo por marca.
+
 **IA (opcional, apagada por defecto):** la clasificación con IA queda en modo sombra y todavía no cambia estas cifras; ver [Inteligencia artificial](#inteligencia-artificial).
 
 Notas para que los números sean confiables:

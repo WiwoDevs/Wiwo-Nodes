@@ -41,6 +41,7 @@ import { AiReplySuggestion } from "./AiReplySuggestion";
 import { categoryLabel } from "../lib/category-label";
 import { knowledgeExplain, reasonLines, riskLabel, routeSummary, topicLabel } from "../lib/protocol-explain";
 import { LevelSelect } from "./LevelSelect";
+import { CaseTags } from "./CaseTags";
 
 export interface InteractionDetailPanelProps {
   detail: InteractionDetail | null;
@@ -63,6 +64,8 @@ export interface InteractionDetailPanelProps {
   onChangeAssignment: (detail: InteractionDetail) => void | Promise<void>;
   /** Nivel a mano (Crítico, Alta, Normal; `null` = automático). */
   onChangeLevel?: (detail: InteractionDetail, level: InteractionLevel | null) => void | Promise<void>;
+  /** Etiquetas libres del caso para Reportes; sin él solo se muestran. */
+  onChangeTags?: (detail: InteractionDetail, tags: string[]) => void | Promise<void>;
   onAddInternalNote: (detail: InteractionDetail, text: string) => boolean | Promise<boolean>;
   /** Marca a mano si el mensaje cuenta como caso SAC en el reporte; `null` vuelve a lo automático. */
   onSetTriage?: (detail: InteractionDetail, esCasoSac: boolean | null, requiereDerivacion: boolean) => void | Promise<void>;
@@ -196,6 +199,7 @@ export function InteractionDetailPanel({
   onEscalate,
   onChangeAssignment,
   onChangeLevel,
+  onChangeTags,
   onAddInternalNote,
   onSetTriage,
   onNavigate,
@@ -539,9 +543,10 @@ export function InteractionDetailPanel({
             </button>
           </section>
 
-          {onChangeLevel && detail.direction === "inbound" ? (
+          {(onChangeLevel || onChangeTags || detail.tags?.length) && detail.direction === "inbound" ? (
             <section className="case-level-row">
-              <LevelSelect detail={detail} disabled={isSaving} onChange={(level) => void onChangeLevel(detail, level)} />
+              {onChangeLevel ? <LevelSelect detail={detail} disabled={isSaving} onChange={(level) => void onChangeLevel(detail, level)} /> : null}
+              <CaseTags detail={detail} disabled={isSaving} onChange={onChangeTags ? (tags) => onChangeTags(detail, tags) : undefined} />
             </section>
           ) : null}
 

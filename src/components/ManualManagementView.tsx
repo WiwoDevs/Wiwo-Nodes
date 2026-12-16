@@ -58,6 +58,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import type { CommentLocalAction } from "../lib/api";
 import { LevelSelect } from "./LevelSelect";
+import { CaseTags } from "./CaseTags";
 
 type ManualSurfaceId = "all" | `${SocialPlatform}:${InteractionKind}`;
 
@@ -291,6 +292,8 @@ export interface ManualManagementViewProps {
   };
   /** Nivel a mano del mensaje que se responde (Crítico, Alta, Normal; `null` = automático). */
   onChangeLevel?: (detail: InteractionDetail, level: InteractionLevel | null) => void | Promise<void>;
+  /** Etiquetas libres del mensaje que se responde, para Reportes. */
+  onChangeTags?: (detail: InteractionDetail, tags: string[]) => void | Promise<void>;
   /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */
   onCommentAction?: (interaction: Interaction, action: CommentLocalAction) => boolean | Promise<boolean>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
@@ -654,6 +657,7 @@ export function ManualManagementView({
   onResolve,
   onCommentAction,
   onChangeLevel,
+  onChangeTags,
   sectionSwitch,
   onEscalate,
   onChangeAssignment,
@@ -1984,6 +1988,12 @@ export function ManualManagementView({
                     ) : null}
 
                     <div className="manual-inbox-composer__actions">
+                      {/* Etiquetas para Reportes, a la izquierda de las acciones: la cabecera ya no tiene espacio. */}
+                      {visibleDetail.direction === "inbound" ? (
+                        <div className="manual-inbox-composer__tags">
+                          <CaseTags compact detail={visibleDetail} disabled={isSaving} onChange={onChangeTags ? (tags) => onChangeTags(visibleDetail, tags) : undefined} />
+                        </div>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => openStatusAction("escalated")}

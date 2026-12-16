@@ -361,6 +361,8 @@ export interface Interaction {
   afterHours?: { noticeAt?: string; practiceText?: string };
   /** Nivel puesto a mano por una persona del equipo (gana sobre la regla automática). */
   levelOverride?: { level: InteractionLevel; by: string; at: string };
+  /** Etiquetas libres que el equipo le puso al mensaje del cliente (para Reportes y el Excel). */
+  tags?: string[];
 }
 
 export interface ManualPostSummary {
@@ -618,6 +620,14 @@ export interface SacReportFigures {
   advertencias: string[];
   /** Quién decidió caso o ruido en cada mensaje del mes. */
   clasificacion?: { manual: number; ia: number; reglas: number; spam?: number };
+  /** Etiquetas libres del equipo en los mensajes del mes (sin el filtro de etiqueta). */
+  etiquetas?: SacReportTagRow[];
+}
+
+export interface SacReportTagRow {
+  etiqueta: string;
+  mensajes: number;
+  casosSac: number;
 }
 
 export interface SacReportBrand {
@@ -634,6 +644,10 @@ export interface SacMonthlyReport {
   to: string;
   previous: { from: string; to: string };
   volumen: "gestionado" | "bruto";
+  /** Etiqueta con la que se filtró el reporte, normalizada. */
+  etiqueta?: string;
+  /** Etiquetas del mes en todas las marcas visibles, para elegir el filtro. */
+  etiquetas?: SacReportTagRow[];
   brands: SacReportBrand[];
   warnings: string[];
   generatedAt: string;

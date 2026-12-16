@@ -16,11 +16,13 @@ import {
   Info,
   PresentationChart,
   ShareNetwork,
+  Tag,
+  X,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { downloadExport, initials, loadSacMonthlyReport } from "../lib/api";
 import { chileDayRange, chileMonth } from "../lib/chile-day";
-import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand } from "../types";
+import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand, SacReportTagRow } from "../types";
 import { BrandMultiPicker } from "./BrandMultiPicker";
 import { ManualRecordsDialog, type ManualRecordsBrandOption } from "./ManualRecordsDialog";
 import { MentionsReport } from "./MentionsReport";
@@ -254,6 +256,8 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
   const months = useMemo(() => recentMonths(), []);
   const [month, setMonth] = useState(months[1]?.value ?? months[0]!.value);
   const [volumen, setVolumen] = useState<"gestionado" | "bruto">("gestionado");
+  // Etiqueta libre del equipo («cambio de talla», «influencer»…); vacía = todos los mensajes.
+  const [etiqueta, setEtiqueta] = useState("");
   const [report, setReport] = useState<SacMonthlyReport | null>(null);
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -279,13 +283,13 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
     setLoading(true);
     setError(null);
     try {
-      setReport(await loadSacMonthlyReport(month, volumen));
+      setReport(await loadSacMonthlyReport(month, volumen, etiqueta || undefined));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo calcular el reporte.");
     } finally {
       setLoading(false);
     }
-  }, [month, volumen]);
+  }, [month, volumen, etiqueta]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -299,6 +303,15 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
     [activeChoice, report],
   );
   const withCases = useMemo(() => chosenBrands.filter((brand) => brand.figures.casosSac > 0), [chosenBrands]);
+  // Tabla de etiquetas del mes: de todas las marcas visibles o, con cuentas elegidas, de esas.
+  const tagRows = useMemo(
+    () => (activeChoice.length ? sumTagRows(chosenBrands.map((brand) => brand.figures.etiquetas ?? [])) : report?.etiquetas ?? []),
+    [activeChoice.length, chosenBrands, report],
+  );
+  const tagOptions = useMemo(() => {
+    const rows = report?.etiquetas ?? [];
+    return etiqueta && !rows.some((row) => row.etiqueta === etiqueta) ? [{ etiqueta, mensajes: 0, casosSac: 0 }, ...rows] : rows;
+  }, [etiqueta, report]);
   const brandOptions = useMemo(
     () => [...(report?.brands ?? [])]
       .sort((left, right) => right.figures.casosSac - left.figures.casosSac || left.brandName.localeCompare(right.brandName, "es"))
@@ -405,6 +418,15 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
               <option value="bruto">Bruto</option>
             </select>
           </label> : null}
+          {tab === "sac" && (tagOptions.length || etiqueta) ? (
+            <label className="filter-field">
+              <span className="filter-field__label">Etiqueta</span>
+              <select value={etiqueta} onChange={(event) => setEtiqueta(event.target.value)}>
+                <option value="">Todas</option>
+                {tagOptions.map((row) => <option key={row.etiqueta} value={row.etiqueta}>{`${row.etiqueta} (${formatCount(row.mensajes)})`}</option>)}
+              </select>
+            </label>
+          ) : null}
           <div className="filter-field">
             <span className="filter-field__label">Cuentas</span>
             <BrandMultiPicker options={brandOptions} value={activeChoice} onChange={chooseBrands} />
@@ -450,6 +472,16 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
       ) : <>
       {error ? <p className="reports-error" role="alert"><WarningCircle size={16} weight="fill" aria-hidden="true" />{error}</p> : null}
 
+      {etiqueta ? (
+        <p className="reports-tag-filter" role="status">
+          <Tag size={15} weight="bold" aria-hidden="true" />
+          <span>Cifras solo de los mensajes con la etiqueta <strong>«{etiqueta}»</strong>.</span>
+          <button className="text-button" type="button" onClick={() => setEtiqueta("")}>
+            <X size={13} weight="bold" aria-hidden="true" /> Quitar filtro
+          </button>
+        </p>
+      ) : null}
+
       {globalWarnings.length ? (
         <div className="reports-warnings" role="status">
           <WarningCircle size={18} weight="fill" aria-hidden="true" />
@@ -469,6 +501,7 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
           <div><dt>Respondidos y cobertura</dt><dd>Respondidos son los casos SAC con respuesta (el ruido no cuenta); «Mensajes respondidos» del Dashboard cuenta todo lo recibido que tiene respuesta, por eso puede ser mayor. Cobertura es respondidos ÷ casos: bajo 30 % se marca en rojo y bajo 60 % en ámbar.</dd></div>
           <div><dt>Quién decide caso o ruido</dt><dd>Primero, reglas automáticas por el contenido del mensaje. Una persona puede corregirlo desde el caso o en lote desde la Bandeja, y lo marcado a mano siempre manda.</dd></div>
           <div><dt>Volumen gestionado o bruto</dt><dd>Para motivos, tono y canales: gestionado cuenta solo los casos; bruto cuenta todo lo recibido.</dd></div>
+          <div><dt>Etiquetas</dt><dd>Palabras libres que el equipo pone en cada caso («cambio de talla», «pedido atrasado», «influencer»). La tabla cuenta los mensajes del mes con cada una y cuántos son casos SAC; el filtro Etiqueta recalcula todas las cifras solo con esos mensajes. En el Excel van en la columna Etiquetas y en la hoja Etiquetas.</dd></div>
           <div><dt>Avisos</dt><dd>Datos que conviene revisar antes de presentar, por ejemplo una sincronización atrasada o mensajes sin texto.</dd></div>
         </dl>
       </details>
@@ -576,6 +609,10 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
               </footer>
             ) : null}
           </article>
+
+          {tagRows.length ? (
+            <TagPanel rows={tagRows} label={report?.label ?? ""} active={etiqueta} onPick={(tag) => setEtiqueta(tag === etiqueta ? "" : tag)} />
+          ) : null}
         </>
       )}
       </>}
@@ -681,6 +718,55 @@ function BrandDetail({ brand, label, volumen, onBack }: { brand: SacReportBrand;
           </ul>
         </article>
       </div>
+      {figures.etiquetas?.length ? <TagPanel rows={figures.etiquetas} label={label} /> : null}
     </div>
+  );
+}
+
+function sumTagRows(lists: SacReportTagRow[][]): SacReportTagRow[] {
+  const totals = new Map<string, SacReportTagRow>();
+  for (const row of lists.flat()) {
+    const current = totals.get(row.etiqueta) ?? { etiqueta: row.etiqueta, mensajes: 0, casosSac: 0 };
+    current.mensajes += row.mensajes;
+    current.casosSac += row.casosSac;
+    totals.set(row.etiqueta, current);
+  }
+  return [...totals.values()].sort((left, right) => right.mensajes - left.mensajes || left.etiqueta.localeCompare(right.etiqueta, "es"));
+}
+
+/** Cuántos mensajes del mes llevan cada etiqueta del equipo; con `onPick`, un clic filtra el reporte. */
+function TagPanel({ rows, label, active, onPick }: { rows: SacReportTagRow[]; label: string; active?: string; onPick?: (tag: string) => void }) {
+  const max = Math.max(1, ...rows.map((row) => row.mensajes));
+  return (
+    <article className="panel reports-tags-panel">
+      <header className="panel__header">
+        <div>
+          <h3 className="panel__title">Etiquetas{label ? ` · ${label}` : ""}</h3>
+          <p className="panel__description">
+            Mensajes del mes con cada etiqueta del equipo y cuántos son casos SAC.{onPick ? " Elige una para ver el reporte solo con esos mensajes." : ""}
+          </p>
+        </div>
+      </header>
+      <ul className="reports-bars">
+        {rows.map((row) => {
+          const content = (
+            <>
+              <span>{row.etiqueta}</span>
+              <span className="reports-bars__track"><i style={{ width: `${Math.max(2, row.mensajes / max * 100)}%` }} /></span>
+              <strong>{formatCount(row.mensajes)} <small>{row.casosSac === 1 ? "1 caso" : `${formatCount(row.casosSac)} casos`}</small></strong>
+            </>
+          );
+          return (
+            <li key={row.etiqueta} className={active === row.etiqueta ? "is-active" : undefined}>
+              {onPick ? (
+                <button type="button" className="reports-tags-panel__pick" onClick={() => onPick(row.etiqueta)} aria-pressed={active === row.etiqueta}>
+                  {content}
+                </button>
+              ) : content}
+            </li>
+          );
+        })}
+      </ul>
+    </article>
   );
 }
