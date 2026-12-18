@@ -638,7 +638,8 @@ export interface SacReportBrand {
 }
 
 export interface SacMonthlyReport {
-  month: string;
+  /** Solo cuando el período es un mes calendario completo; ausente con un rango desde–hasta. */
+  month?: string;
   label: string;
   from: string;
   to: string;

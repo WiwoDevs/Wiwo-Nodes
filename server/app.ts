@@ -123,7 +123,7 @@ import {
   interactionTriageSchema,
   interactionBulkTriageSchema,
 } from "./schemas.js";
-import { buildSacReport, duplicateAccountGroups, esCasoSac, esMensajeGestionado, esTriajeManual, monthPeriod } from "./sac-report.js";
+import { buildSacReport, duplicateAccountGroups, esCasoSac, esMensajeGestionado, esTriajeManual, monthPeriod, reportPeriod } from "./sac-report.js";
 import { countTags, MAX_TAGS_PER_CASE, normalizeTags, sumTagCounts, tagsOf } from "./case-tags.js";
 import {
   brandPictureKey,
@@ -4191,13 +4191,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   /**
-   * Cifras del reporte SAC mensual de cada marca activa (las mismas que llena la plantilla
-   * del informe), con advertencias de datos para revisar antes de presentar. Solo lectura.
+   * Cifras del reporte SAC de cada marca activa en un mes o en un rango desde–hasta de días de
+   * Chile (las mismas que llena la plantilla del informe), con advertencias de datos para revisar antes de presentar. Solo lectura.
    */
   app.get("/api/reports/sac", async (request) => {
     const actor = requireMetricsOrOperation(config, request);
     const query = sacMonthlyReportQuerySchema.parse(request.query);
-    const period = monthPeriod(query.month);
+    // Un mes (el atajo) o un rango libre de días de Chile de hasta un año.
+    const { anterior, ...period } = reportPeriod(query);
     const snapshot = await repository.snapshotCatalog();
     const brands = filterBrandsForActor(actor, snapshot.brands).filter((brand) => brand.active && brand.account.active);
     const interactions = await repository.listInteractions(scopedInteractionFilters(actor, snapshot.brands, {}));
@@ -4210,6 +4211,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         to: period.to,
         previous: period.previous,
         label: period.label,
+        anterior,
         volumen: query.volumen,
         ...(query.etiqueta ? { etiqueta: query.etiqueta } : {}),
       }),
