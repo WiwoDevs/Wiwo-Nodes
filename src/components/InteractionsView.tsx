@@ -170,6 +170,11 @@ function responseLabel(status: InteractionStatus) {
   return "Sin responder";
 }
 
+/** Mención en historia, reacción o DM sin contenido que sigue abierto: no es trabajo. */
+function lowValueOpen(interaction: Interaction): boolean {
+  return Boolean(interaction.lowValue) && (interaction.status === "pending" || interaction.status === "needs_review");
+}
+
 function automationRouteLabel(interaction: Interaction): string | undefined {
   const route = interaction.automation?.effectiveRoute;
   if (!route) return undefined;
@@ -934,7 +939,7 @@ export function InteractionsView({
                         {deadline ? (
                           <small className={`inbox-feed__deadline${isExpired(interaction, now) ? " is-expired" : soon ? " is-soon" : ""}`}>{deadline}</small>
                         ) : !needsAction(interaction) ? (
-                          <small className="inbox-feed__status">{responseLabel(interaction.status)}</small>
+                          <small className="inbox-feed__status">{lowValueOpen(interaction) ? "No requiere respuesta" : responseLabel(interaction.status)}</small>
                         ) : null}
                       </span>
                       <CaretDown className="inbox-feed__caret" size={14} weight="bold" aria-hidden="true" />

@@ -11,7 +11,8 @@
  *   «30 días» de Clientes y la tabla Rendimiento por marca. Reportes es la excepción documentada:
  *   suma también la planilla, porque es el informe mensual completo de la marca.
  * - Abierto: entrante sin responder ni resolver (`new`, `pending`, `drafted`, `escalated`), sin
- *   importar el plazo. Lo pendiente «en plazo» (Inicio, Bandeja, menú, campana) se calcula en la web
+ *   importar el plazo. Las menciones en historias, reacciones y DMs sin contenido
+ *   (`server/low-value.ts`) siguen siendo recibidas pero nunca abiertas: no son trabajo. Lo pendiente «en plazo» (Inicio, Bandeja, menú, campana) se calcula en la web
  *   con `src/lib/work-counts.ts` sobre las mismas filas.
  * - Respondido: entrante con estado `replied` (lo respondió el equipo o la IA); resolver sin
  *   responder no cuenta como respondido.
@@ -20,6 +21,7 @@ import { CHANNELS, isImportedHistory, isLocallyDeleted } from "./types.js";
 import type { Brand, Channel, Interaction, InteractionFilters, InteractionStats } from "./types.js";
 import { median, summarizeResponseTimes } from "./response-time.js";
 import { brandHours, businessMinutesBetween } from "./business-hours.js";
+import { isLowValueDm } from "./low-value.js";
 
 export const OPEN_STATUSES: ReadonlySet<Interaction["status"]> = new Set(["new", "pending", "drafted", "escalated"]);
 
@@ -30,9 +32,11 @@ export function isReceivedMessage(
   return item.direction === "inbound" && item.source !== "planilla" && !isImportedHistory(item) && !isLocallyDeleted(item);
 }
 
-/** Recibido que sigue sin responder ni resolver (sin mirar el plazo). */
-export function isOpenReceived(item: Pick<Interaction, "direction" | "source" | "metricoolRef" | "status">): boolean {
-  return isReceivedMessage(item) && OPEN_STATUSES.has(item.status);
+/** Recibido que sigue sin responder ni resolver (sin mirar el plazo) y es trabajo. */
+export function isOpenReceived(
+  item: Pick<Interaction, "direction" | "source" | "metricoolRef" | "status" | "type" | "channel" | "text">,
+): boolean {
+  return isReceivedMessage(item) && OPEN_STATUSES.has(item.status) && !isLowValueDm(item);
 }
 
 /** Recibido que ya tiene respuesta (del equipo o de la IA). */

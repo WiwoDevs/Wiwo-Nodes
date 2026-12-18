@@ -79,6 +79,8 @@ export function buildNotifications(
     .filter((interaction) => interaction.direction === "inbound")
     .filter((interaction) => interaction.status !== "resolved")
     .filter((interaction) => interaction.noise?.origen !== "reglas")
+    // Menciones en historias, reacciones y DMs sin contenido no avisan: no son trabajo.
+    .filter((interaction) => !interaction.lowValue)
     .filter((interaction) => interaction.platform !== "whatsapp" || options.whatsappEnabled !== false)
     .filter((interaction) => !overdueIds.has(interaction.id))
     .map((interaction): NotificationItem => {
