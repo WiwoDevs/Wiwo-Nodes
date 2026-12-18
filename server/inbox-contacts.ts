@@ -5,6 +5,7 @@ import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPo
 import { PROMISE_OPEN_STATUSES } from "./promised-contact.js";
 import { arrivedAfterHours } from "./business-hours.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
+import { isLowValueDm } from "./low-value.js";
 import { criticalReasonOf, themeOf, type SmartTheme } from "./smart-display.js";
 import {
   isMetricoolContentUnavailable,
@@ -50,6 +51,8 @@ export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" 
   critical?: boolean;
   /** Palabra gatillo que lo hizo crítico (server/critical-triggers.ts). */
   criticalReason?: string;
+  /** Mención en historia, reacción o DM sin contenido: no es trabajo (server/low-value.ts). */
+  lowValue?: boolean;
   /** Nombre de la persona del equipo que envió la última respuesta manual desde wiwo.sac. */
   respondedBy?: string;
   /** Lo que dijo el cliente en su nota de voz (Whisper en el VPS). */
@@ -290,6 +293,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     } : undefined,
     postContext: publicPostContext(interaction),
     ...(noise ? { noise } : {}),
+    ...(isLowValueDm(interaction) ? { lowValue: true } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" && voiceTranscriptOf(interaction) ? { voiceTranscript: voiceTranscriptOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(criticalReasonOf(interaction) ? { critical: true, criticalReason: criticalReasonOf(interaction) } : {}) } : {}),
@@ -476,16 +480,27 @@ export function groupInboxPosts(
     || right.postKey.localeCompare(left.postKey));
 }
 
+/**
+ * Lo abierto de una persona. Las menciones en historias, reacciones y DMs sin contenido
+ * (server/low-value.ts) no son trabajo: no suman a `pendingCount` y solo son el caso a responder
+ * cuando no queda nada más abierto (la fila sigue mostrándolas, marcadas `lowValue`).
+ */
+function openWorkOf(ordered: Interaction[], noise: Map<string, NoiseSignal>) {
+  const openInbound = ordered.filter((interaction) =>
+    interaction.direction === "inbound" && OPEN_STATUSES.has(interaction.status));
+  const workOpen = openInbound.filter((interaction) => !isLowValueDm(interaction));
+  const realOpen = workOpen.filter((interaction) => !noise.has(interaction.id));
+  const replyTarget = [...(realOpen.length ? realOpen : workOpen.length ? workOpen : openInbound)].sort(comparePriority)[0];
+  return { openInbound, workOpen, realOpen, replyTarget };
+}
+
 function contactSurface(
   ordered: Interaction[],
   noise: Map<string, NoiseSignal>,
 ): InboxContactSurface | undefined {
   const latest = ordered[0];
   if (!latest) return undefined;
-  const openInbound = ordered.filter((interaction) =>
-    interaction.direction === "inbound" && OPEN_STATUSES.has(interaction.status));
-  const realOpen = openInbound.filter((interaction) => !noise.has(interaction.id));
-  const replyTarget = [...(realOpen.length ? realOpen : openInbound)].sort(comparePriority)[0];
+  const { workOpen, realOpen, replyTarget } = openWorkOf(ordered, noise);
   const display = ordered.find((interaction) => interaction.direction === "inbound") ?? latest;
   return {
     replyTarget: replyTarget ? publicInboxInteraction(replyTarget, noise.get(replyTarget.id)) : undefined,
@@ -495,8 +510,8 @@ function contactSurface(
     latestInboundAt: ordered.find((interaction) => interaction.direction === "inbound")?.createdAt,
     latest: contactLatest(latest),
     messageCount: ordered.length,
-    pendingCount: openInbound.length,
-    noiseCount: openInbound.length - realOpen.length,
+    pendingCount: workOpen.length,
+    noiseCount: workOpen.length - realOpen.length,
   };
 }
 
@@ -529,10 +544,7 @@ export function groupInboxContacts(
   return [...groups.values()].map((group) => {
     const ordered = [...group].sort((left, right) => timestamp(right) - timestamp(left) || right.id.localeCompare(left.id));
     const latest = ordered[0]!;
-    const openInbound = ordered.filter((interaction) =>
-      interaction.direction === "inbound" && OPEN_STATUSES.has(interaction.status));
-    const realOpen = openInbound.filter((interaction) => !noise.has(interaction.id));
-    const replyTarget = [...(realOpen.length ? realOpen : openInbound)].sort(comparePriority)[0];
+    const { openInbound, workOpen, realOpen, replyTarget } = openWorkOf(ordered, noise);
     const display = ordered.find((interaction) => interaction.direction === "inbound") ?? latest;
     const assignmentSource = openInbound.length ? openInbound : ordered;
     const criticalItem = openInbound.find((interaction) =>
@@ -565,13 +577,13 @@ export function groupInboxContacts(
       latestInboundAt: ordered.find((interaction) => interaction.direction === "inbound")?.createdAt,
       latest: contactLatest(latest),
       messageCount: ordered.length,
-      pendingCount: openInbound.length,
+      pendingCount: workOpen.length,
       dmCount: ordered.filter((interaction) => interaction.type === "dm").length,
       commentCount: ordered.filter((interaction) => interaction.type === "comment").length,
       reviewCount: ordered.filter((interaction) => interaction.type === "review").length,
       threadCount: new Set(ordered.map(conversationKey)).size,
       assignmentConflict: assignmentStates.size > 1,
-      noiseCount: openInbound.length - realOpen.length,
+      noiseCount: workOpen.length - realOpen.length,
       ...(latest.channel === "whatsapp" ? { unreadCount: whatsappUnreadCount(ordered) } : {}),
       ...(criticalItem ? {
         critical: { id: criticalItem.id, reason: criticalReasonOf(criticalItem)!, at: criticalItem.createdAt, type: criticalItem.type },

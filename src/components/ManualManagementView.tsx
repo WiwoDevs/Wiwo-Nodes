@@ -383,7 +383,8 @@ function surfaceLabel(kind: InteractionKind): string {
 }
 
 function interactionIsPending(interaction: Interaction): boolean {
-  return PENDING_STATUSES.has(interaction.status)
+  // Menciones en historias, reacciones y DMs sin contenido no son pendientes (server/low-value.ts).
+  return (PENDING_STATUSES.has(interaction.status) && !interaction.lowValue)
     || (interaction.conversationSummary?.pendingCount ?? 0) > 0;
 }
 

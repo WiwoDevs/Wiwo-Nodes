@@ -7,7 +7,8 @@
  * - Por responder (en plazo): fila de la bandeja que espera al equipo (sin responder o en revisión
  *   humana) y sigue dentro del plazo de Meta (7 días DMs, 24 horas comentarios; sin plazo en otras
  *   redes). El posible spam detectado por reglas no cuenta: la Bandeja lo oculta por defecto y se
- *   descarta aparte.
+ *   descarta aparte. Las menciones en historias, reacciones y DMs sin contenido (`lowValue`) nunca
+ *   son trabajo: siguen visibles en «Todos» y cuentan como recibidas, pero no como pendientes.
  * - Vencido: lo mismo, pero ya fuera de plazo.
  * - Sin asignar / Mis casos: por responder en plazo, sin responsable o a cargo de la persona.
  *
@@ -17,7 +18,7 @@
 import type { Interaction } from "../types";
 import { isExpired, needsAction, replyDeadline } from "./reply-window";
 
-type Row = Pick<Interaction, "status" | "platform" | "kind" | "receivedAt" | "latestInboundAt" | "noise">;
+type Row = Pick<Interaction, "status" | "platform" | "kind" | "receivedAt" | "latestInboundAt" | "noise"> & Partial<Pick<Interaction, "lowValue">>;
 
 /** Posible spam detectado por reglas (la sugerencia de la IA no lo saca de la cuenta). */
 export function isRuleSpam(interaction: Pick<Interaction, "noise">): boolean {

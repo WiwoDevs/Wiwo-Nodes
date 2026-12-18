@@ -343,6 +343,11 @@ export interface Interaction {
   contentContext?: InteractionContentContext;
   /** Posible spam o ruido del mensaje que se abre. */
   noise?: NoiseSignal;
+  /**
+   * Mención en historia, reacción o DM sin contenido (server/low-value.ts): no es trabajo, así que
+   * nunca está «por responder» ni suma a los contadores, aunque siga abierto y se pueda responder.
+   */
+  lowValue?: boolean;
   /** Tema del mensaje del cliente (el mismo del Smart Display). */
   theme?: "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
   /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
