@@ -225,6 +225,7 @@ import {
   permissionsWithRole,
 } from "./user-access.js";
 import { expiredOpenInteractions, isSensitiveCase } from "./reply-window.js";
+import { applyCourtesyClosures, conversationSiblings, isCourtesyOnly, OPEN_CASE_STATUSES } from "./conversation-resolve.js";
 import {
   actorCan,
   applyPermissionOverrides,
@@ -1114,6 +1115,23 @@ async function reconcileDetectedTeamResponses(
   return reconciled.length;
 }
 
+/**
+ * Mensajes nuevos que solo agradecen o confirman («gracias», «ok», «👍») poco después de que una
+ * persona resolvió la conversación: quedan resueltos solos con su motivo propio, sin abrir trabajo
+ * (server/conversation-resolve.ts). Lo demás entra como un caso nuevo, como siempre.
+ */
+async function closeCourtesyFollowUps(
+  repository: SacFlowRepository,
+  created: Interaction[],
+): Promise<Set<string>> {
+  const ids = created
+    .filter((interaction) => interaction.direction === "inbound" && OPEN_CASE_STATUSES.has(interaction.status))
+    .filter((interaction) => isCourtesyOnly(interaction.text))
+    .map((interaction) => interaction.id);
+  if (!ids.length) return new Set();
+  return new Set(await repository.mutateInteractions(ids, (store) => applyCourtesyClosures(store, ids)));
+}
+
 function makeSyncRun(
   startedAt: string,
   demoMode: boolean,
@@ -1550,6 +1568,15 @@ async function executeSync(
       reconciledTeamResponses,
     ));
   }
+  const courtesyClosed = await closeCourtesyFollowUps(repository, inserted.created);
+  if (courtesyClosed.size) {
+    auditTrail.push(auditStep(
+      "Agradecimientos tras resolver",
+      "success",
+      `${courtesyClosed.size} mensajes de solo cortesía quedaron resueltos sin abrir trabajo.`,
+      courtesyClosed.size,
+    ));
+  }
   const createdIds = new Set(inserted.created.map((interaction) => interaction.id));
   // La lectura liviana trae pocas novedades: se leen por id en vez de cargar toda la base.
   const readCreated = async () => options.lightweight
@@ -1942,8 +1969,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     if (inserted.created.some((interaction) => interaction.direction === "outbound")) {
       await reconcileDetectedTeamResponses(repository, [brand.account.id]);
     }
+    const courtesyClosed = await closeCourtesyFollowUps(repository, inserted.created);
     const protocolIds = inserted.created
-      .filter((interaction) => interaction.direction === "inbound")
+      .filter((interaction) => interaction.direction === "inbound" && !courtesyClosed.has(interaction.id))
       .filter((interaction) => ["new", "pending", "drafted", "escalated"].includes(interaction.status))
       .map((interaction) => interaction.id);
     if (protocolIds.length) {
@@ -6632,9 +6660,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       throw new ApiError(400, "STATUS_REASON_NOTE_REQUIRED", "Este motivo requiere una nota explicativa.");
     }
 
-    const updated = await repository.updateInteraction(id, (item) => {
-      assertInteractionVersion(item, body.expectedVersion);
-      const at = new Date().toISOString();
+    const applyStatus = (item: Interaction, at: string, together?: { resolvedWith: string }) => {
       item.status = body.status;
       item.statusReason = {
         code: statusReason.code,
@@ -6643,18 +6669,69 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         changedAt: at,
         changedBy: { userId: actor.userId, displayName: actor.displayName },
       };
+      const detail = body.reasonNote ? `${statusReason.label}: ${body.reasonNote}` : statusReason.label;
       item.audit.push({
         id: randomUUID(),
         at,
         action: "status_changed",
         actor: "agent",
-        detail: body.reasonNote
-          ? `${statusReason.label}: ${body.reasonNote}`
-          : statusReason.label,
-        metadata: { status: body.status, reasonCode: statusReason.code, actorId: actor.userId },
+        detail: together ? `${detail} (resuelto junto con el resto de la conversación)` : detail,
+        metadata: {
+          status: body.status,
+          reasonCode: statusReason.code,
+          actorId: actor.userId,
+          ...(together ? { conversation: true, resolvedWith: together.resolvedWith } : {}),
+        },
       });
+    };
+
+    // «Resolver» cierra la conversación entera (server/conversation-resolve.ts): los demás mensajes
+    // abiertos de esa persona en el chat (o en la misma publicación) con el mismo motivo, en una
+    // sola escritura. El caso elegido mantiene su control de versión; los demás se vuelven a
+    // comprobar abiertos dentro de la transacción.
+    const siblingIds = body.status === "resolved" && body.wholeConversation
+      ? conversationSiblings(
+        await repository.listInteractions({ accountId: interaction.accountId, type: interaction.type }),
+        interaction,
+        body.throughAt,
+      ).map((item) => item.id)
+      : [];
+    if (!siblingIds.length) {
+      const updated = await repository.updateInteraction(id, (item) => {
+        assertInteractionVersion(item, body.expectedVersion);
+        applyStatus(item, new Date().toISOString());
+      });
+      return {
+        data: publicInteractionMutationState(updated),
+        meta: { ...apiMeta(config), statusChanged: true, resolvedTogether: 0 },
+      };
+    }
+    const siblingSet = new Set(siblingIds);
+    const result = await repository.mutateInteractions([id, ...siblingIds], (store) => {
+      const target = store.interactions.find((item) => item.id === id);
+      if (!target) throw new ApiError(404, "INTERACTION_NOT_FOUND", "La interacción no existe.");
+      assertInteractionVersion(target, body.expectedVersion);
+      const at = new Date().toISOString();
+      const bump = (item: Interaction) => {
+        item.version = (Number.isInteger(item.version) && item.version > 0 ? item.version : 1) + 1;
+        item.updatedAt = at;
+      };
+      applyStatus(target, at);
+      bump(target);
+      let together = 0;
+      for (const item of store.interactions) {
+        if (!siblingSet.has(item.id) || !OPEN_CASE_STATUSES.has(item.status)) continue;
+        applyStatus(item, at, { resolvedWith: id });
+        bump(item);
+        together += 1;
+      }
+      return { target, together };
     });
-    return { data: publicInteractionMutationState(updated), meta: { ...apiMeta(config), statusChanged: true } };
+    request.log.info({ event: "conversation_resolved", count: result.together + 1, by: actor.userId }, "Conversación resuelta completa.");
+    return {
+      data: publicInteractionMutationState(result.target),
+      meta: { ...apiMeta(config), statusChanged: true, resolvedTogether: result.together },
+    };
   });
 
   /**

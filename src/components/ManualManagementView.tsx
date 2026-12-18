@@ -57,6 +57,7 @@ import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import type { CommentLocalAction } from "../lib/api";
+import { resolveScopeHint } from "../lib/resolve-scope";
 import { LevelSelect } from "./LevelSelect";
 import { CaseTags } from "./CaseTags";
 
@@ -2109,6 +2110,7 @@ export function ManualManagementView({
                           <strong>{statusAction === "resolved" ? "Resolver caso" : "Escalar caso"}</strong>
                           <button type="button" onClick={() => setStatusAction(null)} aria-label="Cancelar cambio de estado"><X size={15} weight="bold" aria-hidden="true" /></button>
                         </header>
+                        {statusAction === "resolved" ? <p className="manual-inbox-status-form__hint">{resolveScopeHint(visibleDetail)}</p> : null}
                         <div className="manual-inbox-status-form__field">
                           <label htmlFor="manual-inbox-reason">Motivo</label>
                           <select id="manual-inbox-reason" value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} required>

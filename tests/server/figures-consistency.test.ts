@@ -267,4 +267,54 @@ describe("API: cifras de recibidos en el mismo período", () => {
       expect(rows.filter((volumeRow) => volumeRow.brandId === item.brandId).reduce((sum, volumeRow) => sum + volumeRow.total, 0)).toBe(item.received);
     }
   });
+
+  it("«Resolver» la conversación baja lo pendiente igual en la Bandeja y en el resumen, sin tocar recibidos", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "sac-flow-figures-resolve-"));
+    directories.push(directory);
+    const config = loadConfig({
+      METRICOOL_MODE: "demo",
+      SAC_FLOW_DATA_FILE: path.join(directory, "store.json"),
+      SAC_FLOW_CREDENTIALS_ENCRYPTION_KEY: "test-automation-credentials-key-32-chars",
+    }, directory);
+    const app = await buildApp({ config });
+    apps.push(app);
+    const headers = {
+      "x-sac-user-id": "user-admin",
+      "x-sac-user-name": "Usuario admin",
+      "x-sac-tenant-id": "tenant-test",
+      "x-sac-role": "admin",
+      "x-sac-brand-ids": "*",
+    };
+    const target = (await app.sacFlow.repository.snapshot()).brands[0]!;
+    const recent = Date.now();
+    const chat = [30, 20, 10].map((minutesAgo) => message(target.id, {
+      accountId: target.account.id,
+      type: "dm",
+      customerHandle: "@persona_resolver_ficticia",
+      createdAt: new Date(recent - minutesAgo * 60_000).toISOString(),
+      updatedAt: new Date(recent - minutesAgo * 60_000).toISOString(),
+      metricoolRef: { actorId: "actor-resolver-ficticio", conversationId: "conv-resolver-ficticia" },
+    }));
+    await app.sacFlow.repository.insertInteractions(chat);
+    const read = async () => {
+      const summary = (await app.inject({ method: "GET", url: `/api/stats/summary?brandId=${target.id}`, headers })).json().data;
+      const contacts = (await app.inject({ method: "GET", url: `/api/inbox/contacts?brandId=${target.id}&pageSize=1000`, headers })).json().data as Array<{ customerHandle: string; pendingCount: number }>;
+      const row = contacts.find((item) => item.customerHandle === "@persona_resolver_ficticia");
+      return { pending: summary.pending as number, received: summary.received as number, rowPending: row?.pendingCount ?? 0 };
+    };
+    const before = await read();
+    expect(before.rowPending).toBe(3);
+    const last = (await app.sacFlow.repository.findInteraction(chat[2]!.id))!;
+    const resolved = await app.inject({
+      method: "PATCH",
+      url: `/api/interactions/${last.id}/status`,
+      headers,
+      payload: { status: "resolved", reasonCode: "answered", expectedVersion: last.version, wholeConversation: true },
+    });
+    expect(resolved.json().meta.resolvedTogether).toBe(2);
+    const after = await read();
+    expect(after.rowPending).toBe(0);
+    expect(before.pending - after.pending).toBe(before.rowPending);
+    expect(after.received).toBe(before.received);
+  });
 });

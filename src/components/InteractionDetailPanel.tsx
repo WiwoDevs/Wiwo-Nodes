@@ -40,6 +40,7 @@ import { ThinkingOrb } from "./ThinkingOrb";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import { categoryLabel } from "../lib/category-label";
 import { knowledgeExplain, reasonLines, riskLabel, routeSummary, topicLabel } from "../lib/protocol-explain";
+import { resolveScopeHint } from "../lib/resolve-scope";
 import { LevelSelect } from "./LevelSelect";
 import { CaseTags } from "./CaseTags";
 
@@ -903,7 +904,7 @@ export function InteractionDetailPanel({
               <header>
                 <div>
                   <strong>{statusIntent === "resolved" ? "Resolver caso" : "Escalar caso"}</strong>
-                  <small>El motivo queda disponible para auditoría y reportes.</small>
+                  <small>{statusIntent === "resolved" ? resolveScopeHint(detail) : "El motivo queda disponible para auditoría y reportes."}</small>
                 </div>
                 <button className="icon-button" type="button" onClick={() => setStatusIntent(null)} aria-label="Cancelar cambio de estado">
                   <X size={15} weight="bold" aria-hidden="true" />

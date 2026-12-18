@@ -2034,13 +2034,24 @@ export async function updateInteractionStatus(
   reasonCode: string,
   reasonNote?: string,
   expectedVersion = 1,
-): Promise<void> {
+  conversation?: { throughAt?: string },
+): Promise<{ resolvedTogether: number }> {
   const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/status`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, reasonCode, ...(reasonNote ? { reasonNote } : {}), expectedVersion }),
+    body: JSON.stringify({
+      status,
+      reasonCode,
+      ...(reasonNote ? { reasonNote } : {}),
+      expectedVersion,
+      // «Resolver» cierra la conversación entera: los demás mensajes abiertos de esa persona en el
+      // chat (o en la misma publicación) hasta lo último que se veía en pantalla.
+      ...(conversation ? { wholeConversation: true, ...(conversation.throughAt ? { throughAt: conversation.throughAt } : {}) } : {}),
+    }),
   });
   if (!response.ok) await throwApiError(response);
+  const payload = await response.json().catch(() => undefined) as { meta?: { resolvedTogether?: number } } | undefined;
+  return { resolvedTogether: payload?.meta?.resolvedTogether ?? 0 };
 }
 
 /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac (nunca en la red). */

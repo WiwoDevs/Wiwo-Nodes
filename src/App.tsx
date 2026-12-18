@@ -162,6 +162,23 @@ function manualSurfaceOf(view: ViewId): ManualSurface {
  * Si la cuenta tiene alguna red social (no solo WhatsApp). Las cuentas de WiWO Talk solo tienen
  * WhatsApp y no se ofrecen en Mensajes directos ni en Comentarios.
  */
+/**
+ * Lo último del cliente que la persona tenía en pantalla al apretar «Resolver»: la API cierra la
+ * conversación hasta ese momento, para no cerrar a ciegas un mensaje que entró mientras decidía.
+ */
+function latestSeenAt(interaction: Interaction | InteractionDetail): string | undefined {
+  const times = [interaction.receivedAt, interaction.latestInboundAt];
+  if ("conversationHistory" in interaction) {
+    for (const message of interaction.conversationHistory) if (message.direction === "inbound") times.push(message.createdAt);
+  }
+  let latest: number | undefined;
+  for (const value of times) {
+    const time = value ? Date.parse(value) : Number.NaN;
+    if (Number.isFinite(time) && (latest === undefined || time > latest)) latest = time;
+  }
+  return latest === undefined ? undefined : new Date(latest).toISOString();
+}
+
 function hasSocialChannel(account: BrandAccount): boolean {
   return account.channels.length === 0 || account.channels.some((channel) => channel.platform !== "whatsapp");
 }
@@ -1654,23 +1671,25 @@ export function App({ onSignOut, sessionActor }: {
     }
   }
 
-  async function resolveInteraction(interaction: Interaction, reasonCode: string, reasonNote?: string) {
+  async function resolveInteraction(interaction: Interaction | InteractionDetail, reasonCode: string, reasonNote?: string) {
     if (isMutatingInteraction || isRunning) return false;
     setMutatingInteraction(true);
     try {
-      await updateInteractionStatus(
+      const { resolvedTogether } = await updateInteractionStatus(
         interaction.id,
         "resolved",
         reasonCode,
         reasonNote,
         interaction.version ?? 1,
+        { throughAt: latestSeenAt(interaction) },
       );
       await syncInboxChanges();
+      setManualPostCommentsReloadToken((current) => current + 1);
       if (selectedInteractionIdRef.current === interaction.id) await refreshInteractionDetail(interaction.id);
       setToast({
         tone: "success",
-        title: "Interacción resuelta",
-        detail: `${interaction.brandName} · ${interaction.customerHandle}`,
+        title: resolvedTogether ? `Conversación resuelta · ${resolvedTogether + 1} mensajes` : "Conversación resuelta",
+        detail: `${interaction.brandName} · ${interaction.customerHandle}. Si vuelve a escribir, entra como un caso nuevo.`,
       });
       return true;
     } catch (error) {
