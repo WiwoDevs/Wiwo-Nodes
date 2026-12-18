@@ -899,7 +899,7 @@ type InboxContact = {
     };
   };
   messageCount: number;
-  pendingCount: number;
+  pendingCount: number;       // abiertos que son trabajo: sin menciones en historias, reacciones ni DMs sin contenido
   dmCount: number;
   commentCount: number;
   reviewCount: number;
@@ -1240,6 +1240,8 @@ La primera solicitud descarga la imagen del último enlace que trajo Metricool (
 Personas con DMs y comentarios (diciembre 2026): cada fila de `GET /api/inbox/contacts` sigue siendo una persona, pero cuando su caso a responder (o su último mensaje) es un comentario o una reseña y también tiene DMs, la fila trae `dm` con lo mismo limitado a sus DMs (`replyTarget`, `latestInboundId`, `latest`, `latestInboundAt`, `messageCount`, `pendingCount`, `noiseCount`). Mensajes directos usa ese `dm`; antes esas personas desaparecían de ahí. No cambia ningún conteo de la Bandeja ni del Inicio. Las notas de voz de Instagram llegan como `video/mp4` (marca `isom`) con una sola pista de sonido y se transcriben; un MP4 con pista de video no.
 
 Notas de voz (diciembre 2026, `server/transcription.ts`, runbook `TRANSCRIPCION_VOZ.md`): los mensajes del cliente con una nota de voz transcrita por Whisper traen `voiceTranscript` (texto) en las interacciones públicas y en `GET /api/interactions/:id/conversation`; `text` sigue siendo lo que trajo la red. Las palabras gatillo (`critical`), `theme` y la IA leen también lo transcrito.
+
+**Menciones, reacciones y DMs sin contenido (diciembre 2026).** Los DMs entrantes de Instagram y Facebook cuyo `contentContext.kind` es `story_mention`, `reaction`, `unsupported` o `unavailable` traen `lowValue: true` (`server/low-value.ts`): no son trabajo. No suman a `pendingCount` ni `noiseCount` de `GET /api/inbox/contacts` (ni de su `dm`), solo son `replyTarget` cuando la persona no tiene nada más abierto, y `GET /api/stats/summary` no los cuenta en `pending` aunque sí en `received`. No cambian su estado ni escriben en Metricool; se pueden responder igual. `story_reply`, comentarios y WhatsApp quedan fuera.
 
 Las interacciones públicas de la bandeja (contactos, detalle, comentarios de un post) traen además, en los mensajes del cliente, `theme` (`social | reclamo | sensible | general | positivo | menciones | otros`) y `critical: true` con `criticalReason` (la palabra que lo disparó: «demanda», «funa»…) cuando es un caso crítico abierto, con las mismas reglas del Smart Display. El tema `reclamo` (y la prioridad Alta de la web) considera además la clasificación de la IA en sombra (`aiTriage`) cuando existe: la agrega si la IA ve un reclamo o tono negativo (confianza ≥ 0,7) y la quita si está segura (≥ 0,85) de que es otra cosa; nunca en reseñas ni sobre los temas Social y Sensibles. También traen `respondedBy` (nombre) cuando una persona del equipo envió a mano la última respuesta desde wiwo.sac, y los mensajes del cliente de `GET /api/interactions/:id/conversation` traen el mismo `respondedBy`.
 
