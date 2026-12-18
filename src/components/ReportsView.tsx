@@ -1,8 +1,9 @@
 /**
- * Reportes: las cifras del informe SAC mensual por marca, con las advertencias de datos a
- * revisar antes de entregarlo y la descarga del Excel del mes. Solo lectura: no cambia casos ni escribe en Metricool.
+ * Reportes: las cifras del informe SAC por marca en un mes o en un rango desde–hasta (días de
+ * Chile), con las advertencias de datos a revisar antes de entregarlo y la descarga del Excel del
+ * mismo período. Solo lectura: no cambia casos ni escribe en Metricool.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDownRight,
@@ -21,7 +22,8 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { downloadExport, initials, loadSacMonthlyReport } from "../lib/api";
-import { chileDayRange, chileMonth } from "../lib/chile-day";
+import { chileDate, chileDayRange, chileMonth } from "../lib/chile-day";
+import { defaultReportRange, reportRangeError } from "../lib/report-range";
 import type { InboxSyncStatus, SacMonthlyReport, SacReportBrand, SacReportTagRow } from "../types";
 import { BrandMultiPicker } from "./BrandMultiPicker";
 import { ManualRecordsDialog, type ManualRecordsBrandOption } from "./ManualRecordsDialog";
@@ -56,6 +58,9 @@ const CHANNEL_LABEL: Record<string, string> = {
   linkedin_privado: "LinkedIn · mensajes",
   linkedin_publico: "LinkedIn · comentarios",
 };
+
+/** Cómo se nombra el período en los textos: «mes» con el atajo mensual, «período» con un rango. */
+const PeriodWord = createContext<"mes" | "período">("mes");
 
 /** Últimos 12 meses de Chile, del más reciente al más antiguo; por defecto el mes pasado (el que se reporta). */
 function recentMonths(now = new Date()): Array<{ value: string; label: string }> {
@@ -184,14 +189,15 @@ function WarningsBadge({ warnings, onOpen }: { warnings: string[]; onOpen: () =>
 }
 
 function Variation({ figures }: { figures: SacReportBrand["figures"] }) {
+  const word = useContext(PeriodWord);
   const variation = figures.variacion;
-  if (!variation) return <span className="reports-muted">Sin mes anterior</span>;
+  if (!variation) return <span className="reports-muted">Sin {word} anterior</span>;
   if (!variation.comparable) {
     return (
       <HoverTip
         className="reports-muted"
         title="No comparable"
-        tip="El mes anterior está incompleto (Metricool no guarda DMs tan antiguos) o se clasificó distinto que este mes, así que la variación no sería real."
+        tip={`El ${word} anterior está incompleto (Metricool no guarda DMs tan antiguos) o se clasificó distinto que este ${word}, así que la variación no sería real.`}
       >
         No comparable
       </HoverTip>
@@ -202,9 +208,9 @@ function Variation({ figures }: { figures: SacReportBrand["figures"] }) {
     <span className="reports-variation">
       <HoverTip
         className={`trend trend--${variation.deltaPct === 0 ? "flat" : up ? "up" : "down"}`}
-        title="Contra el mes anterior"
+        title={word === "mes" ? "Contra el mes anterior" : "Contra el período anterior de la misma duración"}
         tone="info"
-        tip={`El mes anterior tuvo ${formatCount(variation.anterior)} casos SAC y este mes ${formatCount(figures.casosSac)}.`}
+        tip={`El ${word} anterior tuvo ${formatCount(variation.anterior)} casos SAC y este ${word} ${formatCount(figures.casosSac)}.`}
       >
         {variation.deltaPct === 0 ? null : up ? <ArrowUpRight size={13} weight="bold" aria-hidden="true" /> : <ArrowDownRight size={13} weight="bold" aria-hidden="true" />}
         {variation.deltaPct > 0 ? "+" : ""}{formatPct(variation.deltaPct)}
@@ -213,7 +219,7 @@ function Variation({ figures }: { figures: SacReportBrand["figures"] }) {
         <HoverTip
           className="reports-chip is-warning"
           title="Variación por revisar"
-          tip={`De ${formatCount(variation.anterior)} a ${formatCount(figures.casosSac)} casos: suele ser un mes anterior con pocos datos. Revísalo antes de presentarlo.`}
+          tip={`De ${formatCount(variation.anterior)} a ${formatCount(figures.casosSac)} casos: suele ser un ${word} anterior con pocos datos. Revísalo antes de presentarlo.`}
         >
           Revisar
         </HoverTip>
@@ -259,6 +265,11 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "casos", desc: true });
   const months = useMemo(() => recentMonths(), []);
   const [month, setMonth] = useState(months[1]?.value ?? months[0]!.value);
+  // Rango libre «desde–hasta» (pedido del usuario, diciembre 2026); el mes sigue siendo el atajo por defecto.
+  const [periodMode, setPeriodMode] = useState<"month" | "range">("month");
+  const [range, setRange] = useState(() => defaultReportRange());
+  const useRange = tab === "sac" && periodMode === "range";
+  const rangeError = useRange ? reportRangeError(range.from, range.to) : null;
   const [volumen, setVolumen] = useState<"gestionado" | "bruto">("gestionado");
   // Etiqueta libre del equipo («cambio de talla», «influencer»…); vacía = todos los mensajes.
   const [etiqueta, setEtiqueta] = useState("");
@@ -284,16 +295,18 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
   };
 
   const load = useCallback(async () => {
+    if (periodMode === "range" && reportRangeError(range.from, range.to)) return;
     setLoading(true);
     setError(null);
     try {
-      setReport(await loadSacMonthlyReport(month, volumen, etiqueta || undefined));
+      const period = periodMode === "range" ? { from: range.from, to: range.to } : { month };
+      setReport(await loadSacMonthlyReport(period, volumen, etiqueta || undefined));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo calcular el reporte.");
     } finally {
       setLoading(false);
     }
-  }, [month, volumen, etiqueta]);
+  }, [month, periodMode, range.from, range.to, volumen, etiqueta]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -359,8 +372,10 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
     spam: sum.spam + (brand.figures.clasificacion?.spam ?? 0),
   }), { casos: 0, recibidos: 0, gestionados: 0, respondidos: 0, manual: 0, reglas: 0, ia: 0, spam: 0 }), [withCases]);
   const selected = report?.brands.find((brand) => brand.brandId === selectedBrandId) ?? null;
+  // Los textos siguen al reporte que se muestra (un rango llega sin `month`).
+  const periodWord: "mes" | "período" = report ? (report.month ? "mes" : "período") : useRange ? "período" : "mes";
 
-  // Avisos que afectan a todo el mes: cuentas duplicadas y una sincronización detenida.
+  // Avisos que afectan a todo el período: cuentas duplicadas y una sincronización detenida.
   const syncStale = inboxSync?.lastRunAt ? Date.now() - Date.parse(inboxSync.lastRunAt) > 24 * 60 * 60_000 : false;
   const globalWarnings = [
     ...(report?.warnings ?? []),
@@ -388,6 +403,7 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
   }
 
   return (
+    <PeriodWord.Provider value={periodWord}>
     <section className="app-view reports-view" aria-labelledby="reports-title">
       <header className="view-header">
         <div className="view-header__copy">
@@ -397,16 +413,52 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
               ? "Cuántos mensajes salieron solos, sin que una persona los escribiera, por marca."
               : tab === "menciones"
               ? "Quién mencionó a cada marca en una historia, cuántas veces y cuándo."
-              : "Las cifras del informe SAC de cada marca: casos, respuestas, motivos y tono del mes, con lo que hay que revisar antes de presentar."}
+              : "Las cifras del informe SAC de cada marca: casos, respuestas, motivos y tono del mes o de las fechas que elijas, con lo que hay que revisar antes de presentar."}
           </p>
         </div>
         <div className="view-header__actions reports-controls">
           <label className="filter-field">
-            <span className="filter-field__label">Mes</span>
-            <select value={month} onChange={(event) => { setMonth(event.target.value); }}>
+            <span className="filter-field__label">{tab === "sac" ? "Período" : "Mes"}</span>
+            <select
+              value={useRange ? "range" : month}
+              onChange={(event) => {
+                if (event.target.value === "range") { setPeriodMode("range"); return; }
+                setPeriodMode("month");
+                setMonth(event.target.value);
+              }}
+            >
               {months.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {tab === "sac" ? <option value="range">Elegir fechas…</option> : null}
             </select>
           </label>
+          {useRange ? (
+            <div className="reports-range" role="group" aria-label="Fechas del reporte (días de Chile)">
+              <label className="filter-field">
+                <span className="filter-field__label">Desde</span>
+                <input
+                  type="date"
+                  value={range.from}
+                  max={range.to || chileDate()}
+                  aria-invalid={rangeError ? true : undefined}
+                  aria-describedby={rangeError ? "reports-range-error" : undefined}
+                  onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))}
+                />
+              </label>
+              <label className="filter-field">
+                <span className="filter-field__label">Hasta</span>
+                <input
+                  type="date"
+                  value={range.to}
+                  min={range.from}
+                  max={chileDate()}
+                  aria-invalid={rangeError ? true : undefined}
+                  aria-describedby={rangeError ? "reports-range-error" : undefined}
+                  onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))}
+                />
+              </label>
+              {rangeError ? <p id="reports-range-error" className="reports-range__error" role="alert">{rangeError}</p> : null}
+            </div>
+          ) : null}
           {tab === "sac" ? <label className="filter-field">
             <span className="filter-field__label">
               Volumen{" "}
@@ -437,7 +489,7 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
             <span className="filter-field__label">Cuentas</span>
             <BrandMultiPicker options={brandOptions} value={activeChoice} onChange={chooseBrands} />
           </div>
-          <button className="button button--secondary" type="button" onClick={() => { if (tab !== "sac") setMentionsReload((value) => value + 1); else void load(); }} disabled={loading}>
+          <button className="button button--secondary" type="button" onClick={() => { if (tab !== "sac") setMentionsReload((value) => value + 1); else void load(); }} disabled={loading || Boolean(rangeError)}>
             {loading ? <BusyOrb /> : <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />}
             Recalcular
           </button>
@@ -453,9 +505,9 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
             </button>
           ) : null}
           {tab === "sac" && canExport ? (
-            <button className="button button--primary" type="button" onClick={() => void exportMonth(selected?.brandId)} disabled={!report || exporting}>
+            <button className="button button--primary" type="button" onClick={() => void exportMonth(selected?.brandId)} disabled={!report || exporting || Boolean(rangeError)}>
               <FileXls size={17} weight="bold" aria-hidden="true" />
-              {exporting ? "Generando…" : selected ? "Excel de la marca" : activeChoice.length > 1 ? `Excel de ${activeChoice.length} cuentas` : activeChoice.length === 1 ? "Excel de la cuenta" : "Excel del mes"}
+              {exporting ? "Generando…" : selected ? "Excel de la marca" : activeChoice.length > 1 ? `Excel de ${activeChoice.length} cuentas` : activeChoice.length === 1 ? "Excel de la cuenta" : `Excel del ${periodWord}`}
             </button>
           ) : null}
         </div>
@@ -504,13 +556,14 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
       <details className="reports-glossary">
         <summary><Info size={15} weight="bold" aria-hidden="true" /> Cómo leer este reporte</summary>
         <dl>
-          <div><dt>Mensajes recibidos</dt><dd>Todo lo que llegó en el mes (días de Chile): DMs y comentarios, incluido lo que no requiere respuesta, y también lo de TikTok y LinkedIn cargado a mano desde el Excel. Por eso puede superar a «Mensajes recibidos» de Clientes y del Dashboard, que no suman lo cargado a mano.</dd></div>
+          <div><dt>Período</dt><dd>Por defecto, un mes calendario. Con «Elegir fechas…» puedes pedir cualquier rango desde–hasta de hasta un año: las cifras, los avisos y el Excel corresponden exactamente a esos días de Chile, y la variación compara con los mismos días inmediatamente anteriores.</dd></div>
+          <div><dt>Mensajes recibidos</dt><dd>Todo lo que llegó en el período (días de Chile): DMs y comentarios, incluido lo que no requiere respuesta, y también lo de TikTok y LinkedIn cargado a mano desde el Excel. Por eso puede superar a «Mensajes recibidos» de Clientes y del Dashboard, que no suman lo cargado a mano.</dd></div>
           <div><dt>Caso SAC</dt><dd>Un mensaje que el equipo tenía que gestionar: una pregunta, un pedido, un reclamo o una solicitud.</dd></div>
           <div><dt>Ruido</dt><dd>Lo que llegó pero no es un caso: saludos o textos de menos de cuatro palabras, emojis sueltos, reacciones, menciones en historias, mensajes ilegibles y spam (el mismo texto repetido o publicidad). No se borra; solo no cuenta como caso.</dd></div>
           <div><dt>Respondidos y cobertura</dt><dd>Respondidos son los casos SAC con respuesta (el ruido no cuenta); «Mensajes respondidos» del Dashboard cuenta todo lo recibido que tiene respuesta, por eso puede ser mayor. Cobertura es respondidos ÷ casos: bajo 30 % se marca en rojo y bajo 60 % en ámbar.</dd></div>
           <div><dt>Quién decide caso o ruido</dt><dd>Primero, reglas automáticas por el contenido del mensaje. Una persona puede corregirlo desde el caso o en lote desde la Bandeja, y lo marcado a mano siempre manda.</dd></div>
           <div><dt>Volumen gestionado o bruto</dt><dd>Para motivos, tono y canales: gestionado cuenta solo los casos; bruto cuenta todo lo recibido.</dd></div>
-          <div><dt>Etiquetas</dt><dd>Palabras libres que el equipo pone en cada caso («cambio de talla», «pedido atrasado», «influencer»). La tabla cuenta los mensajes del mes con cada una y cuántos son casos SAC; el filtro Etiqueta recalcula todas las cifras solo con esos mensajes. En el Excel van en la columna Etiquetas y en la hoja Etiquetas.</dd></div>
+          <div><dt>Etiquetas</dt><dd>Palabras libres que el equipo pone en cada caso («cambio de talla», «pedido atrasado», «influencer»). La tabla cuenta los mensajes del período con cada una y cuántos son casos SAC; el filtro Etiqueta recalcula todas las cifras solo con esos mensajes. En el Excel van en la columna Etiquetas y en la hoja Etiquetas.</dd></div>
           <div><dt>Avisos</dt><dd>Datos que conviene revisar antes de presentar, por ejemplo una sincronización atrasada o mensajes sin texto.</dd></div>
         </dl>
       </details>
@@ -525,12 +578,12 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
         </div>
       ) : (
         <>
-          <div className="kpi-grid reports-kpis" aria-label={`Totales de ${report?.label ?? "el mes"}`}>
+          <div className="kpi-grid reports-kpis" aria-label={`Totales de ${report?.label ?? `el ${periodWord}`}`}>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><ChatCircleText size={21} weight="duotone" aria-hidden="true" /></span></div>
               <p className="kpi-card__value">{loading && !report ? "—" : formatCount(totals.casos)}</p>
               <h2 className="kpi-card__label">Casos SAC</h2>
-              <p className="kpi-card__detail">{withCases.length} marcas con casos en {report?.label ?? "el mes"}</p>
+              <p className="kpi-card__detail">{withCases.length} marcas con casos en {report?.label ?? `el ${periodWord}`}</p>
             </article>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><ShareNetwork size={21} weight="duotone" aria-hidden="true" /></span></div>
@@ -542,7 +595,7 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
               <div className="kpi-card__topline"><span className="kpi-card__icon"><CheckCircle size={21} weight="duotone" aria-hidden="true" /></span></div>
               <p className="kpi-card__value">{loading && !report ? "—" : formatCount(totals.respondidos)}</p>
               <h2 className="kpi-card__label">Casos respondidos</h2>
-              <p className="kpi-card__detail">{totals.casos ? `${formatPct(Math.round(totals.respondidos / totals.casos * 1000) / 10)} de cobertura` : "Sin casos en el mes"}</p>
+              <p className="kpi-card__detail">{totals.casos ? `${formatPct(Math.round(totals.respondidos / totals.casos * 1000) / 10)} de cobertura` : `Sin casos en el ${periodWord}`}</p>
             </article>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><PresentationChart size={21} weight="duotone" aria-hidden="true" /></span></div>
@@ -570,10 +623,10 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
                   <tr>
                     {sortHeader("marca", "Marca")}
                     {sortHeader("casos", "Casos SAC", true, "Mensajes que el equipo debía gestionar: preguntas, pedidos, reclamos…")}
-                    {sortHeader("recibidos", "Recibidos", true, "Todo lo que llegó en el mes (DMs y comentarios, también lo cargado a mano); debajo, cuánto fue ruido")}
+                    {sortHeader("recibidos", "Recibidos", true, `Todo lo que llegó en el ${periodWord} (DMs y comentarios, también lo cargado a mano); debajo, cuánto fue ruido`)}
                     {sortHeader("respondidos", "Respondidos", true, "Casos SAC con respuesta (sin el ruido)")}
                     {sortHeader("cobertura", "Cobertura", true, "Respondidos ÷ casos SAC")}
-                    {sortHeader("variacion", "vs. mes anterior", false, "Cambio en casos SAC respecto del mes anterior")}
+                    {sortHeader("variacion", `vs. ${periodWord} anterior`, false, periodWord === "mes" ? "Cambio en casos SAC respecto del mes anterior" : "Cambio en casos SAC respecto de los mismos días inmediatamente anteriores")}
                     {sortHeader("avisos", "Avisos", false, "Datos que conviene revisar antes de presentar")}
                   </tr>
                 </thead>
@@ -613,7 +666,7 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
             </div>
             {report ? (
               <footer className="panel__footer reports-footnote">
-                {report.brands.length - withCases.length ? `${report.brands.length - withCases.length} marcas activas sin casos en el mes no se listan. ` : ""}
+                {report.brands.length - withCases.length ? `${report.brands.length - withCases.length} marcas activas sin casos en el ${periodWord} no se listan. ` : ""}
                 Cifras calculadas por día en hora de Chile.
               </footer>
             ) : null}
@@ -642,10 +695,12 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
         />
       ) : null}
     </section>
+    </PeriodWord.Provider>
   );
 }
 
 function BrandDetail({ brand, label, volumen, onBack }: { brand: SacReportBrand; label: string; volumen: "gestionado" | "bruto"; onBack: () => void }) {
+  const periodWord = useContext(PeriodWord);
   const figures = brand.figures;
   const toneTotal = figures.tono.positivo + figures.tono.neutro + figures.tono.negativo;
   const channels = Object.entries(figures.canales).filter(([, value]) => value > 0).sort((left, right) => right[1] - left[1]);
@@ -723,7 +778,7 @@ function BrandDetail({ brand, label, volumen, onBack }: { brand: SacReportBrand;
                 <span className="reports-bars__track"><i style={{ width: `${channelTotal ? Math.max(2, value / channelTotal * 100) : 0}%` }} /></span>
                 <strong>{formatCount(value)}</strong>
               </li>
-            )) : <li className="reports-muted">Sin mensajes en el mes.</li>}
+            )) : <li className="reports-muted">Sin mensajes en el {periodWord}.</li>}
           </ul>
         </article>
       </div>
@@ -745,6 +800,7 @@ function sumTagRows(lists: SacReportTagRow[][]): SacReportTagRow[] {
 
 /** Cuántos mensajes del mes llevan cada etiqueta del equipo; con `onPick`, un clic filtra el reporte. */
 function TagPanel({ rows, label, active, onPick }: { rows: SacReportTagRow[]; label: string; active?: string; onPick?: (tag: string) => void }) {
+  const periodWord = useContext(PeriodWord);
   const max = Math.max(1, ...rows.map((row) => row.mensajes));
   return (
     <article className="panel reports-tags-panel">
@@ -752,7 +808,7 @@ function TagPanel({ rows, label, active, onPick }: { rows: SacReportTagRow[]; la
         <div>
           <h3 className="panel__title">Etiquetas{label ? ` · ${label}` : ""}</h3>
           <p className="panel__description">
-            Mensajes del mes con cada etiqueta del equipo y cuántos son casos SAC.{onPick ? " Elige una para ver el reporte solo con esos mensajes." : ""}
+            Mensajes del {periodWord} con cada etiqueta del equipo y cuántos son casos SAC.{onPick ? " Elige una para ver el reporte solo con esos mensajes." : ""}
           </p>
         </div>
       </header>

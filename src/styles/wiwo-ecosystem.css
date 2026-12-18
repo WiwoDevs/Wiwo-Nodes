@@ -5144,3 +5144,22 @@ input[type="search"]::-ms-clear { display: none; }
   font-weight: 700;
 }
 .manual-inbox-contact__brand-photo .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Reportes → «Elegir fechas…»: rango desde–hasta en días de Chile (diciembre 2026). */
+.reports-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.reports-controls .reports-range .filter-field { min-width: 140px; }
+.reports-range input[type="date"] {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--neo-border);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--neo-canvas);
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+:root[data-theme="light"] .reports-range input[type="date"] { color-scheme: light; }
+.reports-range input[type="date"]:focus { border-color: var(--neo-blue); outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.reports-range input[aria-invalid="true"] { border-color: var(--lab-danger); }
+.reports-range__error { flex-basis: 100%; margin: 0; color: var(--lab-danger); font-size: 12px; }

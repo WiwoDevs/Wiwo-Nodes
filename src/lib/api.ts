@@ -2277,9 +2277,12 @@ export async function setAccountAutomation(
   });
 }
 
-/** Cifras del informe SAC del mes (AAAA-MM) para cada marca activa. */
-export async function loadSacMonthlyReport(month: string, volumen: "gestionado" | "bruto" = "gestionado", etiqueta?: string): Promise<SacMonthlyReport> {
-  const query = new URLSearchParams({ month, volumen, ...(etiqueta ? { etiqueta } : {}) });
+/** Período de Reportes: un mes (AAAA-MM) o un rango de días de Chile (AAAA-MM-DD, inclusive). */
+export type SacReportPeriodQuery = { month: string } | { from: string; to: string };
+
+/** Cifras del informe SAC del mes o del rango desde–hasta para cada marca activa. */
+export async function loadSacMonthlyReport(period: SacReportPeriodQuery, volumen: "gestionado" | "bruto" = "gestionado", etiqueta?: string): Promise<SacMonthlyReport> {
+  const query = new URLSearchParams({ ...period, volumen, ...(etiqueta ? { etiqueta } : {}) });
   const response = await fetchJson<{ data: SacMonthlyReport }>(`/reports/sac?${query}`, { cache: "no-store" });
   return response.data;
 }

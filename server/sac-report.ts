@@ -26,6 +26,8 @@ export interface SacReportOptions {
   previous?: { from: string; to: string };
   /** Etiqueta legible del período, por ejemplo "Agosto 2026". */
   label: string;
+  /** Cómo nombran los avisos al período anterior; por defecto "el mes anterior". */
+  anterior?: string;
   /**
    * Qué cuenta como volumen del informe.
    *
@@ -259,6 +261,63 @@ export function monthPeriod(month: string): MonthPeriod {
   };
 }
 
+/** Período de Reportes: un mes (`month` presente) o un rango libre de días de Chile. */
+export interface ReportPeriod {
+  /** Solo cuando el período es un mes calendario completo. */
+  month?: string;
+  label: string;
+  /** YYYY-MM-DD inclusive, en días de Chile. */
+  from: string;
+  to: string;
+  /** Período anterior de la misma duración, para la variación. */
+  previous: { from: string; to: string };
+  /** Cómo nombran los avisos al período anterior: "el mes anterior", "los 15 días anteriores"… */
+  anterior: string;
+}
+
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
+
+function shiftDay(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Rango libre "desde–hasta" (YYYY-MM-DD inclusive, días de Chile). Si coincide con un mes
+ * calendario completo se trata como ese mes (misma etiqueta y mismo mes anterior). Si no, el
+ * período anterior tiene la misma cantidad de días y termina el día antes de `from`.
+ */
+export function rangePeriod(from: string, to: string): ReportPeriod {
+  const month = from.slice(0, 7);
+  if (from === `${month}-01` && to === monthPeriod(month).to) return { ...monthPeriod(month), anterior: "el mes anterior" };
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  const parts = (day: string) => {
+    const [year, monthNumber, dayNumber] = day.split("-").map(Number) as [number, number, number];
+    return { year, month: MESES_CORTOS[monthNumber - 1]!, day: dayNumber };
+  };
+  const a = parts(from);
+  const b = parts(to);
+  const label = from === to
+    ? `${a.day} ${a.month} ${a.year}`
+    : a.year === b.year && a.month === b.month
+      ? `${a.day}–${b.day} ${b.month} ${b.year}`
+      : a.year === b.year
+        ? `${a.day} ${a.month} – ${b.day} ${b.month} ${b.year}`
+        : `${a.day} ${a.month} ${a.year} – ${b.day} ${b.month} ${b.year}`;
+  return {
+    label,
+    from,
+    to,
+    previous: { from: shiftDay(from, -days), to: shiftDay(from, -1) },
+    anterior: days === 1 ? "el día anterior" : `los ${days} días anteriores`,
+  };
+}
+
+/** Período pedido a Reportes: el mes (atajo por defecto) o el rango desde–hasta. */
+export function reportPeriod(query: { month?: string; from?: string; to?: string }): ReportPeriod {
+  if (query.month) return { ...monthPeriod(query.month), anterior: "el mes anterior" };
+  return rangePeriod(query.from!, query.to!);
+}
+
 /**
  * Cuentas activas que apuntan al mismo usuario de red social: sus mensajes se cuentan dos
  * veces en los totales. El sufijo "-<marca>" lo agrega la vinculación cuando el usuario ya
@@ -410,6 +469,7 @@ export function buildSacReport(
   }
 
   let variacion: SacReportFigures["variacion"];
+  const nombreAnterior = options.anterior ?? "el mes anterior";
   if (options.previous) {
     const previos = interactions.filter((item) =>
       item.brandId === brand.id
@@ -440,8 +500,8 @@ export function buildSacReport(
     variacion = { anterior, deltaPct, comparable, ...(revisar ? { revisar } : {}) };
     if (revisar) {
       advertencias.push(
-        `La variación contra el mes anterior es de ${deltaPct > 0 ? "+" : ""}${deltaPct.toLocaleString("es-CL")} % `
-        + `(de ${anterior} a ${casos.length} casos): revisa que el mes anterior tenga datos completos antes de presentarla.`,
+        `La variación contra ${nombreAnterior} es de ${deltaPct > 0 ? "+" : ""}${deltaPct.toLocaleString("es-CL")} % `
+        + `(de ${anterior} a ${casos.length} casos): revisa que ${nombreAnterior} tenga datos completos antes de presentarla.`,
       );
     }
 
@@ -454,7 +514,7 @@ export function buildSacReport(
     if (baseSinFiltrar) {
       advertencias.push(
         `${reglasPrevias} de ${previos.length} mensajes del período anterior se decidieron por reglas `
-        + `y ${clasificacion.reglas} de ${entrantes.length} en el actual: los dos meses se filtraron distinto. La variación no es comparable.`,
+        + `y ${clasificacion.reglas} de ${entrantes.length} en el actual: los dos períodos se filtraron distinto. La variación no es comparable.`,
       );
     }
   }
