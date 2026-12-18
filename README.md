@@ -96,6 +96,7 @@ Detalle completo: [docs/PUESTA_EN_MARCHA_REAL.md](docs/PUESTA_EN_MARCHA_REAL.md)
 2. **Clasificación:** el protocolo `sac-v1` clasifica intención y riesgo y propone una respuesta basada en las preguntas y respuestas aprobadas de la marca. Los casos sensibles o negativos van siempre a revisión humana.
 3. **Atención:** una persona toma el caso, revisa la recomendación, redacta y **confirma** el envío. Cada envío queda auditado y se protege contra duplicados.
 4. **Plazos de Meta:** 7 días para DMs y 24 horas para comentarios, contados desde el último mensaje del cliente. Fuera de plazo se puede intentar responder igual (Meta decide). Esos casos se ocultan por defecto y un Supervisor puede archivarlos como histórico sin tocar Metricool.
+5. **Resolver:** cierra de una vez toda la conversación con el mismo motivo, no un mensaje a la vez: en mensajes directos (Instagram, Facebook, WhatsApp) y reseñas, todo lo abierto de esa persona; en comentarios, lo abierto de esa persona en esa publicación (las demás personas que comentaron siguen con su propio caso). Cada mensaje queda auditado. Si la persona vuelve a escribir, entra como un caso nuevo; pero un «gracias», «ok» o «👍» que llega en las 12 horas siguientes al cierre queda resuelto solo como **Agradecimiento tras resolver** (auditado y reabrible). Una pregunta, un reclamo, un caso sensible o uno con palabras de alerta siempre abre un caso. Nunca escribe en Metricool.
 
 El **envío automático** está apagado por defecto y nunca responde casos vencidos ni sensibles.
 

@@ -406,6 +406,12 @@ export const interactionStatusUpdateSchema = z.object({
   reasonCode: z.string().trim().min(2).max(80).regex(/^[a-z0-9_]+$/),
   reasonNote: z.string().trim().min(2).max(500).optional(),
   expectedVersion: z.number().int().min(1),
+  /**
+   * Solo con `resolved`: cierra también los demás mensajes abiertos de la misma conversación
+   * (`server/conversation-resolve.ts`), hasta `throughAt` (lo último que la persona veía).
+   */
+  wholeConversation: z.boolean().optional(),
+  throughAt: z.iso.datetime({ offset: true }).optional(),
 }).strict();
 
 /** Nivel de un mensaje puesto a mano; `null` lo devuelve a la regla automática. */

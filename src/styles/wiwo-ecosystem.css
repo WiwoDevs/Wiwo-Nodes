@@ -5145,6 +5145,14 @@ input[type="search"]::-ms-clear { display: none; }
 }
 .manual-inbox-contact__brand-photo .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; }
 
+/* «Resolver» cierra la conversación entera: una línea que lo dice dentro del formulario. */
+.manual-inbox-status-form .manual-inbox-status-form__hint {
+  margin: 0;
+  color: var(--neo-muted-fg);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 /* Reportes → «Elegir fechas…»: rango desde–hasta en días de Chile (diciembre 2026). */
 .reports-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .reports-controls .reports-range .filter-field { min-width: 140px; }

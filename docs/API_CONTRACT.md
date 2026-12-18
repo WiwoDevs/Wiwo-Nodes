@@ -1562,7 +1562,9 @@ Subcuentas de WiWO Talk (HighLevel con marca blanca) cuyo WhatsApp se atiende de
   "status": "resolved",
   "reasonCode": "answered",
   "reasonNote": "Caso cerrado desde la bandeja SAC.",
-  "expectedVersion": 3
+  "expectedVersion": 3,
+  "wholeConversation": true,
+  "throughAt": "2026-12-17T15:04:00.000Z"
 }
 ```
 
@@ -1571,6 +1573,10 @@ Reglas:
 - `status`: `pending`, `escalated` o `resolved`.
 - `reasonCode`: obligatorio y debe pertenecer al catálogo del estado.
 - `reasonNote`: opcional, 2–500 caracteres; obligatorio cuando el motivo es `other`.
+- `wholeConversation` (opcional, solo con `resolved`): cierra también, con el mismo motivo y en una sola escritura, los demás mensajes entrantes abiertos de la misma conversación (`server/conversation-resolve.ts`): en mensajes directos (Instagram, Facebook, WhatsApp) y reseñas, todo lo abierto de esa persona en esa cuenta y red; en comentarios, lo abierto de esa persona en la misma publicación (no la publicación entera, donde comentan otras personas con otras consultas, ni sus comentarios en otras publicaciones). Excluye planillas e historial importado. El mensaje elegido respeta `expectedVersion` (`409 INTERACTION_VERSION_CONFLICT` y nada cambia si no coincide); los demás se vuelven a comprobar abiertos dentro de la transacción, suben su versión y reciben su propia auditoría `status_changed` con `metadata.conversation: true` y `resolvedWith: <id>`. `meta.resolvedTogether` dice cuántos se cerraron además del elegido (0 sin `wholeConversation`). La web lo envía siempre al resolver.
+- `throughAt` (opcional, ISO 8601): lo último del cliente que la persona tenía en pantalla; solo se cierran mensajes recibidos hasta ese momento (o hasta el elegido, si es posterior), para no cerrar a ciegas uno que entró mientras decidía. Sin él, el límite es el momento de la petición.
+
+Lo que el cliente escriba después entra como un caso nuevo (cada mensaje entrante es su propia interacción). Excepción: un mensaje de pura cortesía (`gracias`, `ok`, `👍`, «muchas gracias por la ayuda»; corto, sin preguntas ni palabras gatillo de críticos) que llega dentro de las 12 h siguientes a que una persona resolvió esa conversación, sin otro mensaje abierto en ella, queda resuelto solo al entrar (sincronización de Metricool, WhatsApp y WiWO Talk) con el motivo `courtesy_after_resolve` («Agradecimiento tras resolver»), actor sistema y auditoría con el mensaje cuyo cierre abrió la ventana; se puede reabrir. Nunca se cierran solos los casos sensibles (`isSensitiveCase`), los que tienen nivel puesto a mano ni los cerrados antes como spam, fuera de plazo o crítico archivado.
 
 El endpoint actualiza el estado local, conserva `statusReason` con código, etiqueta, nota, fecha y actor, agrega auditoría `status_changed` y no llama a Metricool. La UI lo usa para resolver o escalar con razones reportables, y para **Reabrir caso**: `status: "pending"` con `reasonCode: "reopened"` sobre el último mensaje del cliente de un caso cerrado (respondido o resuelto). Desde ese momento el caso admite borrador y respuesta, y la sincronización no lo vuelve a cerrar por respuestas de la cuenta anteriores a la reapertura. Requiere `inbox.triage`.
 
