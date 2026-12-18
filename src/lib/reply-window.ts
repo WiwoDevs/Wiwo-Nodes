@@ -16,9 +16,13 @@ export function replyWindowMs(platform: string, kind: string): number | undefine
   return undefined;
 }
 
-/** El caso espera una acción del equipo (sin responder o en revisión humana). */
-export function needsAction(interaction: Pick<Interaction, "status">): boolean {
-  return interaction.status === "pending" || interaction.status === "needs_review";
+/**
+ * El caso espera una acción del equipo (sin responder o en revisión humana). Las menciones en
+ * historias, reacciones y DMs sin contenido (`lowValue`, server/low-value.ts) nunca la esperan:
+ * pedido del usuario, diciembre 2026 («es como basura»).
+ */
+export function needsAction(interaction: Pick<Interaction, "status"> & Partial<Pick<Interaction, "lowValue">>): boolean {
+  return (interaction.status === "pending" || interaction.status === "needs_review") && !interaction.lowValue;
 }
 
 /** Momento en que vence el plazo, o undefined si el canal no tiene plazo. */

@@ -142,6 +142,7 @@ type ApiInteraction = {
   contentContext?: InteractionContentContext;
   reportTriage?: ReportTriage;
   noise?: NoiseSignal;
+  lowValue?: boolean;
   theme?: Interaction["theme"];
   critical?: boolean;
   criticalReason?: string;
@@ -761,6 +762,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       // La vista previa es el último mensaje: si es una nota de voz, se lee lo que dijo.
       ...(contact.latest.voiceTranscript ? { voiceTranscript: contact.latest.voiceTranscript } : {}),
       noise: replyTarget?.noise,
+      ...(replyTarget?.lowValue ? { lowValue: true } : {}),
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
       // Crítico si la persona tiene cualquier crítico abierto, aunque no sea el caso a responder.
       ...(contact.critical
@@ -821,6 +823,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     contentContext: interaction.contentContext,
     responseSummary: interaction.responseText,
     noise: interaction.noise,
+    ...(interaction.lowValue ? { lowValue: true } : {}),
     ...(interaction.theme ? { theme: interaction.theme } : {}),
     ...(interaction.critical ? { critical: true, ...(interaction.criticalReason ? { criticalReason: interaction.criticalReason } : {}) } : {}),
     ...(interaction.levelOverride ? { levelOverride: interaction.levelOverride } : {}),
@@ -2285,9 +2288,12 @@ export async function setAccountAutomation(
   });
 }
 
-/** Cifras del informe SAC del mes (AAAA-MM) para cada marca activa. */
-export async function loadSacMonthlyReport(month: string, volumen: "gestionado" | "bruto" = "gestionado", etiqueta?: string): Promise<SacMonthlyReport> {
-  const query = new URLSearchParams({ month, volumen, ...(etiqueta ? { etiqueta } : {}) });
+/** Período de Reportes: un mes (AAAA-MM) o un rango de días de Chile (AAAA-MM-DD, inclusive). */
+export type SacReportPeriodQuery = { month: string } | { from: string; to: string };
+
+/** Cifras del informe SAC del mes o del rango desde–hasta para cada marca activa. */
+export async function loadSacMonthlyReport(period: SacReportPeriodQuery, volumen: "gestionado" | "bruto" = "gestionado", etiqueta?: string): Promise<SacMonthlyReport> {
+  const query = new URLSearchParams({ ...period, volumen, ...(etiqueta ? { etiqueta } : {}) });
   const response = await fetchJson<{ data: SacMonthlyReport }>(`/reports/sac?${query}`, { cache: "no-store" });
   return response.data;
 }

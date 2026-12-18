@@ -88,10 +88,10 @@ métricas y cola*; **Configuración** con *Configurar respuestas*;
 permisos por defecto, el Agente ve las 4 primeras, el Supervisor suma Resumen, Reportes, Flujo,
 Cuentas y Configuración, y Admin lo ve todo. Ocultar ordena la pantalla; el servidor valida cada acción.
 
-**Reportes** muestra las cifras del informe SAC mensual de cada marca: casos SAC, mensajes gestionados o en bruto,
-respondidos, cobertura, variación contra el mes anterior, motivos, tono y canales, con las
+**Reportes** muestra las cifras del informe SAC de cada marca, del mes o de un rango desde–hasta de hasta un año: casos SAC, mensajes gestionados o en bruto,
+respondidos, cobertura, variación contra el período anterior, motivos, tono y canales, con las
 advertencias a revisar antes de presentar (mensajes sin clasificar, cuentas duplicadas,
-sincronización detenida). Quien tiene *Exportar a Excel* descarga el Excel del mes o de una marca
+sincronización detenida). Quien tiene *Exportar a Excel* descarga el Excel del período o de una marca
 con los mismos días del informe (hora de Chile).
 
 Sin IA, cada mensaje se decide como **caso SAC** o **ruido** por reglas: no cuentan reacciones,

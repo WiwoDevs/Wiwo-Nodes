@@ -54,13 +54,40 @@ export const integrationTotalsQuerySchema = z.object({
     return months(value.to) - months(value.from) < 24;
   }, { message: "El rango no puede superar 24 meses." });
 
-/** Reporte mensual: mes YYYY-MM y qué cuenta como volumen. */
+/** Día real del calendario (AAAA-MM-DD): rechaza 2026-02-31. */
+const reportDay = z.string().trim()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Usa el formato AAAA-MM-DD.")
+  .refine((value) => new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value, "Esa fecha no existe.");
+
+/** Tope del rango de Reportes, como el tablero de Clientes: un año (366 días contando ambos extremos). */
+export const MAX_REPORT_RANGE_DAYS = 366;
+
+/**
+ * Reportes → Informe SAC: un mes (`month`, el atajo de siempre) o un rango de días de Chile
+ * (`from`..`to`, inclusive, hasta un año), y qué cuenta como volumen. Mes o rango, nunca ambos.
+ */
 export const sacMonthlyReportQuerySchema = z.object({
-  month: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Usa el formato AAAA-MM."),
+  month: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Usa el formato AAAA-MM.").optional(),
+  from: reportDay.optional(),
+  to: reportDay.optional(),
   volumen: z.enum(["gestionado", "bruto"]).default("gestionado"),
   /** Solo los mensajes con esta etiqueta libre del equipo (`server/case-tags.ts`). */
   etiqueta: z.string().trim().min(1).max(120).optional(),
-}).strict();
+}).strict()
+  .refine((value) => Boolean(value.month) !== Boolean(value.from || value.to), {
+    message: "Elige un mes (month) o un rango de fechas (from y to), no ambos.",
+    path: ["month"],
+  })
+  .refine((value) => Boolean(value.from) === Boolean(value.to), { message: "El rango necesita fecha inicial y final.", path: ["to"] })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    message: "La fecha inicial no puede ser posterior a la final.",
+    path: ["from"],
+  })
+  .refine((value) => !value.from || !value.to
+    || (Date.parse(`${value.to}T00:00:00Z`) - Date.parse(`${value.from}T00:00:00Z`)) / 86_400_000 + 1 <= MAX_REPORT_RANGE_DAYS, {
+    message: "El período no puede superar un año.",
+    path: ["to"],
+  });
 
 /** Reportes → Menciones: mes y, opcional, cuentas separadas por coma. */
 export const brandMentionsQuerySchema = z.object({
