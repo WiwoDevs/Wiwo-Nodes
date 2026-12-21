@@ -2213,6 +2213,29 @@ export async function requestApprovedReplies(interactionId: string): Promise<App
   return ((await response.json()) as { data: ApprovedReply[] }).data;
 }
 
+export interface AiConversationSummary {
+  resumen: string;
+  puntos: string[];
+  pendiente: string;
+  tono: "positivo" | "neutro" | "negativo";
+  mensajes: number;
+  proveedor: string;
+  modelo: string;
+  generadoEn: string;
+  cached: boolean;
+}
+
+/** Resumen de la conversación con IA, solo a pedido. No guarda ni envía nada. */
+export async function requestAiConversationSummary(interactionId: string, regenerate = false): Promise<AiConversationSummary> {
+  const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/ai/summary`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(regenerate ? { regenerate: true } : {}),
+  });
+  if (!response.ok) await throwApiError(response);
+  return ((await response.json()) as { data: AiConversationSummary }).data;
+}
+
 /** Pide la recomendación de respuesta con IA de un caso. No guarda ni envía nada. */
 export async function requestAiReplyDraft(interactionId: string, regenerate = false): Promise<AiReplyDraft> {
   const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/ai/draft`, {

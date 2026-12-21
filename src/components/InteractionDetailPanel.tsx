@@ -40,6 +40,7 @@ import { isTypingTarget } from "../lib/shortcuts";
 import { ThinkingOrb } from "./ThinkingOrb";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import { ApprovedRepliesPicker } from "./ApprovedRepliesPicker";
+import { ConversationSummaryButton } from "./ConversationSummaryButton";
 import { categoryLabel } from "../lib/category-label";
 import { knowledgeExplain, reasonLines, riskLabel, routeSummary, topicLabel } from "../lib/protocol-explain";
 import { resolveScopeHint } from "../lib/resolve-scope";
@@ -962,6 +963,10 @@ export function InteractionDetailPanel({
               </button>
             </form>
           ) : null}
+
+          <div className="case-summary-row">
+            <ConversationSummaryButton interactionId={detail.id} accountId={detail.accountId} />
+          </div>
 
           <section className="case-notes-card">
             <header>
