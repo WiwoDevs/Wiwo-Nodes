@@ -156,6 +156,7 @@ import { isMetricoolContentUnavailable } from "./metricool-content.js";
 import { createAiProvider, type AiProvider } from "./ai-provider.js";
 import {
   applicableApprovedAnswers,
+  approvedRepliesFor,
   draftAiReply,
   draftCacheKey,
   ReplyDraftCache,
@@ -5174,6 +5175,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * marca. Solo devuelve texto: no guarda borradores, no cambia el caso ni su versión y nunca
    * envía. El agente decide si la usa en el compositor.
    */
+  /**
+   * Respuestas aprobadas (QA de la marca) que aplican al caso, para insertarlas a mano desde el
+   * compositor. No usa IA ni depende de `SAC_FLOW_AI_BRAND_IDS`: es el mismo libro de QA que ya ve
+   * el equipo. Nunca escribe nada.
+   */
+  app.get("/api/interactions/:id/approved-replies", async (request) => {
+    const actor = requirePermission(config, request, "inbox.reply");
+    const { id } = interactionParamsSchema.parse(request.params);
+    const interaction = await repository.findInteraction(id);
+    if (!interaction) throw new ApiError(404, "INTERACTION_NOT_FOUND", "La interacción no existe.");
+    assertBrandAccess(actor, interaction.brandId);
+    const brand = (await aiCatalogBrands()).find((item) => item.id === interaction.brandId);
+    if (!brand) throw new ApiError(404, "BRAND_NOT_FOUND", "La marca no existe.");
+    return { data: approvedRepliesFor(brand, interaction), meta: { ...apiMeta(config), externalWrites: false } };
+  });
+
   app.post("/api/interactions/:id/ai/draft", async (request) => {
     const actor = requirePermission(config, request, "inbox.reply");
     const { id } = interactionParamsSchema.parse(request.params);

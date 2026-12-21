@@ -125,6 +125,8 @@ export interface InteractionsViewProps {
   onProcessProtocol?: () => void | Promise<void>;
   onExport?: (interactions: Interaction[]) => void;
   onOpenInteraction?: (interaction: Interaction) => void;
+  /** Lleva al mensaje en su chat (Mensajes directos, Comentarios o DM WhatsApp), como el Inicio. */
+  onReplyInChat?: (interaction: Interaction) => void;
   onSendAutomaticResponse?: (interaction: Interaction) => void | Promise<void>;
   onSendAutomaticResponses?: (interactions: Interaction[]) => void | Promise<void>;
   onResolveInteraction?: (interaction: Interaction) => void | Promise<void>;
@@ -249,6 +251,7 @@ export function InteractionsView({
   onProcessProtocol,
   onExport,
   onOpenInteraction,
+  onReplyInChat,
   onSendAutomaticResponse,
   onSendAutomaticResponses,
   onResolveInteraction,
@@ -983,8 +986,19 @@ export function InteractionsView({
                       )}
                       <div className="inbox-feed__thread-actions">
                         {interaction.assignee ? <small>A cargo: {interaction.assignee}</small> : null}
-                        <button className="button button--primary" type="button" onClick={() => onOpenInteraction?.(interaction)}>
-                          Abrir y responder
+                        {/* Un solo compositor: «Responder» lleva al chat, como el Inicio; el panel del caso
+                            queda para clasificar, asignar o escalar (ideas de Vistasocial, diciembre 2026). */}
+                        {onReplyInChat ? (
+                          <button className="button button--secondary" type="button" onClick={() => onOpenInteraction?.(interaction)}>
+                            Ver caso
+                          </button>
+                        ) : null}
+                        <button
+                          className="button button--primary"
+                          type="button"
+                          onClick={() => (onReplyInChat ?? onOpenInteraction)?.(interaction)}
+                        >
+                          {onReplyInChat ? "Responder" : "Abrir y responder"}
                         </button>
                       </div>
                     </div>

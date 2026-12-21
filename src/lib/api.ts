@@ -2196,6 +2196,23 @@ export function loadAiAvailability(): Promise<AiAvailability> {
   return aiAvailabilityRequest;
 }
 
+/** Respuesta aprobada (QA de la marca) lista para insertar, con la marca y el nombre ya puestos. */
+export interface ApprovedReply {
+  id: string;
+  intent: string;
+  text: string;
+  sourceLabel: string;
+  verifiedAt: string;
+  expiresAt?: string;
+}
+
+/** Respuestas aprobadas y vigentes que aplican al caso. Sin IA; no guarda ni envía nada. */
+export async function requestApprovedReplies(interactionId: string): Promise<ApprovedReply[]> {
+  const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/approved-replies`);
+  if (!response.ok) await throwApiError(response);
+  return ((await response.json()) as { data: ApprovedReply[] }).data;
+}
+
 /** Pide la recomendación de respuesta con IA de un caso. No guarda ni envía nada. */
 export async function requestAiReplyDraft(interactionId: string, regenerate = false): Promise<AiReplyDraft> {
   const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/ai/draft`, {

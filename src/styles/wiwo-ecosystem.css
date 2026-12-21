@@ -3613,6 +3613,7 @@ input[type="search"]::-ms-clear { display: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .classification-tag--high { color: #f5a524; } }
 .classification-tag--review { font-weight: 600; }
 .classification-tag--theme { color: var(--neo-muted-fg); font-weight: 600; }
+.classification-tag--more { color: var(--neo-muted-fg); font-weight: 600; cursor: default; }
 .classification-tag--social { border-color: #e5484d; color: #e5484d; }
 .classification-tag--reclamo { color: #b4740a; }
 .classification-tag--sensible { color: var(--neo-fg); }
@@ -5199,3 +5200,96 @@ input[type="search"]::-ms-clear { display: none; }
 .reports-range input[type="date"]:focus { border-color: var(--neo-blue); outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
 .reports-range input[aria-invalid="true"] { border-color: var(--lab-danger); }
 .reports-range__error { flex-basis: 100%; margin: 0; color: var(--lab-danger); font-size: 12px; }
+
+/* Atajos de teclado (ideas de Vistasocial, diciembre 2026): lista con «?» o desde el perfil. */
+.shortcuts-dialog { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.shortcuts-dialog__group { margin-top: 16px; }
+.shortcuts-dialog__group h3 { margin: 0 0 6px; color: var(--neo-muted-fg); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.shortcuts-dialog__group dl { margin: 0; }
+.shortcuts-dialog__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--neo-border); }
+.shortcuts-dialog__row dt { color: var(--neo-fg); font-size: 13px; }
+.shortcuts-dialog__row dd { flex: none; margin: 0; color: var(--neo-muted-fg); font-size: 12px; }
+.shortcuts-dialog kbd,
+.profile-popover__kbd {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--neo-border);
+  border-radius: 6px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font: 600 11.5px/1 "Plus Jakarta Sans", system-ui, sans-serif;
+}
+.profile-popover__kbd { margin-left: auto; }
+
+/* Respuestas aprobadas en el compositor (ideas de Vistasocial, diciembre 2026): un botón dentro del
+   campo, a la izquierda de los emojis, con el QA vigente de la marca y búsqueda. */
+.approved-replies { position: absolute; right: 40px; bottom: 6px; }
+.case-reply-card__field .approved-replies { right: 6px; }
+.manual-inbox-composer__field:has(.approved-replies) > textarea { padding-right: 80px; }
+.case-reply-card__field > textarea { padding-right: 44px; }
+.approved-replies__panel {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(440px, calc(100dvh - 120px));
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--neo-border);
+  border-radius: 12px;
+  background: var(--neo-card);
+  box-shadow: var(--shadow-2);
+  animation: lab-fade-up var(--motion-medium) var(--ease-expressive) both;
+}
+.approved-replies__heading { margin: 0 2px; color: var(--neo-muted-fg); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.approved-replies__search { display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--neo-border); border-radius: 10px; color: var(--neo-muted-fg); background: var(--neo-canvas); }
+.approved-replies__search:focus-within { border-color: var(--neo-blue); box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.approved-replies__search input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; outline: 0; color: var(--neo-fg); background: transparent; font-size: 13px; }
+.approved-replies__list { display: grid; gap: 4px; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.approved-replies__list button { display: grid; width: 100%; gap: 2px; padding: 8px 10px; border: 0; border-radius: 10px; color: var(--neo-fg); background: transparent; text-align: left; cursor: pointer; }
+.approved-replies__list button:hover,
+.approved-replies__list button:focus-visible { background: var(--neo-hover); }
+.approved-replies__list strong { font-size: 13px; font-weight: 600; }
+.approved-replies__list span { display: -webkit-box; overflow: hidden; color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.approved-replies__list small { color: var(--neo-muted-fg); font-size: 11px; }
+.approved-replies__note { display: flex; align-items: center; gap: 8px; margin: 4px 2px; color: var(--neo-muted-fg); font-size: 12.5px; line-height: 1.45; }
+.approved-replies__hint { margin: 0 2px; color: var(--neo-muted-fg); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .approved-replies__panel { animation: none; } }
+
+/* Nota interna desde los chats (ideas de Vistasocial, diciembre 2026). */
+.internal-notes { position: relative; display: inline-flex; }
+.internal-notes__count { display: inline-grid; min-width: 18px; height: 18px; place-items: center; padding: 0 5px; border-radius: 999px; color: var(--neo-fg); background: var(--neo-muted); font-size: 11px; font-weight: 700; }
+.internal-notes__panel {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(460px, calc(100dvh - 120px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--neo-border);
+  border-radius: 12px;
+  background: var(--neo-card);
+  box-shadow: var(--shadow-2);
+  animation: lab-fade-up var(--motion-medium) var(--ease-expressive) both;
+}
+.internal-notes__heading { margin: 0 2px; color: var(--neo-muted-fg); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.internal-notes__list { display: grid; gap: 6px; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.internal-notes__list li { padding: 8px 10px; border-radius: 10px; background: var(--neo-hover); }
+.internal-notes__list div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.internal-notes__list time { color: var(--neo-muted-fg); }
+.internal-notes__list p { margin: 4px 0 0; color: var(--neo-fg); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.internal-notes__empty { margin: 2px; color: var(--neo-muted-fg); font-size: 12.5px; }
+.internal-notes__panel form { display: grid; gap: 8px; }
+.internal-notes__panel textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--neo-input); border-radius: 10px; color: var(--neo-fg); background: var(--neo-canvas); font: inherit; font-size: 13px; resize: vertical; }
+.internal-notes__panel textarea:focus { border-color: var(--neo-blue); outline: 0; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.internal-notes__panel form button { justify-self: end; }
+@media (prefers-reduced-motion: reduce) { .internal-notes__panel { animation: none; } }
+/* Con el botón de respuestas aprobadas, el contador de los comentarios se corre a su izquierda. */
+.manual-inbox-view .manual-inbox-composer--comment .manual-inbox-composer__field:has(.approved-replies) .manual-inbox-composer__count { right: 84px; }
+.manual-inbox-view .manual-inbox-composer--comment .manual-inbox-composer__field:has(.approved-replies) > textarea { padding-right: 80px; }

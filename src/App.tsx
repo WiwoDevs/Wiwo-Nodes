@@ -130,6 +130,7 @@ import { greetingNameOf } from "./lib/greeting";
 import { readWorkScope, writeWorkScope, type WorkScope } from "./lib/work-scope";
 import { MY_ACCOUNTS_OPTION, connectMyAccounts, disconnectMyAccounts, readManualMineChoice, useMyAccounts, writeManualMineChoice } from "./lib/my-accounts";
 import { ConfirmHost } from "./components/ConfirmHost";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { OrbLoader, BusyOrb } from "./components/ThinkingOrb";
 
 const WorkflowCanvas = lazy(() =>
@@ -2088,7 +2089,7 @@ export function App({ onSignOut, sessionActor }: {
       setToast({
         tone: "success",
         title: "Nota interna guardada",
-        detail: "La nota es visible dentro de SAC Flow y no se envía a Metricool.",
+        detail: "Solo la ve el equipo en wiwo.sac; nunca se envía al cliente.",
       });
       return true;
     } catch (error) {
@@ -2849,6 +2850,7 @@ export function App({ onSignOut, sessionActor }: {
               onProcessProtocol={() => processSacProtocol()}
               onExport={exportExcel}
               onOpenInteraction={openInteractionDetail}
+              onReplyInChat={(interaction) => { void openInteractionInChat(interaction); }}
               onSendAutomaticResponse={createDraft}
               onSendAutomaticResponses={createDrafts}
               onResolveInteraction={(interaction) => { void resolveInteraction(interaction, "answered"); }}
@@ -2994,6 +2996,7 @@ export function App({ onSignOut, sessionActor }: {
               onChangeLevel={allowed("inbox.triage") ? changeInteractionLevel : undefined}
               onChangeTags={allowed("inbox.triage") ? changeInteractionTags : undefined}
               onEscalate={escalateInteraction}
+              onAddInternalNote={allowed("inbox.triage") ? addInternalNote : undefined}
               onChangeAssignment={changeInteractionAssignment}
               onDraftDirtyChange={setManualDraftDirty}
             />
@@ -3162,6 +3165,7 @@ export function App({ onSignOut, sessionActor }: {
       />
 
       <ConfirmHost />
+      <ShortcutsDialog />
 
       {toast ? (
         <div className={`app-toast ${toast.tone}`} role="status">
