@@ -1203,6 +1203,19 @@ Ver `server/comment-dm/service.ts` y `docs/WIWO_TALK.md`. Supervisores y admins 
 - `DELETE /api/brands/:brandId/comment-dm/connection` (admins).
 - `POST /api/webhooks/comment-dm/:brandId?key=…` (sin sesión; clave en la consulta o en `X-Wiwo-Talk-Key`, comparada en tiempo constante; clave o marca incorrecta → `404`). Cuerpo del workflow con `contact_id` y el comentario en `customData.comment` (también `comment`, `comment_body` o `message.body`) y el nombre en `full_name`. Responde 200 de inmediato; wiwo.sac calza el comentario con lo que trajo Metricool (mismo texto, ±15 min; pide una lectura en vivo y reintenta cada 30 s hasta 10 min), decide (post elegido y activo, vigencia, palabras clave, no anterior a `enabledAt`; lo delicado recibe el pedido de datos; lo demás lo redacta la IA con la oferta y los enlaces del post, respetando `timing`) y escribe el texto en el campo `respuesta_ia` del contacto (`PUT /contacts/:id` de HighLevel), o `-` para que el workflow no envíe nada. Como el DM sale por WiWO Talk y no por Metricool, el modo práctica depende solo de `SAC_FLOW_DISABLE_OUTBOUND_SENDS` (y demo), no de los interruptores de Metricool ni de `SAC_FLOW_API_KEY` (`sendsAllowed`). En práctica siempre escribe `-` y guarda lo que habría enviado. El resultado queda en `metricoolRef.aiAgent.commentDm: { at, text?, practice?, skippedReason?, quiet? }`; los comentarios públicos traen `commentDm: { at, text?, practice?, skippedReason? }` cuando hubo texto o cuando no respondió en un post elegido (motivos `quiet` como apagado, post no elegido o comentario anterior no se muestran). Los avisos pendientes viven en memoria.
 
+### `GET /api/interactions/:id/approved-replies`
+
+Respuestas aprobadas (QA de la marca) que aplican al caso, para insertarlas a mano desde el compositor (permiso `inbox.reply`, alcance de marca). Son las mismas que puede citar la IA: vigentes y del canal y tipo del caso. No usa IA ni depende de `SAC_FLOW_AI_ENABLED`/`SAC_FLOW_AI_BRAND_IDS`, y nunca escribe nada. Cada texto viene con `{brand}` reemplazado por el nombre de la marca y `{firstName}`/`{nombre}` por el primer nombre del cliente (o quitado si no se conoce):
+
+```json
+{
+  "data": [
+    { "id": "qa-horarios-v1", "intent": "horarios", "text": "¡Hola, Ana! Atendemos de lunes a jueves de 09:00 a 18:00.", "sourceLabel": "...", "verifiedAt": "2026-08-01T00:00:00.000Z", "expiresAt": "2026-12-31T23:59:59.000Z" }
+  ],
+  "meta": { "externalWrites": false }
+}
+```
+
 ### `POST /api/interactions/:id/ai/draft`
 
 Recomendación de respuesta con IA para un mensaje entrante (permiso `inbox.reply`, alcance de marca). Cuerpo opcional `{ regenerate?: boolean }`. Envía al proveedor el tono y las respuestas QA aprobadas y vigentes de la marca para ese canal y tipo, los últimos mensajes del hilo y el texto de la publicación comentada, todo enmascarado y sin nombre ni usuario del cliente. Responde:

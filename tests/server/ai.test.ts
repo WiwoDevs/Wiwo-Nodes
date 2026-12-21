@@ -597,6 +597,32 @@ describe("Rutas de recomendación con IA", () => {
     expect(viewer.statusCode).toBe(403);
   });
 
+  it("entrega las respuestas aprobadas del caso para el compositor sin IA, con el nombre puesto y sin tocar el caso", async () => {
+    const app = await makeApp({});
+    const store = await app.sacFlow.repository.snapshot();
+    const brand = store.brands.find((item) => item.sacPolicy?.approvedAnswers.length)!;
+    const item = store.interactions.find((entry) => entry.direction === "inbound" && entry.brandId === brand.id)!;
+    const before = (await app.sacFlow.repository.findInteraction(item.id))!;
+
+    const response = await app.inject({ method: "GET", url: `/api/interactions/${item.id}/approved-replies`, headers: headers("agent") });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().meta.externalWrites).toBe(false);
+    const replies = response.json().data as Array<{ id: string; intent: string; text: string }>;
+    const expected = applicableApprovedAnswers(brand, before);
+    expect(replies.length).toBeGreaterThan(0);
+    expect(replies.map((reply) => reply.id)).toEqual(expected.map((answer) => answer.id));
+    for (const reply of replies) {
+      expect(reply.text).not.toContain("{nombre}");
+      expect(reply.text).not.toContain("{brand}");
+      expect(reply.text).not.toContain("{firstName}");
+    }
+
+    const after = (await app.sacFlow.repository.findInteraction(item.id))!;
+    expect(after.version).toBe(before.version);
+    const viewer = await app.inject({ method: "GET", url: `/api/interactions/${item.id}/approved-replies`, headers: headers("viewer") });
+    expect(viewer.statusCode).toBe(403);
+  });
+
   it("no agrega lecturas del almacén: apagada no lo lee y una sugerencia en caché no relee el historial", async () => {
     // Con el repositorio JSON cada lectura recorre el archivo completo y van en fila, así que
     // las rutas de IA no deben sumar lecturas a la carga de Gestión DMs y la Bandeja.

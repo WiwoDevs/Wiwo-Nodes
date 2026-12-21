@@ -4,6 +4,7 @@
  * tema del Smart Display (Social, Reclamo, Sensible, General, Positivo, Mención). «Otros» y la
  * prioridad normal no se muestran: solo lo que ayuda a decidir qué atender primero.
  */
+import type { ReactElement } from "react";
 import type { Interaction } from "../types";
 
 const THEME_LABEL: Record<NonNullable<Interaction["theme"]>, string | null> = {
@@ -56,19 +57,35 @@ export function AfterHoursTag({ afterHours }: { afterHours?: Interaction["afterH
   return <span className="classification-tag classification-tag--after-hours" title={title}>{afterHours.noticeAt ? "Fuera de horario · avisado" : "Fuera de horario"}</span>;
 }
 
-export function ClassificationTags({ interaction }: { interaction: Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"]; afterHours?: Interaction["afterHours"] } }) {
+type ClassificationInput = Pick<Interaction, "critical" | "criticalReason" | "priority" | "status" | "theme" | "direction"> & { aiPromise?: Interaction["aiPromise"]; afterHours?: Interaction["afterHours"] };
+
+/**
+ * Etiquetas de un mensaje, de la más importante a la menos importante. Por defecto se muestran
+ * dos y el resto queda en un «+N» con su descripción (ideas de Vistasocial, diciembre 2026:
+ * una fila con cinco etiquetas costaba leerla).
+ */
+export function ClassificationTags({ interaction, max = 2 }: { interaction: ClassificationInput; max?: number }) {
   if (interaction.direction === "outbound") return null;
   const theme = interaction.theme ? THEME_LABEL[interaction.theme] : null;
-  const tags = [
-    interaction.aiPromise ? <PromiseTag key="promise" promise={interaction.aiPromise} /> : null,
-    interaction.critical ? <span key="critical" className="classification-tag classification-tag--critical" title={interaction.criticalReason === "marcado por el equipo" ? "Crítico: una persona del equipo lo marcó a mano" : interaction.criticalReason ? `Crítico: «${interaction.criticalReason}»` : "Crítico: el mensaje tiene una palabra de alerta (demanda, ley, funa, incumplimiento…)"}>Crítico{interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}</span> : null,
-    // «Crítico» ya es lo urgente: no se repite «Urgente».
-    !interaction.critical && interaction.priority === "urgent" ? <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> : null,
-    interaction.priority === "high" ? <span key="high" className="classification-tag classification-tag--high" title="Reclamo o tono negativo">Alta</span> : null,
-    interaction.status === "needs_review" ? <span key="review" className="classification-tag classification-tag--review">Revisión humana</span> : null,
-    interaction.afterHours ? <AfterHoursTag key="after-hours" afterHours={interaction.afterHours} /> : null,
-    theme && interaction.theme ? <span key="theme" className={`classification-tag classification-tag--theme classification-tag--${interaction.theme}`} title={THEME_HINT[interaction.theme]}>{theme}</span> : null,
-  ].filter(Boolean);
+  const tags: Array<{ label: string; node: ReactElement }> = [];
+  if (interaction.aiPromise) tags.push({ label: "Contacto prometido", node: <PromiseTag key="promise" promise={interaction.aiPromise} /> });
+  if (interaction.critical) tags.push({ label: `Crítico${interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}`, node: <span key="critical" className="classification-tag classification-tag--critical" title={interaction.criticalReason === "marcado por el equipo" ? "Crítico: una persona del equipo lo marcó a mano" : interaction.criticalReason ? `Crítico: «${interaction.criticalReason}»` : "Crítico: el mensaje tiene una palabra de alerta (demanda, ley, funa, incumplimiento…)"}>Crítico{interaction.criticalReason ? ` · ${interaction.criticalReason}` : ""}</span> });
+  // «Crítico» ya es lo urgente: no se repite «Urgente».
+  if (!interaction.critical && interaction.priority === "urgent") tags.push({ label: "Urgente", node: <span key="urgent" className="classification-tag classification-tag--urgent">Urgente</span> });
+  if (interaction.priority === "high") tags.push({ label: "Alta", node: <span key="high" className="classification-tag classification-tag--high" title="Reclamo o tono negativo">Alta</span> });
+  if (interaction.status === "needs_review") tags.push({ label: "Revisión humana", node: <span key="review" className="classification-tag classification-tag--review">Revisión humana</span> });
+  if (interaction.afterHours) tags.push({ label: interaction.afterHours.noticeAt ? "Fuera de horario · avisado" : "Fuera de horario", node: <AfterHoursTag key="after-hours" afterHours={interaction.afterHours} /> });
+  if (theme && interaction.theme) tags.push({ label: theme, node: <span key="theme" className={`classification-tag classification-tag--theme classification-tag--${interaction.theme}`} title={THEME_HINT[interaction.theme]}>{theme}</span> });
   if (!tags.length) return null;
-  return <span className="classification-tags">{tags}</span>;
+  const shown = tags.slice(0, Math.max(1, max));
+  const rest = tags.slice(shown.length);
+  const restText = rest.map((tag) => tag.label).join(", ");
+  return (
+    <span className="classification-tags">
+      {shown.map((tag) => tag.node)}
+      {rest.length ? (
+        <span className="classification-tag classification-tag--more" title={restText} aria-label={`También: ${restText}`}>+{rest.length}</span>
+      ) : null}
+    </span>
+  );
 }

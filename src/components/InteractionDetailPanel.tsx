@@ -36,8 +36,10 @@ import { interactionKindLabel, platformLabel, SocialPlatformIcon } from "./Socia
 import { ContentContext } from "./ContentContext";
 import { PostThumbnail, safeThumbnailUrl } from "./PostThumbnail";
 import { confirmAction } from "../lib/confirm";
+import { isTypingTarget } from "../lib/shortcuts";
 import { ThinkingOrb } from "./ThinkingOrb";
 import { AiReplySuggestion } from "./AiReplySuggestion";
+import { ApprovedRepliesPicker } from "./ApprovedRepliesPicker";
 import { categoryLabel } from "../lib/category-label";
 import { knowledgeExplain, reasonLines, riskLabel, routeSummary, topicLabel } from "../lib/protocol-explain";
 import { resolveScopeHint } from "../lib/resolve-scope";
@@ -75,11 +77,6 @@ export interface InteractionDetailPanelProps {
   navigation?: { hasPrevious: boolean; hasNext: boolean };
 }
 
-/** Atajos solo cuando la persona no está escribiendo en un campo. */
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
 
 function statusLabel(status: InteractionStatus) {
   if (status === "automated") return "Respondido";
@@ -280,6 +277,20 @@ export function InteractionDetailPanel({
     setDraftText(value);
     draftDirtyRef.current = true;
     setDraftDirty(true);
+  };
+
+  /** Inserta una respuesta aprobada donde está el cursor (o al final), para revisarla antes de enviar. */
+  const insertIntoDraft = (text: string) => {
+    const field = document.getElementById("case-draft-text") as HTMLTextAreaElement | null;
+    const start = field?.selectionStart ?? draftText.length;
+    const end = field?.selectionEnd ?? draftText.length;
+    const next = `${draftText.slice(0, start)}${text}${draftText.slice(end)}`;
+    changeDraft(next);
+    const caret = start + text.length;
+    requestAnimationFrame(() => {
+      field?.focus({ preventScroll: true });
+      field?.setSelectionRange(caret, caret);
+    });
   };
 
   // Atajos de teclado del detalle: J/K siguiente/anterior, R responder, E escalar. El efecto
@@ -711,15 +722,20 @@ export function InteractionDetailPanel({
                 Escribir personalmente
               </button>
             </header>
-            <textarea
-              id="case-draft-text"
-              aria-label="Respuesta editable"
-              value={draftText}
-              onChange={(event) => changeDraft(event.target.value)}
-              placeholder="Escribe o ajusta el borrador para revisión humana"
-              rows={5}
-              disabled={!canWrite || composerLocked}
-            />
+            <div className="manual-inbox-composer__field case-reply-card__field">
+              <textarea
+                id="case-draft-text"
+                aria-label="Respuesta editable"
+                value={draftText}
+                onChange={(event) => changeDraft(event.target.value)}
+                placeholder="Escribe o ajusta el borrador para revisión humana"
+                rows={5}
+                disabled={!canWrite || composerLocked}
+              />
+              {detail.direction === "inbound" ? (
+                <ApprovedRepliesPicker interactionId={detail.id} onPick={insertIntoDraft} disabled={!canWrite || composerLocked || isSaving} />
+              ) : null}
+            </div>
             <small className="case-reply-card__draft-state" aria-live="polite">
               {isDraftDirty ? "Cambios locales sin guardar · la actualización automática no los reemplazará" : "Borrador sincronizado con el caso"}
             </small>

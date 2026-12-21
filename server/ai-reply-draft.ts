@@ -161,6 +161,33 @@ function buildUserPayload(brand: Brand, interaction: Interaction, history: Inter
 }
 
 /** Pone el nombre de pila o quita el marcador sin dejar comas ni espacios sueltos. */
+/** Respuesta aprobada lista para insertar en el compositor (sin IA), con la marca y el nombre puestos. */
+export interface ApprovedReply {
+  id: string;
+  intent: string;
+  text: string;
+  sourceLabel: string;
+  verifiedAt: string;
+  expiresAt?: string;
+}
+
+/**
+ * Respuestas aprobadas del caso para elegir a mano en el compositor (ideas de Vistasocial,
+ * diciembre 2026): las mismas que puede citar la IA (vigentes, del canal y tipo del caso), con
+ * `{brand}` y el primer nombre del cliente ya completados. No usa IA ni sale del servidor.
+ */
+export function approvedRepliesFor(brand: Brand, interaction: Interaction, now = new Date()): ApprovedReply[] {
+  const name = greetingName(interaction);
+  return applicableApprovedAnswers(brand, interaction, now).map((answer) => ({
+    id: answer.id,
+    intent: answer.intent,
+    text: fillName(qaText(answer, brand), name),
+    sourceLabel: answer.sourceLabel,
+    verifiedAt: answer.verifiedAt,
+    ...(answer.expiresAt ? { expiresAt: answer.expiresAt } : {}),
+  }));
+}
+
 export function fillName(text: string, name: string | undefined): string {
   if (name) return text.replace(/\{nombre\}/g, name);
   const cleaned = text

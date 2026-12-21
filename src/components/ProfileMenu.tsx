@@ -3,7 +3,8 @@
  * nombre, correo, tipo de identidad, rol y "Cerrar sesión".
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { SignOut } from "@phosphor-icons/react";
+import { Keyboard, SignOut } from "@phosphor-icons/react";
+import { openShortcuts } from "../lib/shortcuts";
 import type { SessionActor } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
@@ -93,9 +94,13 @@ export function ProfileMenu({ actor, onSignOut }: ProfileMenuProps) {
             <span className="profile-chip">{identityLabel(actor.source)}</span>
             <span className="profile-chip profile-chip--role">{actor.roleName || ROLE_LABEL[actor.role]}</span>
           </div>
+          <hr />
+          <button type="button" className="profile-popover__signout" onClick={() => { setOpen(false); openShortcuts(); }}>
+            <Keyboard size={20} />
+            Atajos de teclado <kbd className="profile-popover__kbd">?</kbd>
+          </button>
           {onSignOut ? (
             <>
-              <hr />
               <button type="button" className="profile-popover__signout" onClick={() => void handleSignOut()} disabled={signingOut}>
                 <SignOut size={20} />
                 {signingOut ? "Cerrando sesión…" : "Cerrar sesión"}

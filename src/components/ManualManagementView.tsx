@@ -56,10 +56,13 @@ import { ChatFiltersMenu } from "./ChatFiltersMenu";
 import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
+import { ApprovedRepliesPicker } from "./ApprovedRepliesPicker";
+import { InternalNotesButton } from "./InternalNotesButton";
 import type { CommentLocalAction } from "../lib/api";
 import { resolveScopeHint } from "../lib/resolve-scope";
 import { LevelSelect } from "./LevelSelect";
 import { CaseTags } from "./CaseTags";
+import { isTypingTarget, modalIsOpen } from "../lib/shortcuts";
 
 type ManualSurfaceId = "all" | `${SocialPlatform}:${InteractionKind}`;
 
@@ -309,6 +312,8 @@ export interface ManualManagementViewProps {
   /** Ocultar, marcar como spam o eliminar un comentario solo dentro de wiwo.sac. */
   onCommentAction?: (interaction: Interaction, action: CommentLocalAction) => boolean | Promise<boolean>;
   onEscalate: (detail: InteractionDetail, reasonCode: string, reasonNote?: string) => boolean | Promise<boolean>;
+  /** Nota interna del caso desde el chat; sin él no se muestra el botón. */
+  onAddInternalNote?: (detail: InteractionDetail, text: string) => boolean | Promise<boolean>;
   onChangeAssignment: (detail: InteractionDetail) => void | Promise<void>;
   onOpenFullDetail?: (interaction: Interaction) => void | Promise<void>;
   onDraftDirtyChange?: (dirty: boolean) => void;
@@ -675,6 +680,7 @@ export function ManualManagementView({
   onChangeTags,
   sectionSwitch,
   onEscalate,
+  onAddInternalNote,
   onChangeAssignment,
   onOpenFullDetail,
   onDraftDirtyChange,
@@ -1124,6 +1130,38 @@ export function ManualManagementView({
     void onSelectInteraction(entry.target);
   };
 
+  // Atajos de los chats, iguales a los del panel del caso (lista completa con «?»): J/K pasan a la
+  // conversación o publicación siguiente/anterior de la lista y R lleva al campo de respuesta.
+  const shortcutsRef = useRef({ entries, requestEntryChange, selectedInteractionId, selectedPostKey, selectedContactKey });
+  shortcutsRef.current = { entries, requestEntryChange, selectedInteractionId, selectedPostKey, selectedContactKey };
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (isTypingTarget(event.target) || modalIsOpen()) return;
+      const key = event.key.toLowerCase();
+      if (key === "r") {
+        if (!draftRef.current || draftRef.current.disabled) return;
+        event.preventDefault();
+        draftRef.current.focus();
+        return;
+      }
+      if (key !== "j" && key !== "k") return;
+      const state = shortcutsRef.current;
+      if (!state.entries.length) return;
+      const current = state.entries.findIndex((entry) => entry.items.some((interaction) => interaction.id === state.selectedInteractionId)
+        || Boolean(entry.postKey && state.selectedPostKey && entry.postKey === state.selectedPostKey)
+        || Boolean(!entry.postId && state.selectedContactKey && entry.items.some((interaction) => interaction.contactKey === state.selectedContactKey)));
+      const next = current < 0 ? 0 : current + (key === "j" ? 1 : -1);
+      const entry = state.entries[next];
+      if (!entry) return;
+      event.preventDefault();
+      void state.requestEntryChange(entry);
+      document.getElementById(`manual-entry-${next}`)?.scrollIntoView({ block: "nearest" });
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const rememberFilters = (next: ChatFilters) => {
     setFilters(next);
     saveChatFilters(scopeKey, next);
@@ -1473,7 +1511,7 @@ export function ManualManagementView({
                     <strong>Cargando publicaciones</strong>
                     <p>Ordenaremos los posts del más nuevo al más antiguo.</p>
                   </div>
-                ) : entries.map((entry) => {
+                ) : entries.map((entry, entryIndex) => {
                   const selected = entry.items.some((interaction) => interaction.id === selectedInteractionId)
                     || Boolean(entry.postKey && selectedPostKey && entry.postKey === selectedPostKey)
                     || Boolean(!entry.postId && selectedContactKey
@@ -1494,6 +1532,7 @@ export function ManualManagementView({
                     : entry.latest.receivedAtLabel;
                   return (
                     <button
+                      id={`manual-entry-${entryIndex}`}
                       className={`manual-inbox-contact${entry.postId ? " is-post-card" : ""}${selected ? " is-selected" : ""}`}
                       type="button"
                       key={entry.key}
@@ -1977,6 +2016,13 @@ export function ManualManagementView({
                           ? `Escribe la respuesta a ${visibleDetail.customerName} (Ctrl + Enter para enviar)`
                           : "Escribe una respuesta humana para este caso"}
                     />
+                    {visibleDetail.direction === "inbound" ? (
+                      <ApprovedRepliesPicker
+                        interactionId={visibleDetail.id}
+                        onPick={insertEmoji}
+                        disabled={!canWrite || isSaving || composerLocked}
+                      />
+                    ) : null}
                     <EmojiPicker onPick={insertEmoji} disabled={!canWrite || isSaving || composerLocked} />
                     {isCommentSurface ? (
                       <small className={`manual-inbox-composer__count${draftText.length > 350 ? " is-long" : ""}`} aria-live="polite" title="Una respuesta pública se lee mejor corta: hasta unos 350 caracteres">
@@ -2041,6 +2087,9 @@ export function ManualManagementView({
                         <div className="manual-inbox-composer__tags">
                           <CaseTags compact detail={visibleDetail} disabled={isSaving} onChange={onChangeTags ? (tags) => onChangeTags(visibleDetail, tags) : undefined} />
                         </div>
+                      ) : null}
+                      {onAddInternalNote ? (
+                        <InternalNotesButton detail={visibleDetail} onAdd={onAddInternalNote} disabled={isSaving} />
                       ) : null}
                       <button
                         type="button"
