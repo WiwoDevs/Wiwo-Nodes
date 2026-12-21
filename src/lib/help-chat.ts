@@ -8,6 +8,9 @@
  */
 import { useSyncExternalStore } from "react";
 import { sendHelpFeedback, streamHelp, HelpStreamError, type HelpTurn } from "./help-stream";
+import { loadAiAvailability, requestAiReplyDraft } from "./api";
+import { aiUnavailableReason } from "./ai-unavailable";
+import type { ComposerTarget } from "./composer-bridge";
 
 export interface HelpChatMessage {
   id: string;
@@ -22,6 +25,15 @@ export interface HelpChatMessage {
   rating?: "up" | "down";
   /** Sección abierta cuando se preguntó (para la valoración). */
   view?: string;
+  /** Pedido al orbe para el compositor: no viaja en la historia del asistente de ayuda. */
+  composerRequest?: boolean;
+  /** La respuesta escribió en el compositor del chat (nunca envía). */
+  composer?: {
+    warnings: string[];
+    requiresHuman?: boolean;
+    /** Ya se deshizo, o el chat cambió y no se puede deshacer. */
+    undone?: boolean;
+  };
 }
 
 export interface HelpChatState {
@@ -101,6 +113,8 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 /** La historia que se manda: turnos completos, recortados, terminando en la pregunta nueva. */
 export function historyFor(messages: HelpChatMessage[], question: string): HelpTurn[] {
   const turns = messages
+    // Lo pedido para el chat de un cliente nunca va al asistente de ayuda, que no lee casos.
+    .filter((message) => !message.composerRequest && !message.composer)
     .filter((message) => message.content.trim() && (message.role === "user" || message.status === "done" || message.status === "stopped"))
     .map((message) => ({ role: message.role, content: message.content.slice(0, 1_500) }));
   // Dos turnos seguidos del mismo rol (una pregunta cuya respuesta falló) confunden al modelo.
@@ -169,25 +183,97 @@ export async function askHelp(text: string, view?: string): Promise<void> {
   }
 }
 
+/** Lo que había en el compositor antes de que el orbe escribiera, para «Deshacer» (solo en memoria). */
+const composerUndo = new Map<string, { target: ComposerTarget; previous: string; written: string }>();
+
+/**
+ * La persona le pide al orbe escribir o corregir la respuesta del chat abierto: se pide la
+ * recomendación con IA del caso con su indicación (y lo ya escrito) y el texto queda en el
+ * compositor para revisarlo. Nunca envía.
+ */
+export async function askComposer(text: string, target: ComposerTarget): Promise<void> {
+  const instruction = text.trim().slice(0, 600);
+  if (!instruction || controller || state.busy) return;
+  const answerId = newId();
+  set({
+    busy: true,
+    messages: [
+      ...state.messages,
+      { id: newId(), role: "user", content: instruction, composerRequest: true },
+      { id: answerId, role: "assistant", content: "", status: "streaming", source: "ia", composer: { warnings: [] } },
+    ],
+  });
+  try {
+    const unavailable = aiUnavailableReason(await loadAiAvailability(), target.accountId);
+    if (unavailable) {
+      updateMessage(answerId, { status: "error", error: `No puedo escribir en este chat: ${unavailable} Puedes escribir la respuesta a mano.` });
+      return;
+    }
+    const previous = target.getText();
+    const draft = await requestAiReplyDraft(target.interactionId, false, { instruction, currentDraft: previous });
+    target.setText(draft.texto);
+    target.focus();
+    composerUndo.set(answerId, { target, previous, written: draft.texto });
+    updateMessage(answerId, {
+      status: "done",
+      content: "Listo, la escribí en el campo de respuesta del chat. Revísala y envíala tú: no se envía sola.",
+      composer: { warnings: draft.advertencias, requiresHuman: draft.requiereHumano },
+    });
+  } catch (failure) {
+    updateMessage(answerId, {
+      status: "error",
+      error: failure instanceof Error && failure.message ? failure.message : "No pude escribir la respuesta. Intenta de nuevo o escríbela a mano.",
+    });
+  } finally {
+    const answer = state.messages.find((message) => message.id === answerId);
+    set({ busy: false, unseen: !panelOpen && answer?.status === "done" ? true : state.unseen });
+  }
+}
+
+/** Devuelve el compositor a como estaba, si sigue siendo el mismo chat y nadie cambió el texto. */
+export function undoComposer(answerId: string, current: ComposerTarget | null): boolean {
+  const entry = composerUndo.get(answerId);
+  if (!entry || !current || current.interactionId !== entry.target.interactionId || current.getText() !== entry.written) {
+    updateMessage(answerId, (message) => (message.composer ? { composer: { ...message.composer, undone: true } } : {}));
+    composerUndo.delete(answerId);
+    emit();
+    return false;
+  }
+  current.setText(entry.previous);
+  current.focus();
+  composerUndo.delete(answerId);
+  updateMessage(answerId, (message) => (message.composer ? { composer: { ...message.composer, undone: true } } : {}));
+  emit();
+  return true;
+}
+
+/** ¿Se puede deshacer todavía lo que escribió esta respuesta? */
+export function canUndoComposer(answerId: string): boolean {
+  return composerUndo.has(answerId);
+}
+
 /** Detiene la respuesta en curso; lo que ya llegó queda escrito. */
 export function stopHelp(): void {
   controller?.abort();
 }
 
 /** Vuelve a preguntar lo mismo: quita la respuesta fallida (y su pregunta) y la pide de nuevo. */
-export function retryHelp(answerId: string): void {
-  if (controller) return;
+export function retryHelp(answerId: string, composerTarget: ComposerTarget | null = null): void {
+  if (controller || state.busy) return;
   const index = state.messages.findIndex((message) => message.id === answerId);
   const question = index > 0 ? state.messages[index - 1] : undefined;
   if (!question || question.role !== "user") return;
+  if (question.composerRequest && !composerTarget) return;
   const view = state.messages[index].view;
   set({ messages: state.messages.slice(0, index - 1) });
-  void askHelp(question.content, view);
+  if (question.composerRequest && composerTarget) void askComposer(question.content, composerTarget);
+  else void askHelp(question.content, view);
 }
 
 export function clearHelp(): void {
   controller?.abort();
   controller = null;
+  composerUndo.clear();
   set({ messages: [], busy: false, unseen: false });
 }
 

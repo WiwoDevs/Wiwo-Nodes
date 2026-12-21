@@ -116,6 +116,10 @@ export const clientErrorSchema = z.object({
 export const aiDraftBodySchema = z.object({
   /** Fuerza una sugerencia nueva aunque haya una reciente para el mismo contexto. */
   regenerate: z.boolean().optional(),
+  /** Lo que pide la persona del equipo (desde el orbe): «respóndele que…», «más formal»… */
+  instruction: z.string().trim().min(1).max(600).optional(),
+  /** Lo que ya está escrito en el compositor, para que la indicación pueda corregirlo. */
+  currentDraft: z.string().max(2_000).optional(),
 }).strict();
 
 export const aiAgreementQuerySchema = z.object({

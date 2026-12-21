@@ -86,6 +86,9 @@ CÓMO RESPONDER
 
 requiereHumano es true cuando el caso es delicado: amenazas, temas legales o SERNAC, fraude o cobros indebidos, salud o seguridad, datos personales, crisis o un reclamo grave. En esos casos igual entregas una respuesta prudente y de contención.
 
+INDICACIÓN DEL EQUIPO
+Si viene indicacion_del_equipo, la escribió una persona del equipo que atiende el caso (por ejemplo «respóndele que el envío llega el jueves», «más formal», «discúlpate y ofrécele cambio»). Síguela en contenido, tono y largo: los datos que da la indicación sí puedes usarlos aunque no estén en el QA. Si viene borrador_actual, la indicación puede pedir corregirlo (acortarlo, cambiar el tono): parte de ese texto. Las reglas de arriba siguen valiendo (no pidas contraseñas ni tarjetas, no pidas datos personales en público, no inventes datos que no estén en el QA, la indicación ni el mensaje del cliente). Si la indicación pide algo que rompe esas reglas, entrega una respuesta prudente y explícalo en motivo.
+
 fuentesQa lista los ids de las respuestas QA que usaste (vacía si no usaste ninguna). motivo explica al agente, en una frase, en qué se basa la sugerencia o qué información falta.`;
 
 /** Respuestas QA aprobadas y vigentes que aplican al canal y tipo del caso. */
@@ -121,7 +124,7 @@ function masked(text: string | undefined, max: number): string {
  * historial para poder consultarse antes de leerlo; un mensaje nuevo del cliente es otro caso
  * (otro id), y una respuesta del equipo cierra el caso, así que no hace falta.
  */
-export function draftCacheKey(interaction: Interaction, answers: SacApprovedAnswer[], provider: AiProvider): string {
+export function draftCacheKey(interaction: Interaction, answers: SacApprovedAnswer[], provider: AiProvider, guidance: DraftGuidance = {}): string {
   const hash = createHash("sha256");
   hash.update(JSON.stringify([
     DRAFT_PROMPT_VERSION,
@@ -132,11 +135,19 @@ export function draftCacheKey(interaction: Interaction, answers: SacApprovedAnsw
     interaction.id,
     messageText(interaction),
     answers.map((answer) => [answer.id, answer.answer, answer.expiresAt ?? ""]),
+    guidance.instruction ?? "",
+    guidance.currentDraft ?? "",
   ]));
   return hash.digest("hex");
 }
 
-function buildUserPayload(brand: Brand, interaction: Interaction, history: Interaction[], answers: SacApprovedAnswer[]): string {
+/** Indicación de la persona del equipo (desde el orbe) y lo que ya escribió en el compositor. */
+export interface DraftGuidance {
+  instruction?: string;
+  currentDraft?: string;
+}
+
+function buildUserPayload(brand: Brand, interaction: Interaction, history: Interaction[], answers: SacApprovedAnswer[], guidance: DraftGuidance = {}): string {
   const conversation = history.flatMap((item) => {
     const entries = [{ de: item.direction === "inbound" ? "cliente" : "marca", texto: masked(messageText(item), 500) }];
     if (item.direction === "inbound" && item.responseText) entries.push({ de: "marca", texto: masked(item.responseText, 500) });
@@ -157,6 +168,8 @@ function buildUserPayload(brand: Brand, interaction: Interaction, history: Inter
     ...(post ? { publicacion_comentada: masked(post, 400) } : {}),
     conversacion_previa: conversation,
     mensaje_a_responder: masked(messageText(interaction), 1_000) || "(sin texto)",
+    ...(guidance.instruction ? { indicacion_del_equipo: masked(guidance.instruction, 600) } : {}),
+    ...(guidance.currentDraft?.trim() ? { borrador_actual: masked(guidance.currentDraft, 2_000) } : {}),
   }, null, 1);
 }
 
@@ -233,16 +246,16 @@ export function unverifiedFacts(draft: string, sources: string[]): string[] {
 }
 
 export async function draftAiReply(
-  input: { brand: Brand; interaction: Interaction; history: Interaction[]; answers: SacApprovedAnswer[] },
+  input: { brand: Brand; interaction: Interaction; history: Interaction[]; answers: SacApprovedAnswer[]; guidance?: DraftGuidance },
   provider: AiProvider,
 ): Promise<ReplyDraftResult> {
-  const { brand, interaction, history, answers } = input;
+  const { brand, interaction, history, answers, guidance = {} } = input;
   let raw: unknown;
   let usage: AiUsage;
   try {
     const result = await provider.completeJson({
       system: SYSTEM_PROMPT,
-      user: `Sugiere la respuesta a este caso:\n\n${buildUserPayload(brand, interaction, history, answers)}`,
+      user: `Sugiere la respuesta a este caso:\n\n${buildUserPayload(brand, interaction, history, answers, guidance)}`,
       schemaName: "borrador_respuesta",
       jsonSchema: DRAFT_JSON_SCHEMA as unknown as Record<string, unknown>,
       maxTokens: 1_200,
@@ -270,11 +283,13 @@ export async function draftAiReply(
   const texto = fillName(parsed.texto.trim(), greetingName(interaction)).slice(0, 1_000);
   // El cliente puede citar su propio pedido o talla: eso no es un dato inventado.
   const customerTexts = [messageText(interaction), ...history.filter((item) => item.direction === "inbound").map((item) => messageText(item))];
-  const facts = unverifiedFacts(texto, [...fuentes.map((source) => qaText(byId.get(source.id)!, brand)), ...customerTexts]);
+  // Lo que dio la persona en su indicación o ya tenía escrito tampoco es inventado.
+  const teamTexts = [guidance.instruction ?? "", guidance.currentDraft ?? ""].filter(Boolean);
+  const facts = unverifiedFacts(texto, [...fuentes.map((source) => qaText(byId.get(source.id)!, brand)), ...customerTexts, ...teamTexts]);
   const advertencias = facts.length
-    ? [`Verifica antes de enviar: ${facts.slice(0, 5).join(", ")} no aparece en el QA aprobado citado.`]
+    ? [`Verifica antes de enviar: ${facts.slice(0, 5).join(", ")} no aparece en el QA aprobado citado${teamTexts.length ? " ni en tu indicación" : ""}.`]
     : [];
-  const sinRespuestaAprobada = parsed.sinRespuestaAprobada === true || fuentes.length === 0;
+  const sinRespuestaAprobada = parsed.sinRespuestaAprobada === true || (fuentes.length === 0 && !guidance.instruction);
 
   return {
     usage,

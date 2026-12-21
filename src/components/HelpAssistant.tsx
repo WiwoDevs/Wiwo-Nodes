@@ -18,6 +18,7 @@
  * Navegar solo ocurre cuando la persona aprieta un botón «Ir a…».
  */
 import {
+  ArrowCounterClockwise,
   ArrowDown,
   ArrowRight,
   ArrowsClockwise,
@@ -25,6 +26,7 @@ import {
   Copy,
   NotePencil,
   PaperPlaneRight,
+  PencilSimpleLine,
   Stop,
   ThumbsDown,
   ThumbsUp,
@@ -44,7 +46,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { loadAiAvailability } from "../lib/api";
-import { askHelp, clearHelp, rateHelp, retryHelp, setHelpPanelOpen, stopHelp, useHelpChat, type HelpChatMessage } from "../lib/help-chat";
+import { askComposer, askHelp, canUndoComposer, clearHelp, rateHelp, retryHelp, setHelpPanelOpen, stopHelp, undoComposer, useHelpChat, type HelpChatMessage } from "../lib/help-chat";
+import { isComposerRequest, useActiveComposer } from "../lib/composer-bridge";
 import { parseHelpMarkdown, type HelpInline } from "../lib/help-markdown";
 import {
   clampHelpPanelSize,
@@ -144,6 +147,12 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
   const drag = useRef<{ x: number; y: number; size: HelpPanelSize; last: HelpPanelSize } | null>(null);
 
   const sectionLabels = useMemo(() => new Map(sections.map((section) => [section.id, section.label])), [sections]);
+  // Con un chat abierto, el orbe puede escribir su respuesta (nunca enviarla).
+  const composerTarget = useActiveComposer();
+  const [forceComposer, setForceComposer] = useState(false);
+  useEffect(() => {
+    if (!composerTarget) setForceComposer(false);
+  }, [composerTarget]);
   const last = chat.messages.at(-1);
 
   const close = useCallback(() => {
@@ -234,7 +243,8 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
     if (!text.trim() || chat.busy) return;
     stick.current = true;
     setAtBottom(true);
-    void askHelp(text, withContext ? view : undefined);
+    if (composerTarget && (forceComposer || isComposerRequest(text))) void askComposer(text, composerTarget);
+    else void askHelp(text, withContext ? view : undefined);
     setQuestion("");
     if (input.current) input.current.style.height = "";
     input.current?.focus();
@@ -399,7 +409,7 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
             <span className="help-assistant__mark"><OpsOrb size="chico" state={chat.busy ? "generating" : undefined} /></span>
             <div className="help-assistant__titles">
               <h2 id="wiwo-sac-assistant-title">Asistente de wiwo.sac</h2>
-              <p>Te orienta sobre cómo usar wiwo.sac y lo que permite tu rol. No realiza cambios.</p>
+              <p>Te orienta sobre wiwo.sac y, con un chat abierto, escribe la respuesta que le pidas. Nunca envía.</p>
             </div>
             <div className="help-assistant__tools">
               <button
@@ -427,6 +437,9 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
                 <div className="help-assistant__intro">
                   <OpsOrb size="grande" measure="6.5rem" />
                   <p>¿Qué necesitas saber de wiwo.sac? Puedo explicarte dónde está una función y si tu rol permite usarla.</p>
+                  {composerTarget ? (
+                    <p className="help-assistant__note">Con este chat abierto también puedo escribir la respuesta: pídeme, por ejemplo, «respóndele que el envío llega el jueves» o «hazla más formal». La dejo en el campo de respuesta para que la revises y la envíes tú.</p>
+                  ) : null}
                   {mode === "guia" ? (
                     <p className="help-assistant__note">La IA está apagada en este servidor: respondo las preguntas sugeridas con la guía de uso.</p>
                   ) : null}
@@ -450,7 +463,7 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
                   {message.status === "streaming" && !message.content ? (
                     <p className="help-assistant__thinking">
                       <OpsOrb size="chico" state="thinking" />
-                      Buscando en la guía…
+                      {message.composer ? "Escribiendo la respuesta…" : "Buscando en la guía…"}
                     </p>
                   ) : (
                     <div className="help-assistant__answer">
@@ -459,7 +472,27 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
                     </div>
                   )}
 
-                  {message.status === "done" ? (
+                  {message.status === "done" && message.composer ? (
+                    <div className="help-assistant__composer-result">
+                      {message.composer.requiresHuman ? (
+                        <p className="help-assistant__notice">Caso delicado: revísalo con criterio antes de enviar.</p>
+                      ) : null}
+                      {message.composer.warnings.length ? (
+                        <ul className="help-assistant__warnings">
+                          {message.composer.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                        </ul>
+                      ) : null}
+                      {!message.composer.undone && canUndoComposer(message.id) ? (
+                        <div className="help-assistant__actions">
+                          <button type="button" onClick={() => undoComposer(message.id, composerTarget)} title="Vuelve a dejar el campo de respuesta como estaba">
+                            <ArrowCounterClockwise size={15} /> <span>Deshacer</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {message.status === "done" && !message.composer ? (
                     <>
                       {(message.sections ?? []).some((id) => sectionLabels.has(id) && id !== view) && onNavigate ? (
                         <div className="help-assistant__links">
@@ -509,7 +542,7 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
                     <div className="help-assistant__notice help-assistant__notice--error" role="alert">
                       <span>{message.error}</span>
                       {message === last ? (
-                        <button type="button" disabled={chat.busy} onClick={() => retryHelp(message.id)}>
+                        <button type="button" disabled={chat.busy} onClick={() => retryHelp(message.id, composerTarget)}>
                           <ArrowsClockwise size={14} /> Reintentar
                         </button>
                       ) : null}
@@ -526,6 +559,20 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
           </div>
 
           <form className="help-assistant__form" onSubmit={submit}>
+            {composerTarget ? (
+              <button
+                type="button"
+                className="help-assistant__write"
+                aria-pressed={forceComposer}
+                onClick={() => setForceComposer((value) => !value)}
+                title={forceComposer
+                  ? "Todo lo que escribas aquí será una indicación para la respuesta del chat"
+                  : "Actívalo para que todo lo que escribas sea una indicación para la respuesta. Sin activarlo, igual entiendo pedidos como «respóndele que…»"}
+              >
+                <PencilSimpleLine size={13} weight="bold" aria-hidden="true" />
+                Escribir en el chat con {composerTarget.customerName}
+              </button>
+            ) : null}
             {withContext && viewTitle ? (
               <span className="help-assistant__context">
                 Contexto: {viewTitle}
@@ -542,7 +589,7 @@ export function HelpAssistant({ view, viewTitle, hidden = false, liftAbove, sect
                 rows={1}
                 value={question}
                 maxLength={2_000}
-                placeholder="Escribe tu pregunta…"
+                placeholder={composerTarget ? (forceComposer ? "¿Qué le respondo? Ej.: dile que el envío llega el jueves" : "Pregunta, o pídeme «respóndele que…»") : "Escribe tu pregunta…"}
                 onChange={(event) => {
                   setQuestion(event.target.value);
                   autosize(event.target);

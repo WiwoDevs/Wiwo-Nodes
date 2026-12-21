@@ -5342,3 +5342,31 @@ input[type="search"]::-ms-clear { display: none; }
 .conversation-summary__meta { color: var(--neo-muted-fg); font-size: 11.5px; }
 .conversation-summary__again { display: inline-flex; align-items: center; gap: 6px; justify-self: end; }
 .case-summary-row { display: flex; justify-content: flex-end; }
+
+/* El orbe escribe en el chat abierto (nunca envía): interruptor y resultado. */
+.help-assistant__write {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+  color: var(--neo-muted-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.help-assistant__write:hover { color: var(--neo-fg); background: var(--neo-hover); }
+.help-assistant__write[aria-pressed="true"] { border-color: var(--neo-blue); color: var(--neo-fg); box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.help-assistant__write:focus-visible { outline: 3px solid var(--neo-focus-glow); outline-offset: 2px; }
+.help-assistant__composer-result { display: grid; gap: 6px; margin-top: 6px; }
+.help-assistant__composer-result .help-assistant__notice { margin: 0; }
+.help-assistant__warnings { display: grid; gap: 4px; margin: 0; padding: 8px 10px 8px 26px; border-radius: 10px; color: var(--neo-fg); background: var(--neo-hover); font-size: 12.5px; line-height: 1.45; }

@@ -268,3 +268,21 @@ describe("Piezas del cliente", () => {
     expect(clampHelpPanelSize({ width: Number.NaN, height: 500 })).toEqual({ width: 440, height: 500 });
   });
 });
+
+describe("Los pedidos al orbe para el chat no viajan al asistente de ayuda", () => {
+  it("historyFor salta el pedido y lo que el orbe escribió en el compositor", () => {
+    const messages: HelpChatMessage[] = [
+      { id: "1", role: "user", content: "¿Dónde están los reportes?" },
+      { id: "2", role: "assistant", content: "En Reportes.", status: "done" },
+      { id: "3", role: "user", content: "respóndele a Cliente Demo que llega el jueves", composerRequest: true },
+      { id: "4", role: "assistant", content: "Listo, la escribí en el campo de respuesta del chat.", status: "done", composer: { warnings: [] } },
+    ];
+    const history = historyFor(messages, "¿Y cómo escalo?");
+    expect(history.map((turn) => turn.content).join(" ")).not.toContain("Cliente Demo");
+    expect(history).toEqual([
+      { role: "user", content: "¿Dónde están los reportes?" },
+      { role: "assistant", content: "En Reportes." },
+      { role: "user", content: "¿Y cómo escalo?" },
+    ]);
+  });
+});

@@ -2237,11 +2237,18 @@ export async function requestAiConversationSummary(interactionId: string, regene
 }
 
 /** Pide la recomendación de respuesta con IA de un caso. No guarda ni envía nada. */
-export async function requestAiReplyDraft(interactionId: string, regenerate = false): Promise<AiReplyDraft> {
+export async function requestAiReplyDraft(
+  interactionId: string,
+  regenerate = false,
+  guidance?: { instruction: string; currentDraft?: string },
+): Promise<AiReplyDraft> {
   const response = await fetch(`${API_BASE}/interactions/${encodeURIComponent(interactionId)}/ai/draft`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(regenerate ? { regenerate: true } : {}),
+    body: JSON.stringify({
+      ...(regenerate ? { regenerate: true } : {}),
+      ...(guidance ? { instruction: guidance.instruction, ...(guidance.currentDraft?.trim() ? { currentDraft: guidance.currentDraft.slice(0, 2_000) } : {}) } : {}),
+    }),
   });
   if (!response.ok) await throwApiError(response);
   return ((await response.json()) as { data: AiReplyDraft }).data;
