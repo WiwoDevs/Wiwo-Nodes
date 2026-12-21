@@ -104,6 +104,14 @@ export function SettingsView({
   const talkReady = Boolean(wiwoTalk?.connections && wiwoTalk.active === wiwoTalk.connections);
   const [settings, setSettings] = useState<AutomationSettings>(() => ({ ...automationSettings }));
   const completeRequirements = requirements.filter((requirement) => requirement.complete).length;
+  // Estado real del envío automático: encendido aquí no basta si el servidor está en modo sombra o
+  // tiene los envíos bloqueados (revisión de diciembre 2026: decía «Encendido» y no salía nada).
+  const serverSends = requirements.find((requirement) => requirement.id === "auto-send-effective");
+  const autoSendState = !settings.automaticRepliesEnabled
+    ? { on: false, label: "Apagado", detail: "Hoy todo lo responde una persona. Estas reglas solo aplican si lo enciendes." }
+    : serverSends && !serverSends.complete
+      ? { on: false, label: "Encendido · no envía", detail: `${serverSends.description} Hoy todo lo responde una persona.` }
+      : { on: true, label: "Encendido", detail: "Puede responder solo los casos que cumplen estas reglas; lo demás queda para una persona." };
 
   const updateSetting = <KeyName extends keyof AutomationSettings>(
     key: KeyName,
@@ -261,12 +269,8 @@ export function SettingsView({
             <details className="settings-auto-send" open={settings.automaticRepliesEnabled}>
               <summary>
                 <strong>Envío automático</strong>
-                <span className={settings.automaticRepliesEnabled ? "settings-auto-send__state is-on" : "settings-auto-send__state"}>{settings.automaticRepliesEnabled ? "Encendido" : "Apagado"}</span>
-                <small>
-                  {settings.automaticRepliesEnabled
-                    ? "Puede responder solo los casos que cumplen estas reglas; lo demás queda para una persona."
-                    : "Hoy todo lo responde una persona. Estas reglas solo aplican si lo enciendes."}
-                </small>
+                <span className={autoSendState.on ? "settings-auto-send__state is-on" : "settings-auto-send__state"}>{autoSendState.label}</span>
+                <small>{autoSendState.detail}</small>
               </summary>
             <fieldset className="settings-fieldset">
               <legend className="sr-only">Activación y revisión de respuestas automáticas</legend>

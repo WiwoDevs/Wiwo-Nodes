@@ -12,11 +12,12 @@ import { LoginShell } from "./LoginShell";
 import { OrbLoader } from "./ThinkingOrb";
 import type { SessionActor } from "../types";
 import { consumeIntroPending, playBrandIntroAfterRedirect } from "../lib/brand-sounds";
+import { watchSessionExpiry } from "../lib/session-expiry";
 
 type GateState =
   | { status: "checking" }
   | { status: "open" }
-  | { status: "login" }
+  | { status: "login"; expired?: boolean }
   | { status: "failed"; message: string };
 
 type AuthGateProps = {
@@ -82,6 +83,16 @@ export function AuthGate({ children }: AuthGateProps) {
     void check();
   }, [check]);
 
+  // Con la app abierta y la sesión activa, un 401 de la API vuelve al inicio de sesión.
+  const appOpen = state.status === "open" && authEnabled;
+  useEffect(() => {
+    if (!appOpen) return undefined;
+    return watchSessionExpiry(() => {
+      setActor(null);
+      setState({ status: "login", expired: true });
+    });
+  }, [appOpen]);
+
   if (state.status === "checking") {
     // Como en WiwoLab: mientras se valida la sesión, el orbe sobre el fondo de la app.
     return (
@@ -111,6 +122,7 @@ export function AuthGate({ children }: AuthGateProps) {
     return (
       <LoginScreen
         provider={provider}
+        notice={state.expired ? "Tu sesión venció. Vuelve a entrar para seguir." : undefined}
         onAuthenticated={(authenticated) => {
           setActor(authenticated);
           setState({ status: "open" });

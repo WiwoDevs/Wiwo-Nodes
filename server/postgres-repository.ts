@@ -1952,6 +1952,20 @@ export class PostgresRepository implements SacFlowRepository {
     }, { write: true });
   }
 
+  async setUserMyAccounts(input: { email: string; name?: string | null; accountIds: string[] }): Promise<string[]> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const ids = [...new Set(input.accountIds)];
+      const result = await client.query<{ my_account_ids: unknown }>(
+        `INSERT INTO user_access (organization_id, email, display_name, last_sign_in_at, my_account_ids, updated_at)
+         VALUES ($1, $2, $3, now(), $4::jsonb, now())
+         ON CONFLICT (organization_id, email) DO UPDATE SET my_account_ids = EXCLUDED.my_account_ids, updated_at = now()
+         RETURNING my_account_ids`,
+        [organizationId, input.email, input.name ?? null, JSON.stringify(ids)],
+      );
+      return brandIdList(result.rows[0]?.my_account_ids);
+    }, { write: true });
+  }
+
   async setUserWhatsApp(input: SetUserWhatsAppInput): Promise<UserAccessRecord | undefined> {
     return this.withTenantClient(async (client, organizationId) => {
       const result = await client.query<UserAccessRow>(
@@ -3626,7 +3640,7 @@ export class PostgresRepository implements SacFlowRepository {
   }
 }
 
-const USER_ACCESS_COLUMNS = "email, display_name, role, assigned_by, assigned_at, last_sign_in_at, permissions_add, permissions_remove, permissions_updated_by, permissions_updated_at, hidden_brand_ids, hidden_brands_updated_by, hidden_brands_updated_at, whatsapp_enabled, whatsapp_updated_by, whatsapp_updated_at, notifications_seen_at";
+const USER_ACCESS_COLUMNS = "email, display_name, role, assigned_by, assigned_at, last_sign_in_at, permissions_add, permissions_remove, permissions_updated_by, permissions_updated_at, hidden_brand_ids, hidden_brands_updated_by, hidden_brands_updated_at, whatsapp_enabled, whatsapp_updated_by, whatsapp_updated_at, notifications_seen_at, my_account_ids";
 
 interface UserAccessRow extends QueryResultRow {
   email: string;
@@ -3646,6 +3660,7 @@ interface UserAccessRow extends QueryResultRow {
   whatsapp_updated_by?: string | null;
   whatsapp_updated_at?: Date | string | null;
   notifications_seen_at?: Date | string | null;
+  my_account_ids?: unknown;
 }
 
 function brandIdList(value: unknown): string[] {
@@ -3677,6 +3692,7 @@ function userAccessFromRow(row: UserAccessRow): UserAccessRecord {
   const notificationsSeenAt = isoOrUndefined(row.notifications_seen_at ?? null);
   return {
     ...(notificationsSeenAt ? { notificationsSeenAt } : {}),
+    ...(Array.isArray(row.my_account_ids) ? { myAccountIds: brandIdList(row.my_account_ids) } : {}),
     // WhatsApp activado es el valor por defecto: solo viaja cuando está apagado.
     ...(row.whatsapp_enabled === false
       ? {

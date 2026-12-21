@@ -5,8 +5,8 @@
  * columna «30 días» de Clientes, el pie de la campana y el título de la pestaña.
  *
  * - Por responder (en plazo): fila de la bandeja que espera al equipo (sin responder o en revisión
- *   humana) y sigue dentro del plazo de Meta (7 días DMs, 24 horas comentarios; sin plazo en otras
- *   redes). El posible spam detectado por reglas no cuenta: la Bandeja lo oculta por defecto y se
+ *   humana) y sigue dentro del plazo de Meta (7 días DMs, 24 horas comentarios) o, en las demás redes
+ *   y WhatsApp, del plazo de gestión de 7 días. El posible spam detectado por reglas no cuenta: la Bandeja lo oculta por defecto y se
  *   descarta aparte. Las menciones en historias, reacciones y DMs sin contenido (`lowValue`) nunca
  *   son trabajo: siguen visibles en «Todos» y cuentan como recibidas, pero no como pendientes.
  * - Vencido: lo mismo, pero ya fuera de plazo.
@@ -30,12 +30,12 @@ export function isOpenWork(interaction: Row): boolean {
   return needsAction(interaction) && !isRuleSpam(interaction);
 }
 
-/** Por responder dentro del plazo de Meta. */
+/** Por responder dentro del plazo (de Meta o de gestión). */
 export function isPendingInWindow(interaction: Row, now = Date.now()): boolean {
   return isOpenWork(interaction) && !isExpired(interaction, now);
 }
 
-/** Por responder pero ya fuera del plazo de Meta. */
+/** Por responder pero ya fuera de plazo. */
 export function isPendingExpired(interaction: Row, now = Date.now()): boolean {
   return isOpenWork(interaction) && isExpired(interaction, now);
 }

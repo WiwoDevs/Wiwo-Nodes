@@ -145,6 +145,8 @@ export interface SacFlowRepository {
    * guardado no lo retrocede.
    */
   setUserNotificationsSeen(input: { email: string; name?: string | null; seenAt: string }): Promise<string | undefined>;
+  /** Guarda «Mis cuentas» de una persona (lista completa; vacía = ninguna elegida). */
+  setUserMyAccounts(input: { email: string; name?: string | null; accountIds: string[] }): Promise<string[]>;
   /** Activa o apaga WhatsApp para una persona (solo admin principal). Activado por defecto. */
   setUserWhatsApp(input: SetUserWhatsAppInput): Promise<UserAccessRecord | undefined>;
   /** Registra un inicio de sesión exitoso (nombre y fecha). */

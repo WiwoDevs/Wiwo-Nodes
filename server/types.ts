@@ -180,6 +180,8 @@ export interface UserAccessRecord {
   whatsappUpdatedAt?: string;
   /** Hasta cuándo leyó sus notificaciones (campana): lo posterior cuenta como no leído. */
   notificationsSeenAt?: string;
+  /** «Mis cuentas»: ids de las cuentas que eligió atender; ausente = nunca eligió. */
+  myAccountIds?: string[];
 }
 
 export interface ActorContext {

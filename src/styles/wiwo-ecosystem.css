@@ -2598,6 +2598,30 @@ input[type="radio"] { accent-color: var(--neo-blue); }
 }
 .critical-alert__item .classification-tags { margin-top: 2px; }
 .critical-alert__popover li.is-old .notification-item__meta time { color: #e5484d; font-weight: 700; }
+/* La alerta suma una línea de alcance entre la cabecera y la lista. */
+.notifications-popover.critical-alert__popover { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.critical-alert__scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+.critical-alert__scope button {
+  padding: 0;
+  border: 0;
+  color: var(--neo-link);
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.critical-alert__scope button:hover { text-decoration: underline; }
 .critical-alert__foot { gap: 8px; }
 .critical-alert__foot button { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; white-space: nowrap; }
 

@@ -198,6 +198,8 @@ type ApiInboxContact = {
     pendingCount: number;
     noiseCount: number;
   };
+  /** Sus comentarios cuando la fila se rige por un DM (solo para el selector de Comentarios). */
+  comment?: ApiInboxContact["dm"];
   assignmentConflict: boolean;
   noiseCount?: number;
   /** WhatsApp: mensajes del cliente sin abrir desde la última respuesta. */
@@ -536,6 +538,19 @@ function mapSystemStatus(
       { id: "account-map", label: "Mapa de cuentas", description: `${accounts.length} cuentas registradas; cada una necesita una referencia Metricool válida.`, complete: accounts.length > 0 && accounts.every((account) => account.metricoolSource !== "none") },
       { id: "response-rules", label: "Workflow SAC publicado", description: "Las reglas deben validarse y publicarse antes de activar el scheduler.", complete: workflow.version === workflow.publishedVersion },
       { id: "auto-reply-dispatch", label: "Despacho automático autorizado", description: "Debe pasar de sombra a live únicamente durante un UAT supervisado y con allowlist limitada.", complete: health.operations.autoReplyDispatchMode === "live" },
+      // Si el servidor de verdad envía solo: despacho live, envíos y Metricool habilitados, fuera del
+      // modo demo. Configuración lo usa para no decir «Encendido» cuando nada sale.
+      {
+        id: "auto-send-effective",
+        label: "El servidor envía respuestas automáticas",
+        description: health.operations.autoReplyDispatchMode !== "live"
+          ? "El servidor está en modo sombra: registra lo que respondería, pero no envía nada."
+          : "Los envíos automáticos están bloqueados en el servidor.",
+        complete: health.operations.autoReplyDispatchMode === "live"
+          && !health.operations.outboundSendsDisabled
+          && !health.operations.metricoolMutationsDisabled
+          && !health.demoMode,
+      },
       { id: "excel-schema", label: "Esquema de exportación", description: "Incluye DMs, comentarios, estado, respuesta y resumen.", complete: readiness.status === "ready" },
     ],
   };
@@ -707,20 +722,24 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
   // general se rige por un comentario. No se suma a la Bandeja ni a los conteos.
   const mapOne = (contact: ApiInboxContact): Interaction => {
     const base = mapContact(contact);
-    if (!contact.dm) return base;
-    const dm = mapContact({
+    const surface = (view: NonNullable<ApiInboxContact["dm"]>, kind: "dm" | "comment") => mapContact({
       ...contact,
-      ...contact.dm,
-      replyTarget: contact.dm.replyTarget,
-      latestInboundId: contact.dm.latestInboundId,
-      latestInboundAt: contact.dm.latestInboundAt,
-      dmCount: contact.dm.messageCount,
-      commentCount: 0,
+      ...view,
+      replyTarget: view.replyTarget,
+      latestInboundId: view.latestInboundId,
+      latestInboundAt: view.latestInboundAt,
+      dmCount: kind === "dm" ? view.messageCount : 0,
+      commentCount: kind === "comment" ? view.messageCount : 0,
       reviewCount: 0,
       threadCount: 1,
       dm: undefined,
+      comment: undefined,
     });
-    return { ...base, dmView: dm };
+    return {
+      ...base,
+      ...(contact.dm ? { dmView: surface(contact.dm, "dm") } : {}),
+      ...(contact.comment ? { commentView: surface(contact.comment, "comment") } : {}),
+    };
   };
   return contacts.map(mapOne).sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt));
 
@@ -1605,6 +1624,13 @@ export function setUserPermissions(email: string, permissions: string[] | null):
  * Marca las notificaciones de la campana como leídas hasta `seenAt`. `stored: false` cuando la
  * sesión no tiene correo (modo local): entonces se recuerda en el navegador.
  */
+/** Guarda «Mis cuentas» de la persona (`stored: false` sin correo de sesión, modo local). */
+export async function saveMyAccounts(accountIds: string[]): Promise<{ stored: boolean; myAccountIds: string[] }> {
+  const response = await fetch(`${API_BASE}/me/my-accounts`, jsonInit("PUT", { accountIds }));
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { stored: boolean; myAccountIds: string[] } }).data;
+}
+
 export async function markNotificationsSeen(seenAt: string): Promise<{ stored: boolean; notificationsSeenAt?: string }> {
   const response = await fetch(`${API_BASE}/me/notifications`, jsonInit("PUT", { seenAt }));
   if (!response.ok) await throwApiError(response);
@@ -2014,7 +2040,8 @@ export async function reconcileReplyDelivery(
   if (!response.ok) await throwApiError(response);
 }
 
-export type ArchiveExpiredResult = { dryRun: boolean; archived: number; eligible: number; skippedSensitive: number };
+/** `eligible`/`archived` cuentan mensajes; `conversations`, personas (como la pestaña «Vencidos»). */
+export type ArchiveExpiredResult = { dryRun: boolean; archived: number; eligible: number; conversations?: number; skippedSensitive: number };
 
 /**
  * Archiva como histórico los casos fuera de plazo (sin tocar Metricool ni casos sensibles).

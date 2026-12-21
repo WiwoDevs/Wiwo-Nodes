@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type SacFlowApp } from "../../server/app.js";
 import { loadConfig } from "../../server/config.js";
 import { expiredOpenInteractions, replyWindowMs } from "../../server/reply-window.js";
+import { isExpired, replyWindowMs as webReplyWindowMs } from "../../src/lib/reply-window.js";
 import { createDemoStore } from "../../server/seed.js";
 import type { Interaction } from "../../server/types.js";
 
@@ -60,11 +61,71 @@ afterEach(async () => {
 });
 
 describe("Plazos de respuesta", () => {
-  it("7 días para DMs y 24 h para comentarios solo en Instagram y Facebook", () => {
+  it("Meta: 7 días DMs y 24 h comentarios; las demás redes y WhatsApp, 7 días de gestión", () => {
     expect(replyWindowMs("instagram", "dm")).toBe(7 * DAY);
     expect(replyWindowMs("facebook", "comment")).toBe(DAY);
-    expect(replyWindowMs("instagram", "review")).toBeUndefined();
-    expect(replyWindowMs("tiktok", "dm")).toBeUndefined();
+    expect(replyWindowMs("instagram", "review")).toBe(7 * DAY);
+    expect(replyWindowMs("tiktok", "dm")).toBe(7 * DAY);
+    expect(replyWindowMs("linkedin", "comment")).toBe(7 * DAY);
+    expect(replyWindowMs("whatsapp", "dm")).toBe(7 * DAY);
+  });
+
+  it("la web y el servidor usan el mismo plazo en todas las redes", () => {
+    for (const platform of ["instagram", "facebook", "tiktok", "linkedin", "youtube", "twitter", "google", "whatsapp"]) {
+      for (const kind of ["dm", "comment", "review"]) {
+        expect(webReplyWindowMs(platform, kind), `${platform}/${kind}`).toBe(replyWindowMs(platform, kind));
+      }
+    }
+  });
+
+  it("un comentario de LinkedIn de hace años ya no queda «en plazo»", () => {
+    const now = Date.now();
+    const row = { status: "pending" as const, platform: "linkedin" as const, kind: "comment" as const, receivedAt: new Date(now - 400 * DAY).toISOString() };
+    expect(isExpired(row, now)).toBe(true);
+    expect(isExpired({ ...row, receivedAt: new Date(now - 2 * DAY).toISOString() }, now)).toBe(false);
+  });
+
+  it("archivar vencidos cuenta conversaciones como la pestaña «Vencidos» y salta menciones sin contenido", async () => {
+    const app = await makeApp();
+    const accountId = await app.sacFlow.repository.mutate((store) =>
+      store.interactions.find((item) => item.type === "dm" && item.direction === "inbound" && item.channel === "instagram")!.accountId);
+    const preview = async () => (await app.inject({ method: "POST", url: "/api/interactions/archive-expired", headers: actor("supervisor"), payload: { dryRun: true, accountId } })).json().data;
+    const before = await preview();
+    await app.sacFlow.repository.mutate((store) => {
+      const dm = store.interactions.find((item) => item.accountId === accountId && item.type === "dm" && item.direction === "inbound")!;
+      const old = new Date(Date.now() - 10 * DAY).toISOString();
+      const make = (id: string, handle: string, conversation: string, text: string, contentContext?: unknown): Interaction => ({
+        ...structuredClone(dm),
+        id,
+        externalId: `ext-${id}`,
+        customerHandle: handle,
+        customerName: "Persona ficticia",
+        text,
+        status: "pending",
+        sentiment: "neutral",
+        automation: undefined,
+        sacTriage: undefined,
+        aiTriage: undefined,
+        createdAt: old,
+        updatedAt: old,
+        version: 1,
+        audit: [],
+        metricoolRef: { ...(dm.metricoolRef ?? {}), conversationId: conversation, threadId: conversation, ...(contentContext ? { contentContext } : {}) },
+      } as Interaction);
+      store.interactions.push(
+        make("prueba-1", "persona-prueba", "conv-prueba", "Hola, ¿tienen talla 40?"),
+        make("prueba-2", "persona-prueba", "conv-prueba", "¿Me responden?"),
+        make("mencion-1", "persona-mencion", "conv-mencion", "", { kind: "story_mention" }),
+      );
+    });
+    const after = await preview();
+    expect(after.eligible - before.eligible).toBe(2);
+    expect(after.conversations - before.conversations).toBe(1);
+    await app.inject({ method: "POST", url: "/api/interactions/archive-expired", headers: actor("supervisor"), payload: { dryRun: false, accountId } });
+    const status = await app.sacFlow.repository.mutate((store) => Object.fromEntries(store.interactions
+      .filter((item) => ["prueba-1", "prueba-2", "mencion-1"].includes(item.id))
+      .map((item) => [item.id, item.status])));
+    expect(status).toEqual({ "prueba-1": "resolved", "prueba-2": "resolved", "mencion-1": "pending" });
   });
 
   it("un DM viejo sigue en plazo si el cliente volvió a escribir en la misma conversación", () => {

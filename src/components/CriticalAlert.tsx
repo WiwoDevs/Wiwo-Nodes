@@ -21,13 +21,15 @@ type CriticalAlertProps = {
   canArchive?: boolean;
   /** Resultado del archivado para el aviso de la app. */
   onArchived?: (message: string, tone: "success" | "error") => void;
+  /** Abre la Bandeja en «Críticos» con todas las cuentas (la alerta no sigue En SAC / Todas). */
+  onOpenAll?: () => void;
 };
 
 const OLD_AFTER_MS = 7 * 24 * 60 * 60_000;
 
 const KIND_LABEL: Record<OpenCriticalCase["kind"], string> = { dm: "Mensaje directo", comment: "Comentario", review: "Reseña" };
 
-export function CriticalAlert({ onOpen, canArchive = false, onArchived }: CriticalAlertProps) {
+export function CriticalAlert({ onOpen, canArchive = false, onArchived, onOpenAll }: CriticalAlertProps) {
   const [archiving, setArchiving] = useState(false);
   const [cases, setCases] = useState<OpenCriticalCase[]>([]);
   const [open, setOpen] = useState(false);
@@ -157,6 +159,14 @@ export function CriticalAlert({ onOpen, canArchive = false, onArchived }: Critic
             <strong>Críticos sin responder</strong>
             <span className="critical-alert__count">{cases.length}</span>
           </header>
+          {/* La alerta cuenta todas las cuentas que la persona ve, no el alcance En SAC del Inicio
+              (revisión de diciembre 2026: el número no coincidía con la Bandeja en «En SAC»). */}
+          <p className="critical-alert__scope">
+            {label} en todas las cuentas{accounts > 1 ? ` (${accounts} cuentas)` : ""}.
+            {onOpenAll ? (
+              <button type="button" onClick={() => { setOpen(false); onOpenAll(); }}>Ver en la Bandeja</button>
+            ) : null}
+          </p>
           <ol className="notifications-popover__list">
             {cases.map((item) => (
               <li key={item.id} className={now - Date.parse(item.createdAt) > OLD_AFTER_MS ? "is-old" : undefined}>

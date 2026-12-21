@@ -639,22 +639,34 @@ export function AutomationPlatform({
     }
   }, [canSupervise]);
 
+  // El Inicio no usa nada de la plataforma: no la carga ni espera por ella (revisión de diciembre
+  // 2026: el Inicio quedaba en «Cargando…» mientras pedía /api/platform, /catalog y /templates).
+  // El catálogo de nodos y las plantillas solo los usa el editor de workflows.
+  const needsPlatform = section !== "home";
+  const needsEditor = section === "workflows" || section === "templates";
   useEffect(() => {
+    if (!needsPlatform) return undefined;
     let mounted = true;
     setLoading(true);
-    Promise.all([loadAutomationPlatform(), loadAutomationCatalog(), loadAutomationTemplates()])
+    Promise.all([
+      loadAutomationPlatform(),
+      needsEditor ? loadAutomationCatalog() : Promise.resolve(undefined),
+      needsEditor ? loadAutomationTemplates() : Promise.resolve(undefined),
+    ])
       .then(([platform, catalog, loadedTemplates]) => {
         if (!mounted) return;
         setState(platform.state);
         setMeta(platform.meta);
-        setDefinitions(catalog.nodes);
-        setCredentialTypes(catalog.credentialTypes);
-        setTemplates(loadedTemplates);
+        if (catalog) {
+          setDefinitions(catalog.nodes);
+          setCredentialTypes(catalog.credentialTypes);
+        }
+        if (loadedTemplates) setTemplates(loadedTemplates);
       })
       .catch((error) => mounted && onToast({ tone: "warning", sound: false, title: "No se pudo cargar Automation Studio", detail: error instanceof Error ? error.message : "Error desconocido." }))
       .finally(() => mounted && setLoading(false));
     return () => { mounted = false; };
-  }, [onToast]);
+  }, [needsEditor, needsPlatform, onToast]);
 
   useEffect(() => {
     if (section !== "workflows") setSelectedWorkflowId(null);
@@ -676,9 +688,7 @@ export function AutomationPlatform({
   const projectId = state?.projects[0]?.id;
   const selectedCredentialType = credentialTypes.find((item) => item.type === credentialType);
 
-  if (isLoading || !state) return <section className="platform-loading"><OrbLoader /></section>;
 
-  if (selectedWorkflow && section === "workflows") return <WorkflowStudio initialWorkflow={selectedWorkflow} definitions={definitions} credentials={state.credentials} workflows={state.workflows} canAdmin={canAdmin} canOperate={canOperate} onBack={() => setSelectedWorkflowId(null)} onChanged={refresh} onToast={onToast} />;
 
   async function createWorkflow(templateId?: string) {
     if (!canAdmin || !projectId) return;
@@ -758,8 +768,8 @@ export function AutomationPlatform({
     const isFirstLoad = isOperationalLoading && interactions.length === 0;
     const now = Date.now();
     const formatCount = (value: number) => new Intl.NumberFormat("es-CL").format(value);
-    // "Por atender" cuenta solo lo que sigue dentro del plazo de Meta (7 d DMs, 24 h
-    // comentarios); lo vencido se informa aparte porque ya no es trabajo del día.
+    // "Por atender" cuenta solo lo que sigue dentro del plazo (Meta: 7 d DMs, 24 h comentarios;
+    // las demás redes y WhatsApp, 7 días de gestión); lo vencido se informa aparte.
     // Regla única (src/lib/work-counts.ts): sin el posible spam por reglas, igual que la Bandeja.
     const allAttention = interactions.filter(isOpenWork);
     const attention = allAttention.filter((interaction) => !isExpired(interaction, now));
@@ -771,7 +781,7 @@ export function AutomationPlatform({
     });
     const accountsWithAlerts = accounts.filter((account) => account.health !== "healthy");
     const priorityRank = { urgent: 0, high: 1, normal: 2 } as const;
-    // Primero lo que vence antes; sin plazo (reseñas, otras redes) después, por prioridad y antigüedad.
+    // Primero lo que vence antes, luego por prioridad y antigüedad.
     // Menciones en historias, reacciones y eventos sin contenido van al final (casi nunca se responden).
     const byDeadline = (items: Interaction[]) => [...items]
       .sort((left, right) =>
@@ -870,6 +880,10 @@ export function AutomationPlatform({
       </div>
     </div>;
   }
+
+  if (isLoading || !state) return <section className="platform-loading"><OrbLoader /></section>;
+
+  if (selectedWorkflow && section === "workflows") return <WorkflowStudio initialWorkflow={selectedWorkflow} definitions={definitions} credentials={state.credentials} workflows={state.workflows} canAdmin={canAdmin} canOperate={canOperate} onBack={() => setSelectedWorkflowId(null)} onChanged={refresh} onToast={onToast} />;
 
   if (section === "workflows") return <div className="platform-page"><div className="platform-page-tools"><label className="platform-search wide"><MagnifyingGlass /><input aria-label="Buscar workflows" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre, descripción o etiqueta" /></label><div><input ref={importInputRef} className="sr-only" type="file" accept="application/json,.json" aria-label="Importar workflow JSON" onChange={(event) => importWorkflow(event.target.files?.[0])} /><button className="button secondary" disabled={!canAdmin} onClick={() => importInputRef.current?.click()}><UploadSimple /> Importar</button><button className="button primary" disabled={!canAdmin || isCreating} onClick={() => createWorkflow()}><Plus /> Nuevo workflow</button></div></div>{filteredWorkflows.length ? <section className="workflow-table"><header><span>Nombre</span><span>Estado</span><span>Versión</span><span>Última ejecución</span><span /></header>{filteredWorkflows.map((workflow) => <article key={workflow.id} onDoubleClick={() => setSelectedWorkflowId(workflow.id)}><button className="workflow-name-cell" onClick={() => setSelectedWorkflowId(workflow.id)}><span className="workflow-list-icon"><FlowArrow /></span><span><strong>{workflow.name}</strong><small>{workflow.description || "Sin descripción"}</small></span></button><span className={`active-label ${workflow.active ? "active" : ""}`}><i />{workflow.active ? "Activo" : "Inactivo"}</span><span className="version-cell">v{workflow.version}<small>pub. {workflow.publishedVersion}</small></span><span><StateBadge status={workflow.lastRunStatus} /><small className="table-date">{formatDate(workflow.lastRunAt)}</small></span><span className="row-menu"><button onClick={() => duplicate(workflow.id)} disabled={!canAdmin} title="Duplicar"><Copy /></button><button onClick={() => downloadPlatformWorkflow(workflow.id, workflow.name)} disabled={!canAdmin} title="Exportar"><DownloadSimple /></button><button onClick={() => setSelectedWorkflowId(workflow.id)} title="Abrir"><ArrowSquareOut /></button></span></article>)}</section> : <EmptyPlatform title="No encontramos workflows" copy="Cambia la búsqueda o crea una automatización nueva." action={<button className="button primary" onClick={() => createWorkflow()}><Plus /> Crear workflow</button>} />}</div>;
 

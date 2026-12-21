@@ -872,7 +872,7 @@ export function InteractionDetailPanel({
                   <div><dt>Tema</dt><dd>{topicLabel(detail.automation.intent)}</dd></div>
                   <div><dt>Claridad del tema</dt><dd>{topicClarity(detail.automation.classificationConfidence).label} · {topicClarity(detail.automation.classificationConfidence).short}</dd></div>
                   <div><dt>Qué tan delicado es</dt><dd>{riskLabel(detail.automation.risk)}</dd></div>
-                  <div><dt>Plazo de Meta</dt><dd>{providerReplyWindowMs === undefined ? "Esta red no tiene plazo fijo" : providerReplyWindowExpired ? "Vencido: aún puedes intentar responder" : "Dentro del plazo"}</dd></div>
+                  <div><dt>Plazo de Meta</dt><dd>{providerReplyWindowMs === undefined ? "Sin plazo de Meta; wiwo.sac lo da por vencido a los 7 días" : providerReplyWindowExpired ? "Vencido: aún puedes intentar responder" : "Dentro del plazo"}</dd></div>
                   <div className="case-automation-card__wide"><dt>Respuesta aprobada de la marca</dt><dd>{knowledgeExplain(detail.automation.knowledge.status)}</dd></div>
                 </dl>
                 {reasonLines(detail.automation.reasonCodes).length ? (

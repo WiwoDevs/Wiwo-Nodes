@@ -309,6 +309,9 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
   }, [month, periodMode, range.from, range.to, volumen, etiqueta]);
 
   useEffect(() => { void load(); }, [load]);
+  // Mientras se calcula (también al cambiar de mes) no se muestran ceros ni las cifras del período
+  // anterior como si fueran las nuevas (revisión de diciembre 2026).
+  const calculating = loading;
 
   // Las cuentas elegidas que ya no están en el reporte (ocultas, sin acceso) no filtran.
   const activeChoice = useMemo(
@@ -581,27 +584,27 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
           <div className="kpi-grid reports-kpis" aria-label={`Totales de ${report?.label ?? `el ${periodWord}`}`}>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><ChatCircleText size={21} weight="duotone" aria-hidden="true" /></span></div>
-              <p className="kpi-card__value">{loading && !report ? "—" : formatCount(totals.casos)}</p>
+              <p className="kpi-card__value">{calculating ? "—" : formatCount(totals.casos)}</p>
               <h2 className="kpi-card__label">Casos SAC</h2>
-              <p className="kpi-card__detail">{withCases.length} marcas con casos en {report?.label ?? `el ${periodWord}`}</p>
+              <p className="kpi-card__detail">{calculating ? "Calculando…" : `${withCases.length} marcas con casos en ${report?.label ?? `el ${periodWord}`}`}</p>
             </article>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><ShareNetwork size={21} weight="duotone" aria-hidden="true" /></span></div>
-              <p className="kpi-card__value">{loading && !report ? "—" : formatCount(totals.recibidos)}</p>
+              <p className="kpi-card__value">{calculating ? "—" : formatCount(totals.recibidos)}</p>
               <h2 className="kpi-card__label">Mensajes recibidos</h2>
-              <p className="kpi-card__detail">{formatCount(Math.max(0, totals.recibidos - totals.casos))} no son casos (ruido)</p>
+              <p className="kpi-card__detail">{calculating ? "Calculando…" : `${formatCount(Math.max(0, totals.recibidos - totals.casos))} no son casos (ruido)`}</p>
             </article>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><CheckCircle size={21} weight="duotone" aria-hidden="true" /></span></div>
-              <p className="kpi-card__value">{loading && !report ? "—" : formatCount(totals.respondidos)}</p>
+              <p className="kpi-card__value">{calculating ? "—" : formatCount(totals.respondidos)}</p>
               <h2 className="kpi-card__label">Casos respondidos</h2>
-              <p className="kpi-card__detail">{totals.casos ? `${formatPct(Math.round(totals.respondidos / totals.casos * 1000) / 10)} de cobertura` : `Sin casos en el ${periodWord}`}</p>
+              <p className="kpi-card__detail">{calculating ? "Calculando…" : totals.casos ? `${formatPct(Math.round(totals.respondidos / totals.casos * 1000) / 10)} de cobertura` : `Sin casos en el ${periodWord}`}</p>
             </article>
             <article className="kpi-card">
               <div className="kpi-card__topline"><span className="kpi-card__icon"><PresentationChart size={21} weight="duotone" aria-hidden="true" /></span></div>
-              <p className="kpi-card__value">{loading && !report ? "—" : brandsWithWarnings}</p>
+              <p className="kpi-card__value">{calculating ? "—" : brandsWithWarnings}</p>
               <h2 className="kpi-card__label">Marcas con avisos</h2>
-              <p className="kpi-card__detail">{brandsWithWarnings ? "Ábrelas para ver qué revisar" : "Datos sin observaciones"}</p>
+              <p className="kpi-card__detail">{calculating ? "Calculando…" : brandsWithWarnings ? "Ábrelas para ver qué revisar" : "Datos sin observaciones"}</p>
             </article>
           </div>
 
@@ -631,8 +634,8 @@ export function ReportsView({ canExport, canEditMentions = false, canImportRecor
                   </tr>
                 </thead>
                 <tbody>
-                  {loading && !report ? <tr><td colSpan={7} className="reports-muted">Calculando el reporte…</td></tr> : null}
-                  {report && !withCases.length ? <tr><td colSpan={7} className="reports-muted">Ninguna marca tuvo casos en {report.label}.</td></tr> : null}
+                  {calculating && !report ? <tr><td colSpan={7} className="reports-muted">Calculando el reporte…</td></tr> : null}
+                  {report && !calculating && !withCases.length ? <tr><td colSpan={7} className="reports-muted">Ninguna marca tuvo casos en {report.label}.</td></tr> : null}
                   {sortedBrands.map((brand) => (
                     <tr key={brand.brandId} className="data-table__row">
                       <td>

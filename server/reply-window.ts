@@ -3,43 +3,50 @@
  * 24 horas para comentarios, contados desde el último mensaje del cliente en la
  * conversación. Fuera de plazo la UI igual permite redactar e intentar una respuesta manual
  * (Metricool/Meta deciden); esto solo sirve para priorizar y para archivar el histórico.
- * Debe coincidir con src/lib/reply-window.ts.
+ * Las demás redes y WhatsApp tienen un plazo de gestión de 7 días (pedido del usuario,
+ * diciembre 2026). Debe coincidir con src/lib/reply-window.ts.
  */
 import { conversationKey } from "./sac-automation.js";
 import type { Interaction } from "./types.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-export function replyWindowMs(channel: string, type: string): number | undefined {
-  if (channel !== "instagram" && channel !== "facebook") return undefined;
-  if (type === "dm") return 7 * DAY_MS;
-  if (type === "comment") return DAY_MS;
-  return undefined;
+/** Plazo de gestión de lo que no tiene plazo de Meta. */
+export const HANDLING_WINDOW_MS = 7 * DAY_MS;
+
+export function replyWindowMs(channel: string, type: string): number {
+  if (channel === "instagram" || channel === "facebook") {
+    if (type === "dm") return 7 * DAY_MS;
+    if (type === "comment") return DAY_MS;
+  }
+  return HANDLING_WINDOW_MS;
 }
 
 /** Estados que todavía esperan una acción del equipo. */
 export const ACTIONABLE_STATUSES = new Set<Interaction["status"]>(["new", "pending", "drafted", "escalated"]);
 
 /**
- * Interacciones entrantes abiertas cuyo plazo de respuesta ya venció. Para DMs el plazo se
- * cuenta desde el último mensaje entrante de su conversación (si el cliente volvió a
- * escribir, la conversación sigue en plazo); para comentarios, desde el propio comentario.
+ * Interacciones entrantes abiertas cuyo plazo de respuesta ya venció. El plazo se cuenta desde el
+ * último mensaje entrante del grupo (si el cliente volvió a escribir, sigue en plazo). Por defecto
+ * el grupo es la conversación; el archivado en lote pasa la persona (`contactKeyFor`), igual que
+ * la pestaña «Vencidos» de la Bandeja, que mide desde el último mensaje de la persona.
  */
-export function expiredOpenInteractions(interactions: Interaction[], now = Date.now()): Interaction[] {
-  const latestInboundByConversation = new Map<string, number>();
+export function expiredOpenInteractions(
+  interactions: Interaction[],
+  now = Date.now(),
+  groupKey: (interaction: Interaction) => string = conversationKey,
+): Interaction[] {
+  const latestInbound = new Map<string, number>();
   for (const interaction of interactions) {
     if (interaction.direction !== "inbound") continue;
-    const key = conversationKey(interaction);
+    const key = groupKey(interaction);
     const at = Date.parse(interaction.createdAt);
-    if (Number.isFinite(at) && at > (latestInboundByConversation.get(key) ?? 0)) latestInboundByConversation.set(key, at);
+    if (Number.isFinite(at) && at > (latestInbound.get(key) ?? 0)) latestInbound.set(key, at);
   }
   return interactions.filter((interaction) => {
     if (interaction.direction !== "inbound" || !ACTIONABLE_STATUSES.has(interaction.status)) return false;
     const windowMs = replyWindowMs(interaction.channel, interaction.type);
-    if (windowMs === undefined) return false;
-    const from = interaction.type === "dm"
-      ? latestInboundByConversation.get(conversationKey(interaction)) ?? Date.parse(interaction.createdAt)
-      : Date.parse(interaction.createdAt);
+    const from = latestInbound.get(groupKey(interaction)) ?? Date.parse(interaction.createdAt);
     return Number.isFinite(from) && now - from > windowMs;
   });
 }
