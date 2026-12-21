@@ -22,7 +22,7 @@ const TONE_LABEL: Record<AiConversationSummary["tono"], string> = {
   negativo: "Cliente molesto",
 };
 
-export function ConversationSummaryButton({ interactionId, accountId }: { interactionId: string; accountId: string }) {
+export function ConversationSummaryButton({ interactionId, accountId, iconOnly = false }: { interactionId: string; accountId: string; iconOnly?: boolean }) {
   const [availability, setAvailability] = useState<AiAvailability | null>(null);
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<SummaryState>({ status: "idle" });
@@ -114,11 +114,13 @@ export function ConversationSummaryButton({ interactionId, accountId }: { intera
         onClick={toggle}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        title={unavailable ? `Resumen con IA no disponible: ${unavailable}` : "Resumir la conversación con IA (no se guarda en el caso)"}
+        className={iconOnly ? "conversation-summary__icon" : undefined}
+        aria-label={iconOnly ? `Resumen IA${unavailable ? " (no disponible)" : ""}` : undefined}
+        title={unavailable ? `Resumen con IA no disponible: ${unavailable}` : "Resumen IA: resume la conversación (no se guarda en el caso)"}
       >
         <Sparkle size={16} weight="bold" aria-hidden="true" />
-        Resumen IA
-        {unavailable ? <span className="sr-only"> (no disponible)</span> : null}
+        {iconOnly ? null : "Resumen IA"}
+        {unavailable && !iconOnly ? <span className="sr-only"> (no disponible)</span> : null}
       </button>
       {open ? (
         <div

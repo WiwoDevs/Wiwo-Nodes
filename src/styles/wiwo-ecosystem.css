@@ -5370,3 +5370,95 @@ input[type="search"]::-ms-clear { display: none; }
 .help-assistant__composer-result { display: grid; gap: 6px; margin-top: 6px; }
 .help-assistant__composer-result .help-assistant__notice { margin: 0; }
 .help-assistant__warnings { display: grid; gap: 4px; margin: 0; padding: 8px 10px 8px 26px; border-radius: 10px; color: var(--neo-fg); background: var(--neo-hover); font-size: 12.5px; line-height: 1.45; }
+
+/* Chat más limpio (diciembre 2026): «Más» en el compositor, estado y responsable juntos, la
+   marca del mensaje que se responde solo con varios abiertos, filas de la lista más cortas. */
+.chat-more { position: relative; display: inline-flex; }
+.chat-more__trigger { display: inline-flex; align-items: center; gap: 6px; }
+.chat-more__badge { display: inline-grid; min-width: 18px; height: 18px; place-items: center; padding: 0 5px; border-radius: 999px; color: var(--neo-fg); background: var(--neo-muted); font-size: 11px; font-weight: 700; }
+.chat-more__panel {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 6px;
+  width: min(300px, calc(100vw - 16px));
+  padding: 8px;
+  border: 1px solid var(--neo-border);
+  border-radius: 12px;
+  color: var(--neo-fg);
+  background: var(--neo-card);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+}
+.chat-more__panel > button,
+.chat-more__panel .internal-notes,
+.chat-more__panel .internal-notes > button { width: 100%; }
+.chat-more__panel > button,
+.chat-more__panel .internal-notes > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--neo-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-more__panel > button:hover:not(:disabled),
+.chat-more__panel .internal-notes > button:hover:not(:disabled) { background: var(--neo-hover); }
+.chat-more__panel > button:disabled { color: var(--neo-muted-fg); cursor: not-allowed; }
+.chat-more__panel > button:focus-visible,
+.chat-more__panel .internal-notes > button:focus-visible { outline: 3px solid var(--neo-focus-glow); outline-offset: 0; }
+.chat-more__field { display: grid; gap: 4px; padding: 6px 10px 4px; border-top: 1px solid var(--neo-border); }
+.chat-more__label { color: var(--neo-muted-fg); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.chat-more__field select { width: 100%; }
+
+.manual-inbox-case-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 4px 2px 6px;
+  border: 1px solid var(--neo-border);
+  border-radius: 999px;
+}
+.manual-inbox-case-chip .manual-inbox-owner { padding: 0; border: 0; background: transparent; }
+.manual-inbox-case-chip__assign {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.manual-inbox-case-chip__assign:hover:not(:disabled) { background: var(--neo-muted); }
+.manual-inbox-case-chip__assign:focus-visible { outline: 3px solid var(--neo-focus-glow); outline-offset: 2px; }
+.conversation-summary > button.conversation-summary__icon { width: 34px; min-height: 34px; padding: 0; justify-content: center; border: 0; border-radius: 999px; }
+
+.manual-inbox-view .manual-inbox-message.is-target:not(.is-target-marked) { box-shadow: none; }
+
+.manual-inbox-contact__pending {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: #1A1A1A;
+  background: var(--wiwo-green, #3BFF00);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+:is(.manual-inbox-view, .topbar-slot) .manual-inbox-health--banner { max-width: none; overflow: visible; white-space: normal; line-height: 1.4; }

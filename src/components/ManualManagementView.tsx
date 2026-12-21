@@ -58,6 +58,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import { ApprovedRepliesPicker } from "./ApprovedRepliesPicker";
 import { InternalNotesButton } from "./InternalNotesButton";
+import { ChatMoreMenu } from "./ChatMoreMenu";
 import { ConversationSummaryButton } from "./ConversationSummaryButton";
 import type { CommentLocalAction } from "../lib/api";
 import { resolveScopeHint } from "../lib/resolve-scope";
@@ -948,6 +949,12 @@ export function ManualManagementView({
     () => visibleDetail ? timelineFor(visibleDetail) : [],
     [visibleDetail],
   );
+  // El mensaje que se responde solo se marca cuando hay más de uno del cliente sin responder:
+  // con uno solo, el borde y el aviso no dicen nada nuevo (diciembre 2026).
+  const markTarget = useMemo(
+    () => timeline.filter((message) => message.direction === "inbound" && !["answered_by_team", "automated", "resolved"].includes(message.status)).length > 1,
+    [timeline],
+  );
 
   // WhatsApp: lo del cliente queda leído cuando el chat está a la vista (y cada vez que llega
   // algo nuevo mientras sigue abierto). Con la pestaña oculta espera a que se vuelva a mirar.
@@ -1497,8 +1504,10 @@ export function ManualManagementView({
           >
             <aside className="manual-inbox-column manual-inbox-column--contacts" aria-label="Conversaciones de la cuenta">
               {selectedAccount && selectedAccount.health !== "healthy" ? (
-                <p className={`manual-inbox-health manual-inbox-health--${selectedAccount.health} manual-inbox-health--banner`} title={selectedAccount.healthDetail}>
-                  {selectedAccount.health === "attention" ? "La cuenta requiere atención" : "La cuenta está desconectada"}
+                <p className={`manual-inbox-health manual-inbox-health--${selectedAccount.health} manual-inbox-health--banner`} role="status">
+                  <strong>{selectedAccount.health === "attention" ? "La cuenta requiere atención." : "La cuenta está desconectada."}</strong>{" "}
+                  {selectedAccount.healthDetail ? <span>{selectedAccount.healthDetail} </span> : null}
+                  <span>Se reconecta en Clientes.</span>
                 </p>
               ) : null}
 
@@ -1606,13 +1615,22 @@ export function ManualManagementView({
                         <span className="manual-inbox-contact__meta">
                           <span>
                             <SocialPlatformIcon platform={entry.target.platform} size={14} weight="fill" aria-hidden="true" />
-                            {entry.postId ? platformLabel(entry.target.platform) : interactionKindLabel(entry.target.kind)}
+                            {entry.postId
+                              ? platformLabel(entry.target.platform)
+                              : <span className="manual-inbox-sr-only">{interactionKindLabel(entry.target.kind)} de {platformLabel(entry.target.platform)}</span>}
                           </span>
                           {/* En un post el total de comentarios ya está en la línea de arriba. */}
-                          {entry.postId ? null : <span>{countLabel(entry.messageCount, "mensaje", "mensajes")}</span>}
+                          {/* En un chat basta el ícono de la red (la pestaña ya dice el tipo), el total solo si hay más de
+                              uno y lo pendiente como número (diciembre 2026). */}
+                          {entry.postId || entry.messageCount <= 1 ? null : <span>{countLabel(entry.messageCount, "mensaje", "mensajes")}</span>}
                           {entry.postId
                             ? <em>{entry.pendingCount} sin responder</em>
-                            : entry.pendingCount ? <em>{countLabel(entry.pendingCount, "pendiente", "pendientes")}</em> : null}
+                            : entry.pendingCount ? (
+                              <em className="manual-inbox-contact__pending" title={countLabel(entry.pendingCount, "mensaje por responder", "mensajes por responder")}>
+                                <span aria-hidden="true">{entry.pendingCount}</span>
+                                <span className="manual-inbox-sr-only">{countLabel(entry.pendingCount, "pendiente", "pendientes")}</span>
+                              </em>
+                            ) : null}
                           {entry.postSummary?.noisePendingCount ? (
                             <em className="manual-inbox-noise" title="Comentarios abiertos con texto repetido, el mismo texto desde varias cuentas, solo etiquetas o spam">
                               {entry.postSummary.noisePendingCount} posible spam
@@ -1697,14 +1715,30 @@ export function ManualManagementView({
                       </div>
                     </div>
                     <div className="manual-inbox-conversation-header__actions">
-                      <ManualOwnerChip
-                        owners={isCommentSurface
-                          ? [visibleDetail, ...selectedPendingComments].map((interaction) => interaction.assignedTo)
-                          : [visibleDetail.assignedTo]}
-                        currentUserId={currentUserId}
-                        scope={isCommentSurface ? "post" : "chat"}
-                      />
-                      <ConversationSummaryButton interactionId={visibleDetail.id} accountId={visibleDetail.accountId} />
+                      {isCommentSurface ? (
+                        <ManualOwnerChip
+                          owners={[visibleDetail, ...selectedPendingComments].map((interaction) => interaction.assignedTo)}
+                          currentUserId={currentUserId}
+                          scope="post"
+                        />
+                      ) : (
+                        // Estado, responsable y Asignarme en una sola pieza (diciembre 2026).
+                        <span className="manual-inbox-case-chip" role="group" aria-label="Estado y responsable del chat">
+                          <span className={`manual-inbox-status manual-inbox-status--${visibleDetail.status}`}>
+                            {statusLabel(visibleDetail)}
+                          </span>
+                          <ManualOwnerChip owners={[visibleDetail.assignedTo]} currentUserId={currentUserId} scope="chat" />
+                          <button
+                            type="button"
+                            className="manual-inbox-case-chip__assign"
+                            onClick={() => void onChangeAssignment(visibleDetail)}
+                            disabled={!canWrite || isSaving || caseClosed}
+                          >
+                            {visibleDetail.assignedTo ? "Liberar" : "Asignarme"}
+                          </button>
+                        </span>
+                      )}
+                      <ConversationSummaryButton interactionId={visibleDetail.id} accountId={visibleDetail.accountId} iconOnly />
                       {isCommentSurface ? (
                         <>
                           {canDiscardNoise && onDiscardNoise && selectedEntry?.postKey && selectedNoiseCount ? (
@@ -1732,24 +1766,7 @@ export function ManualManagementView({
                             </a>
                           ) : null}
                         </>
-                      ) : (
-                        <>
-                          <span className={`manual-inbox-status manual-inbox-status--${visibleDetail.status}`}>
-                            {statusLabel(visibleDetail)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void onChangeAssignment(visibleDetail)}
-                            disabled={!canWrite || isSaving || caseClosed}
-                          >
-                            <UserPlus size={15} weight="bold" aria-hidden="true" />
-                            {visibleDetail.assignedTo ? "Liberar" : "Asignarme"}
-                          </button>
-                          {onChangeLevel && visibleDetail.direction === "inbound" ? (
-                            <LevelSelect detail={visibleDetail} disabled={isSaving} onChange={(level) => void onChangeLevel(visibleDetail, level)} />
-                          ) : null}
-                        </>
-                      )}
+                      ) : null}
                       {onOpenFullDetail ? (
                         <button
                           type="button"
@@ -1883,7 +1900,7 @@ export function ManualManagementView({
                     <ol ref={timelineListRef}>
                       {timeline.map((message) => (
                         <li
-                          className={`manual-inbox-message manual-inbox-message--${message.direction}${message.id === visibleDetail.id ? " is-target" : ""}`}
+                          className={`manual-inbox-message manual-inbox-message--${message.direction}${message.id === visibleDetail.id ? ` is-target${markTarget ? " is-target-marked" : ""}` : ""}`}
                           key={message.id}
                         >
                           <div>
@@ -1934,7 +1951,7 @@ export function ManualManagementView({
                               <strong>IA en práctica{message.aiAgent.automationName ? ` · automatización «${message.aiAgent.automationName}»` : ""}{message.aiAgent.handoffReason ? ` · la pasaría a una persona (${message.aiAgent.handoffReason})` : ""}:</strong> {message.aiAgent.practiceText}
                             </small>
                           ) : null}
-                          {message.id === visibleDetail.id ? <small>Respuesta dirigida a este caso exacto</small> : null}
+                          {message.id === visibleDetail.id && markTarget ? <small>Respondes a este mensaje</small> : null}
                         </li>
                       ))}
                     </ol>
@@ -1972,9 +1989,6 @@ export function ManualManagementView({
                           <UserPlus size={14} weight="bold" aria-hidden="true" />
                           {visibleDetail.assignedTo ? "Liberar" : "Asignarme"}
                         </button>
-                        {onChangeLevel ? (
-                          <LevelSelect detail={visibleDetail} disabled={isSaving} onChange={(level) => void onChangeLevel(visibleDetail, level)} />
-                        ) : null}
                         <span className="manual-inbox-reply-target__quote">
                           <ContentContext text={visibleDetail.text} context={visibleDetail.contentContext} transcript={visibleDetail.voiceTranscript} compact />
                         </span>
@@ -2103,23 +2117,60 @@ export function ManualManagementView({
                     ) : null}
 
                     <div className="manual-inbox-composer__actions">
-                      {/* Etiquetas para Reportes, a la izquierda de las acciones: la cabecera ya no tiene espacio. */}
-                      {visibleDetail.direction === "inbound" ? (
-                        <div className="manual-inbox-composer__tags">
-                          <CaseTags compact detail={visibleDetail} disabled={isSaving} onChange={onChangeTags ? (tags) => onChangeTags(visibleDetail, tags) : undefined} />
-                        </div>
-                      ) : null}
-                      {onAddInternalNote ? (
-                        <InternalNotesButton detail={visibleDetail} onAdd={onAddInternalNote} disabled={isSaving} />
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => openStatusAction("escalated")}
-                        disabled={!canWrite || isSaving || caseClosed}
+                      {/* A la vista solo Enviar y Resolver; lo demás en «Más» (diciembre 2026). */}
+                      <ChatMoreMenu
+                        badge={visibleDetail.internalNotes?.length || undefined}
+                        badgeLabel={countLabel(visibleDetail.internalNotes?.length ?? 0, "nota interna", "notas internas")}
                       >
-                        <UserFocus size={16} weight="bold" aria-hidden="true" />
-                        Escalar
-                      </button>
+                        {(close) => (
+                          <>
+                            <button
+                              type="button"
+                              className="chat-more__item"
+                              onClick={() => {
+                                close();
+                                openStatusAction("escalated");
+                              }}
+                              disabled={!canWrite || isSaving || caseClosed}
+                            >
+                              <UserFocus size={16} weight="bold" aria-hidden="true" />
+                              Escalar
+                            </button>
+                            <button
+                              type="button"
+                              className="chat-more__item"
+                              onClick={async () => {
+                                if (!draftText.trim()) return;
+                                try {
+                                  await onSaveDraft(visibleDetail, draftText.trim());
+                                  setDirty(false);
+                                  close();
+                                } catch {
+                                  // El callback superior comunica el error; se conserva el texto local.
+                                }
+                              }}
+                              disabled={!canWrite || isSaving || caseClosed || !draftText.trim()}
+                            >
+                              <NotePencil size={16} weight="bold" aria-hidden="true" />
+                              Guardar borrador
+                            </button>
+                            {onAddInternalNote ? (
+                              <InternalNotesButton detail={visibleDetail} onAdd={onAddInternalNote} disabled={isSaving} />
+                            ) : null}
+                            {visibleDetail.direction === "inbound" ? (
+                              <div className="chat-more__field">
+                                <span className="chat-more__label">Etiquetas del reporte</span>
+                                <CaseTags compact detail={visibleDetail} disabled={isSaving} onChange={onChangeTags ? (tags) => onChangeTags(visibleDetail, tags) : undefined} />
+                              </div>
+                            ) : null}
+                            {onChangeLevel && visibleDetail.direction === "inbound" ? (
+                              <div className="chat-more__field">
+                                <LevelSelect detail={visibleDetail} disabled={isSaving} onChange={(level) => void onChangeLevel(visibleDetail, level)} />
+                              </div>
+                            ) : null}
+                          </>
+                        )}
+                      </ChatMoreMenu>
                       {/* «Resolver» volvió (pedido del usuario, noviembre 2026): cierra un caso que no
                           necesita respuesta con su motivo, que es lo que cuentan los Reportes. */}
                       <button
@@ -2129,23 +2180,6 @@ export function ManualManagementView({
                       >
                         <CheckCircle size={16} weight="bold" aria-hidden="true" />
                         Resolver
-                      </button>
-                      <button
-                        className="manual-inbox-composer__save"
-                        type="button"
-                        onClick={async () => {
-                          if (!draftText.trim()) return;
-                          try {
-                            await onSaveDraft(visibleDetail, draftText.trim());
-                            setDirty(false);
-                          } catch {
-                            // El callback superior comunica el error; se conserva el texto local.
-                          }
-                        }}
-                        disabled={!canWrite || isSaving || caseClosed || !draftText.trim()}
-                      >
-                        <NotePencil size={16} weight="bold" aria-hidden="true" />
-                        Guardar borrador
                       </button>
                       <button
                         className="manual-inbox-composer__send"
