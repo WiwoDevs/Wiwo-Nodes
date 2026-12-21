@@ -164,6 +164,13 @@ import {
   threadHistory,
 } from "./ai-reply-draft.js";
 import {
+  ConversationSummaryCache,
+  ConversationSummaryError,
+  summarizeConversation,
+  summaryCacheKey,
+  summaryThread,
+} from "./ai-conversation-summary.js";
+import {
   AGENT_CHANNELS,
   AGENT_META_CHANNELS,
   agentWhatsAppAllowed,
@@ -1903,6 +1910,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     ? { ready: true as const, provider: options.aiProvider }
     : createAiProvider(config.ai);
   const replyDraftCache = new ReplyDraftCache();
+  const summaryCache = new ConversationSummaryCache();
   const baseRepository = options.repository || createRepository(config);
   await baseRepository.initialize();
   // Bandeja en vivo: cada escritura de casos queda anotada para avisar a los navegadores.
@@ -5258,6 +5266,63 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
           code: error.cause instanceof Error && "code" in error.cause ? String((error.cause as { code: unknown }).code) : "invalid_output",
         }, "Falló la recomendación de respuesta con IA.");
         throw new ApiError(502, "AI_DRAFT_FAILED", `${error.message} Puedes reintentar o escribir la respuesta a mano.`);
+      }
+      throw error;
+    }
+  });
+
+  // Resumen de la conversación con IA, solo a pedido. Lee el hilo y nunca escribe el caso.
+  app.post("/api/interactions/:id/ai/summary", async (request) => {
+    const actor = requirePermission(config, request, "inbox.reply");
+    const { id } = interactionParamsSchema.parse(request.params);
+    const body = aiDraftBodySchema.parse(request.body ?? {});
+    if (!aiProviderState.ready) {
+      throw new ApiError(
+        503,
+        "AI_NOT_AVAILABLE",
+        aiProviderState.reason === "disabled"
+          ? "El resumen con IA no está disponible: la IA está apagada en este servidor."
+          : "El resumen con IA no está disponible: falta la clave del proveedor de IA en el servidor.",
+      );
+    }
+    const provider = aiProviderState.provider;
+    const interaction = await repository.findInteraction(id);
+    if (!interaction) throw new ApiError(404, "INTERACTION_NOT_FOUND", "La interacción no existe.");
+    assertBrandAccess(actor, interaction.brandId);
+    const allowed = config.ai.brandIds;
+    if (allowed !== "all" && !allowed.includes(interaction.brandId)) {
+      throw new ApiError(403, "AI_BRAND_NOT_AUTHORIZED", "El resumen con IA no está disponible: esta marca no está autorizada para usar la IA.");
+    }
+    const brand = (await aiCatalogBrands()).find((item) => item.id === interaction.brandId);
+    if (!brand) throw new ApiError(404, "BRAND_NOT_FOUND", "La marca no existe.");
+
+    const thread = summaryThread(interaction, await repository.listInteractions({ brandId: brand.id }));
+    const key = summaryCacheKey(thread, provider);
+    const cached = body.regenerate ? undefined : summaryCache.get(key);
+    if (cached) return { data: { ...cached, cached: true }, meta: { ...apiMeta(config), externalWrites: false } };
+
+    const startedAt = Date.now();
+    try {
+      const { summary, usage } = await summarizeConversation({ brand, interaction, thread }, provider);
+      summaryCache.set(key, summary);
+      // Solo cifras y ids: los mensajes y el resumen nunca van al registro.
+      request.log.info({
+        event: "ai_conversation_summary",
+        interactionId: interaction.id,
+        brandId: brand.id,
+        by: actor.userId,
+        provider: provider.name,
+        model: provider.model,
+        messages: summary.mensajes,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        ms: Date.now() - startedAt,
+      }, "Resumen de conversación con IA.");
+      return { data: { ...summary, cached: false }, meta: { ...apiMeta(config), externalWrites: false } };
+    } catch (error) {
+      if (error instanceof ConversationSummaryError) {
+        request.log.warn({ event: "ai_conversation_summary_failed", interactionId: interaction.id }, "Falló el resumen de conversación con IA.");
+        throw new ApiError(502, "AI_SUMMARY_FAILED", `${error.message} Puedes reintentar más tarde.`);
       }
       throw error;
     }

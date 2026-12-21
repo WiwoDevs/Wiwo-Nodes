@@ -1216,6 +1216,30 @@ Respuestas aprobadas (QA de la marca) que aplican al caso, para insertarlas a ma
 }
 ```
 
+### `POST /api/interactions/:id/ai/summary`
+
+Resumen de la conversación con IA, solo a pedido (permiso `inbox.reply`, alcance de marca). Cuerpo opcional `{ regenerate?: boolean }`. Envía al proveedor hasta los últimos 40 mensajes del hilo del caso (antes y después de él), enmascarados y sin nombre ni usuario del cliente. Se guarda en caché en memoria por contexto exacto (mensajes, estado, modelo y hora) y nunca escribe el caso, su versión, un borrador ni Metricool. Responde:
+
+```json
+{
+  "data": {
+    "resumen": "El cliente pregunta por un pedido atrasado y la marca le pidió el número.",
+    "puntos": ["Pedido [NUMERO]"],
+    "pendiente": "Confirmar la fecha de entrega.",
+    "tono": "negativo",
+    "mensajes": 4,
+    "proveedor": "byteplus",
+    "modelo": "...",
+    "promptVersion": "sac-summary-v1",
+    "generadoEn": "2026-12-21T12:00:00.000Z",
+    "cached": false
+  },
+  "meta": { "externalWrites": false }
+}
+```
+
+Errores: `503 AI_NOT_AVAILABLE` (IA apagada o sin clave), `403 AI_BRAND_NOT_AUTHORIZED` (marca fuera de `SAC_FLOW_AI_BRAND_IDS`), `502 AI_SUMMARY_FAILED` (el proveedor falló o no hay texto que resumir). Los mensajes de error empiezan con «El resumen con IA no está disponible» cuando corresponde.
+
 ### `POST /api/interactions/:id/ai/draft`
 
 Recomendación de respuesta con IA para un mensaje entrante (permiso `inbox.reply`, alcance de marca). Cuerpo opcional `{ regenerate?: boolean }`. Envía al proveedor el tono y las respuestas QA aprobadas y vigentes de la marca para ese canal y tipo, los últimos mensajes del hilo y el texto de la publicación comentada, todo enmascarado y sin nombre ni usuario del cliente. Responde:

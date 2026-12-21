@@ -623,6 +623,70 @@ describe("Rutas de recomendación con IA", () => {
     expect(viewer.statusCode).toBe(403);
   });
 
+  it("resume la conversación solo a pedido, enmascarada, en caché y sin tocar el caso", async () => {
+    const prompts: string[] = [];
+    let calls = 0;
+    const provider: AiProvider = {
+      name: "byteplus",
+      model: BYTEPLUS_DEFAULT_MODEL,
+      async completeJson(request) {
+        calls += 1;
+        prompts.push(request.user);
+        return {
+          model: BYTEPLUS_DEFAULT_MODEL,
+          usage: { inputTokens: 10, outputTokens: 5, cachedInputTokens: 0 },
+          json: { resumen: "El cliente pregunta por un pedido y la marca pidió el número.", puntos: ["Pedido [NUMERO]", "", 3], pendiente: "Confirmar la fecha de entrega.", tono: "raro" },
+        };
+      },
+    };
+    const app = await makeApp({ SAC_FLOW_AI_ENABLED: "true", BYTEPLUS_API_KEY: FAKE_KEY, SAC_FLOW_AI_BRAND_IDS: "*" }, provider);
+    const id = await inboundId(app);
+    const before = (await app.sacFlow.repository.findInteraction(id))!;
+    await app.sacFlow.repository.updateMessageDetail(id, (item) => {
+      item.text = `${item.text} escríbeme a cliente.demo@example.com o al +56 9 1234 5678`;
+      return true;
+    });
+
+    const first = await app.inject({ method: "POST", url: `/api/interactions/${id}/ai/summary`, headers: headers("agent"), payload: {} });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().meta.externalWrites).toBe(false);
+    expect(first.json().data).toMatchObject({ cached: false, tono: "neutro", pendiente: "Confirmar la fecha de entrega.", proveedor: "byteplus" });
+    expect(first.json().data.puntos).toEqual(["Pedido [NUMERO]"]);
+    expect(prompts.join("\n")).not.toContain("cliente.demo@example.com");
+    expect(prompts.join("\n")).not.toContain("1234 5678");
+    if (before.customerName) expect(prompts.join("\n")).not.toContain(before.customerName);
+
+    const second = await app.inject({ method: "POST", url: `/api/interactions/${id}/ai/summary`, headers: headers("agent"), payload: {} });
+    expect(second.json().data.cached).toBe(true);
+    const regenerated = await app.inject({ method: "POST", url: `/api/interactions/${id}/ai/summary`, headers: headers("agent"), payload: { regenerate: true } });
+    expect(regenerated.json().data.cached).toBe(false);
+    expect(calls).toBe(2);
+
+    const after = (await app.sacFlow.repository.findInteraction(id))!;
+    expect(after.version).toBe(before.version);
+    expect(after.status).toBe(before.status);
+    expect(after.responseText).toBe(before.responseText);
+    const viewer = await app.inject({ method: "POST", url: `/api/interactions/${id}/ai/summary`, headers: headers("viewer"), payload: {} });
+    expect(viewer.statusCode).toBe(403);
+  });
+
+  it("dice claramente que el resumen no está disponible con la IA apagada o la marca sin autorizar", async () => {
+    const off = await makeApp({});
+    const id = await inboundId(off);
+    const disabled = await off.inject({ method: "POST", url: `/api/interactions/${id}/ai/summary`, headers: headers("agent"), payload: {} });
+    expect(disabled.statusCode).toBe(503);
+    expect(disabled.json().error.code).toBe("AI_NOT_AVAILABLE");
+    expect(disabled.json().error.message).toContain("no está disponible");
+
+    const { provider, calls } = draftProvider();
+    const other = await makeApp({ SAC_FLOW_AI_ENABLED: "true", BYTEPLUS_API_KEY: FAKE_KEY, SAC_FLOW_AI_BRAND_IDS: "marca-que-no-existe" }, provider);
+    const otherId = await inboundId(other);
+    const blocked = await other.inject({ method: "POST", url: `/api/interactions/${otherId}/ai/summary`, headers: headers("agent"), payload: {} });
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json().error.code).toBe("AI_BRAND_NOT_AUTHORIZED");
+    expect(calls()).toBe(0);
+  });
+
   it("no agrega lecturas del almacén: apagada no lo lee y una sugerencia en caché no relee el historial", async () => {
     // Con el repositorio JSON cada lectura recorre el archivo completo y van en fila, así que
     // las rutas de IA no deben sumar lecturas a la carga de Gestión DMs y la Bandeja.

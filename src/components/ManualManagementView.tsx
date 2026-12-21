@@ -58,6 +58,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { AiReplySuggestion } from "./AiReplySuggestion";
 import { ApprovedRepliesPicker } from "./ApprovedRepliesPicker";
 import { InternalNotesButton } from "./InternalNotesButton";
+import { ConversationSummaryButton } from "./ConversationSummaryButton";
 import type { CommentLocalAction } from "../lib/api";
 import { resolveScopeHint } from "../lib/resolve-scope";
 import { LevelSelect } from "./LevelSelect";
@@ -1684,6 +1685,7 @@ export function ManualManagementView({
                         currentUserId={currentUserId}
                         scope={isCommentSurface ? "post" : "chat"}
                       />
+                      <ConversationSummaryButton interactionId={visibleDetail.id} accountId={visibleDetail.accountId} />
                       {isCommentSurface ? (
                         <>
                           {canDiscardNoise && onDiscardNoise && selectedEntry?.postKey && selectedNoiseCount ? (
