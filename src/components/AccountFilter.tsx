@@ -65,6 +65,11 @@ type AccountFilterProps = {
    * en una lista los chats de las cuentas marcadas (pedido del usuario, diciembre 2026).
    */
   mineOption?: boolean;
+  /**
+   * Cuántas cuentas marcó la persona en total (el mismo N que el Inicio). Una vista que muestra solo
+   * parte de ellas (p. ej. Mensajes directos sin las de solo WhatsApp) dice «k de N».
+   */
+  mineTotal?: number;
 };
 
 type Option = {
@@ -142,6 +147,7 @@ export function AccountFilter({
   label,
   pickMine = false,
   mineOption = false,
+  mineTotal,
 }: AccountFilterProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -173,8 +179,10 @@ export function AccountFilter({
       ...(hideAll ? [] : [{ id: "all", name: allLabel, detail: `${accounts.length} cuentas` }]),
       ...(mineOption && mine.size ? [{
         id: "mine",
-        name: `Mis cuentas (${mine.size})`,
-        detail: mine.size === 1 ? "La cuenta que marcaste" : `Los chats de las ${mine.size} cuentas que marcaste, juntos`,
+        name: `Mis cuentas (${Math.max(mineTotal ?? 0, mine.size)})`,
+        detail: (mineTotal ?? 0) > mine.size
+          ? `${mine.size} de tus ${mineTotal} cuentas tienen chats en esta vista; aquí se ven juntos`
+          : mine.size === 1 ? "La cuenta que marcaste" : `Los chats de las ${mine.size} cuentas que marcaste, juntos`,
         count: [...mine].reduce((sum, id) => sum + (inWindowCounts[id] ?? 0), 0),
       }] : []),
       ...(sacOption && mine.size ? [{
@@ -207,7 +215,7 @@ export function AccountFilter({
         };
       }),
     ];
-  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, mineOption, myAccountIds, sacOption, sortByCount]);
+  }, [accounts, allLabel, expiredCounts, extraDetail, hideAll, inWindowCounts, mineOption, mineTotal, myAccountIds, sacOption, sortByCount]);
 
   const visible = useMemo(() => {
     const term = normalize(query.trim());

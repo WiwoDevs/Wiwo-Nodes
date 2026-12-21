@@ -21,6 +21,8 @@ type LoginScreenProps = {
   /** "dev" valida contra usuarios ficticios del servidor; "google" usa OAuth de Google. */
   provider: AuthProvider;
   onAuthenticated: (actor: SessionActor) => void;
+  /** Aviso al volver por sesión vencida. */
+  notice?: string;
 };
 
 const LOGIN_ERRORS: Record<string, string> = {
@@ -54,12 +56,12 @@ function GoogleMark() {
   );
 }
 
-export function LoginScreen({ provider, onAuthenticated }: LoginScreenProps) {
+export function LoginScreen({ provider, onAuthenticated, notice }: LoginScreenProps) {
   const isDev = provider === "dev";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(notice ?? null);
 
   useEffect(() => {
     // La firma de marca queda lista antes del clic de «Entrar» (solo si el sonido está activado).

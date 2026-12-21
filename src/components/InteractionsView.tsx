@@ -139,7 +139,7 @@ export interface InteractionsViewProps {
    * Filtro pedido desde el panel Equipo del Inicio: deja solo esa asignación y los casos por
    * atender en plazo, sin los demás filtros. Se aplica una vez y se avisa con onFocusApplied.
    */
-  focus?: { assignment: AssignmentFilter; label?: string };
+  focus?: { assignment?: AssignmentFilter; label?: string; critical?: boolean };
   onFocusApplied?: () => void;
   /** Puede tomarse casos (permiso inbox.assign). */
   canAssign?: boolean;
@@ -317,7 +317,21 @@ export function InteractionsView({
 
   useEffect(() => {
     if (!focus) return;
-    const assignment = validAssignment(focus.assignment, canFilterByPerson);
+    // Desde la alerta de críticos: la pestaña «Críticos» con todas las cuentas, como cuenta la alerta.
+    if (focus.critical) {
+      setQuery("");
+      setSearchQuery("");
+      setAccountFilterState("all");
+      setPlatformFilter("all");
+      setKindFilter("all");
+      setStatusFilter("all");
+      setAssignmentFilter("all");
+      setCriticalOnly(true);
+      setDeadlineFilter("all");
+      onFocusApplied?.();
+      return;
+    }
+    const assignment = focus.assignment ? validAssignment(focus.assignment, canFilterByPerson) : undefined;
     if (assignment) {
       setQuery("");
       setSearchQuery("");
@@ -481,7 +495,7 @@ export function InteractionsView({
     setExpandedKey(null);
   };
   const workTabs: Array<{ id: WorkTab; label: string; hint: string }> = [
-    { id: "todo", label: "Por responder", hint: "Sin responder y dentro del plazo de Meta, lo que vence antes primero" },
+    { id: "todo", label: "Por responder", hint: "Sin responder y dentro del plazo (Meta, o 7 días en las demás redes y WhatsApp), lo que vence antes primero" },
     ...(currentUserId ? [{ id: "mine" as const, label: "Mis casos", hint: "Asignados a ti, por responder" }] : []),
     { id: "unassigned", label: "Sin asignar", hint: "Por responder y sin nadie a cargo" },
     { id: "critical", label: "Críticos", hint: "Mensajes con palabras de alerta (demanda, ley, funa…)" },

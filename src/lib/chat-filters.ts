@@ -141,7 +141,7 @@ function tailRank(entry: SortableChatEntry): number {
 }
 
 /**
- * Plazo de la fila: 0 en plazo (vence antes primero), 1 sin plazo de Meta, 2 vencido,
+ * Plazo de la fila: 0 en plazo (vence antes primero), 1 sin fecha válida, 2 vencido,
  * 3 sin nada por responder.
  */
 function deadlineKey(entry: SortableChatEntry, now: number): [number, number] {

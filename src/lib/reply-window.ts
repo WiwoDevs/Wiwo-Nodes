@@ -2,6 +2,9 @@
  * Plazos de respuesta que informa Metricool para Instagram y Facebook: 7 días para DMs y
  * 24 horas para comentarios, desde el último mensaje del cliente. Solo ordenan y filtran:
  * fuera de plazo igual se puede redactar e intentar una respuesta manual.
+ * Las demás redes (LinkedIn, TikTok, YouTube, X, Google) y WhatsApp tienen un plazo de gestión
+ * de 7 días (pedido del usuario, diciembre 2026): antes no vencían nunca y un comentario de hace
+ * años seguía «por atender en plazo».
  * Debe coincidir con server/reply-window.ts.
  */
 import type { Interaction } from "../types";
@@ -9,11 +12,20 @@ import type { Interaction } from "../types";
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
 
-export function replyWindowMs(platform: string, kind: string): number | undefined {
-  if (platform !== "instagram" && platform !== "facebook") return undefined;
-  if (kind === "dm") return 7 * DAY_MS;
-  if (kind === "comment") return DAY_MS;
-  return undefined;
+/** Plazo de gestión de lo que no tiene plazo de Meta. */
+export const HANDLING_WINDOW_MS = 7 * DAY_MS;
+
+/** Si el plazo es de Meta (Instagram y Facebook) o de gestión (las demás redes y WhatsApp). */
+export function isMetaWindow(platform: string): boolean {
+  return platform === "instagram" || platform === "facebook";
+}
+
+export function replyWindowMs(platform: string, kind: string): number {
+  if (isMetaWindow(platform)) {
+    if (kind === "dm") return 7 * DAY_MS;
+    if (kind === "comment") return DAY_MS;
+  }
+  return HANDLING_WINDOW_MS;
 }
 
 /**
@@ -28,7 +40,6 @@ export function needsAction(interaction: Pick<Interaction, "status"> & Partial<P
 /** Momento en que vence el plazo, o undefined si el canal no tiene plazo. */
 export function replyDeadline(interaction: Pick<Interaction, "platform" | "kind" | "receivedAt" | "latestInboundAt">): number | undefined {
   const windowMs = replyWindowMs(interaction.platform, interaction.kind);
-  if (windowMs === undefined) return undefined;
   const from = Date.parse(interaction.latestInboundAt ?? interaction.receivedAt);
   return Number.isFinite(from) ? from + windowMs : undefined;
 }

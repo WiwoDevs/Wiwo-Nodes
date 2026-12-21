@@ -133,6 +133,12 @@ export interface InboxContactSummary {
    * fila tomaba el tipo del comentario pendiente; reporte del usuario, diciembre 2026).
    */
   dm?: InboxContactSurface;
+  /**
+   * Lo simétrico: persona cuya fila se rige por un DM pero que también comentó. El selector de
+   * Comentarios cuenta con esto a quien tiene comentarios por responder (revisión de diciembre 2026:
+   * contaba solo las filas cuyo caso principal era un comentario).
+   */
+  comment?: InboxContactSurface;
 }
 
 /** Lo mismo que una fila de persona, limitado a sus DMs. */
@@ -590,6 +596,9 @@ export function groupInboxContacts(
       } : {}),
       ...((replyTarget?.type ?? latest.type) !== "dm" && ordered.some((interaction) => interaction.type === "dm")
         ? { dm: contactSurface(ordered.filter((interaction) => interaction.type === "dm"), noise) }
+        : {}),
+      ...((replyTarget?.type ?? latest.type) !== "comment" && ordered.some((interaction) => interaction.type === "comment")
+        ? { comment: contactSurface(ordered.filter((interaction) => interaction.type === "comment"), noise) }
         : {}),
     };
   }).sort((left, right) =>

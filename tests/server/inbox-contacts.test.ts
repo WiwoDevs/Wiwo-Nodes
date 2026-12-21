@@ -60,6 +60,19 @@ describe("inbox contacts: persona con DMs y comentarios", () => {
     expect(onlyDm?.dm).toBeUndefined();
   });
 
+  it("entrega sus comentarios cuando la fila se rige por un DM (selector de Comentarios)", () => {
+    // El DM en revisión humana rige la fila; antes sus comentarios no contaban en Comentarios.
+    const dm = interaction({ id: "dm-pendiente", type: "dm", status: "escalated", createdAt: "2026-12-14T15:00:00.000Z", metricoolRef: { actorId: "customer-1", conversationId: "c-7" } });
+    const comment = interaction({ id: "comentario-pendiente", type: "comment", status: "pending", createdAt: "2026-12-14T16:00:00.000Z" });
+    const [contact] = groupInboxContacts([dm, comment]);
+    expect(contact?.replyTarget?.id).toBe("dm-pendiente");
+    expect(contact?.dm).toBeUndefined();
+    expect(contact?.comment).toMatchObject({ pendingCount: 1, messageCount: 1, replyTarget: { id: "comentario-pendiente" } });
+
+    const [onlyComment] = groupInboxContacts([comment]);
+    expect(onlyComment?.comment).toBeUndefined();
+  });
+
   it("la vista previa de una nota de voz lleva lo que dijo el cliente", () => {
     const audio = interaction({ id: "dm-voz", type: "dm", text: "Archivo adjunto", metricoolRef: { actorId: "customer-1", conversationId: "c-3", voiceTranscript: { status: "done", text: "quiero cambiar mi pedido", at: "2026-12-14T15:20:00.000Z" } } });
     const [contact] = groupInboxContacts([audio]);

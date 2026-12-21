@@ -682,6 +682,11 @@ export const userHiddenBrandsSchema = z.object({
 }).strict();
 
 /** Hasta cuándo leyó la persona sus notificaciones de la campana. */
+/** «Mis cuentas» de la persona: la lista completa de ids de cuenta. */
+export const myAccountsSchema = z.object({
+  accountIds: z.array(z.string().trim().min(1).max(200)).max(500),
+}).strict();
+
 export const notificationsSeenSchema = z.object({
   seenAt: z.string().trim().refine((value) => Number.isFinite(Date.parse(value)), "Debe ser una fecha ISO válida."),
 }).strict();

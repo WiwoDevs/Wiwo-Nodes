@@ -32,6 +32,8 @@ export interface SessionActor {
   whatsappEnabled?: boolean;
   /** Hasta cuándo leyó sus notificaciones de la campana (por persona, en la base). */
   notificationsSeenAt?: string;
+  /** «Mis cuentas» guardadas por persona en la base; ausente = nunca eligió. */
+  myAccountIds?: string[];
   /** La sesión de Google trae foto de perfil; se pide a `/api/me/picture`. */
   hasPicture?: boolean;
 }
@@ -308,6 +310,8 @@ export interface Interaction {
    * Mensajes directos la usa en lugar de la fila general.
    */
   dmView?: Interaction;
+  /** La misma persona limitada a sus comentarios cuando la fila se rige por un DM (selector de Comentarios). */
+  commentView?: Interaction;
   id: string;
   version?: number;
   contactKey?: string;

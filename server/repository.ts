@@ -932,6 +932,20 @@ export class JsonRepository implements SacFlowRepository {
     });
   }
 
+  async setUserMyAccounts(input: { email: string; name?: string | null; accountIds: string[] }): Promise<string[]> {
+    return this.mutate((store) => {
+      const records = store.userAccess ?? [];
+      let record = records.find((item) => item.email === input.email);
+      if (!record) {
+        record = { email: input.email, name: input.name ?? null, lastSignInAt: new Date().toISOString() };
+        records.push(record);
+      }
+      record.myAccountIds = [...new Set(input.accountIds)];
+      store.userAccess = records;
+      return record.myAccountIds;
+    });
+  }
+
   async setUserWhatsApp(input: SetUserWhatsAppInput): Promise<UserAccessRecord | undefined> {
     return this.mutate((store) => {
       const records = store.userAccess ?? [];
@@ -1196,6 +1210,7 @@ function hiddenBrandsOf(record: UserAccessRecord | undefined): Partial<UserAcces
       }
       : {}),
     ...(record?.notificationsSeenAt ? { notificationsSeenAt: record.notificationsSeenAt } : {}),
+    ...(record?.myAccountIds ? { myAccountIds: record.myAccountIds } : {}),
   };
   if (!record?.hiddenBrandIds?.length) return whatsapp;
   return {

@@ -75,6 +75,7 @@ import {
   commentDmSuggestSchema,
   userWhatsAppSchema,
   notificationsSeenSchema,
+  myAccountsSchema,
   messageVolumeQuerySchema,
   brandWorkbookUpdateSchema,
   manualRecordsQuerySchema,
@@ -139,6 +140,7 @@ import { createGooglePictureCache } from "./google-picture.js";
 import { applySacUsagePlan, messageVolumeRows, planSacUsageForNewAccounts, planSacUsageSeed, shouldSeedSacUsage, type SacUsageSeedPlan } from "./sac-usage.js";
 import { buildAiAgreement } from "./ai-shadow-triage.js";
 import { detectNoise, isDiscardableNoise } from "./noise-detection.js";
+import { isLowValueDm } from "./low-value.js";
 import {
   askHelpAssistant,
   HelpAssistantError,
@@ -2990,6 +2992,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   /**
+   * «Mis cuentas»: guarda por persona las cuentas que eligió atender (revisión de diciembre 2026:
+   * vivían solo en el navegador). Es solo una preferencia de orden y filtro: nunca da acceso a
+   * nada (cada lectura sigue limitada a las marcas de la persona), y se guardan también las que hoy
+   * no ve, para no perderlas si un admin se las vuelve a mostrar. Sin correo de sesión (modo local)
+   * responde `stored: false` y la web lo recuerda en el navegador.
+   */
+  app.put("/api/me/my-accounts", async (request) => {
+    const actor = requireRole(config, request, "viewer");
+    const body = myAccountsSchema.parse(request.body);
+    if (!actor.email) return { data: { stored: false, myAccountIds: body.accountIds }, meta: apiMeta(config) };
+    const stored = await repository.setUserMyAccounts({ email: actor.email, name: actor.displayName, accountIds: body.accountIds });
+    accessDirectory.invalidate();
+    return { data: { stored: true, myAccountIds: stored }, meta: apiMeta(config) };
+  });
+
+  /**
    * Activa o apaga WhatsApp para una persona (solo admin principal). Apagado, no ve Gestión
    * WhatsApp y la API rechaza sus envíos por WhatsApp; sus casos y el historial no cambian.
    */
@@ -3092,10 +3110,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.get("/api/me", async (request) => {
     const actor = requireRole(config, request, "viewer");
     // Campana: hasta cuándo leyó sus notificaciones (por persona, en la base).
-    const notificationsSeenAt = actor.email ? (await accessDirectory.find(actor.email))?.notificationsSeenAt : undefined;
+    const accessRecord = actor.email ? await accessDirectory.find(actor.email) : undefined;
+    const notificationsSeenAt = accessRecord?.notificationsSeenAt;
     return {
       data: {
         ...(notificationsSeenAt ? { notificationsSeenAt } : {}),
+        // «Mis cuentas» guardadas por persona; ausente = nunca eligió (la web migra lo del navegador).
+        ...(accessRecord?.myAccountIds ? { myAccountIds: accessRecord.myAccountIds } : {}),
         userId: actor.userId,
         displayName: actor.displayName,
         tenantId: actor.tenantId,
@@ -6998,13 +7019,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       ...(body.accountId ? { accountId: body.accountId } : {}),
     });
     const accountIds = body.accountIds ? new Set(body.accountIds) : undefined;
-    const candidates = expiredOpenInteractions(await repository.listInteractions(scoped))
+    // Misma regla que la pestaña «Vencidos»: el plazo corre desde el último mensaje de la persona,
+    // y las menciones/reacciones sin contenido y el spam detectado por reglas no son trabajo
+    // (el spam se descarta aparte con «Descartar spam»).
+    const all = (await repository.listInteractions(scoped)).filter((interaction) => !accountIds || accountIds.has(interaction.accountId));
+    const noise = detectNoise(all);
+    const candidates = expiredOpenInteractions(all, Date.now(), contactKeyFor)
       .filter((interaction) => !body.type || interaction.type === body.type)
-      .filter((interaction) => !accountIds || accountIds.has(interaction.accountId));
+      .filter((interaction) => !isLowValueDm(interaction) && noise.get(interaction.id)?.origen !== "reglas");
     const sensitive = candidates.filter(isSensitiveCase);
     const toArchive = candidates.filter((interaction) => !isSensitiveCase(interaction));
+    const conversations = new Set(toArchive.map(contactKeyFor)).size;
     if (body.dryRun || !toArchive.length) {
-      return { data: { dryRun: body.dryRun, archived: 0, eligible: toArchive.length, skippedSensitive: sensitive.length }, meta: apiMeta(config) };
+      return { data: { dryRun: body.dryRun, archived: 0, eligible: toArchive.length, conversations, skippedSensitive: sensitive.length }, meta: apiMeta(config) };
     }
     const reason = statusReasonFor("resolved", "reply_window_expired")!;
     const ids = new Set(toArchive.map((interaction) => interaction.id));
@@ -7035,7 +7062,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
       return count;
     });
     request.log.info({ event: "expired_cases_archived", count: archived, skippedSensitive: sensitive.length, by: actor.userId }, "Casos fuera de plazo archivados.");
-    return { data: { dryRun: false, archived, eligible: toArchive.length, skippedSensitive: sensitive.length }, meta: apiMeta(config) };
+    return { data: { dryRun: false, archived, eligible: toArchive.length, conversations, skippedSensitive: sensitive.length }, meta: apiMeta(config) };
   });
 
   app.put("/api/interactions/:id/assignment", async (request) => {

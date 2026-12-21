@@ -1,9 +1,11 @@
 /**
  * «Mis cuentas»: las cuentas que cada persona elige atender (pedido del usuario, diciembre 2026:
  * «yo quiero responder Vans, Converse y stevemadden. Que las selecciono y esas 3 veré, pero también
- * puedo ver las otras, pero que estén separadas»). Es una preferencia por navegador: ordena y separa
- * las cuentas en los selectores y ofrece el alcance «Mis cuentas» en el Inicio y la Bandeja; nunca
- * cambia permisos ni oculta otras cuentas.
+ * puedo ver las otras, pero que estén separadas»). Ordena y separa las cuentas en los selectores y
+ * ofrece el alcance «Mis cuentas» en el Inicio y la Bandeja; nunca cambia permisos ni oculta otras
+ * cuentas. Con inicio de sesión se guarda por persona en la base (`PUT /api/me/my-accounts`, revisión
+ * de diciembre 2026: antes vivía solo en el navegador) y este almacenamiento local es la copia de
+ * trabajo; sin sesión con correo (modo local) queda solo en el navegador.
  */
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -39,7 +41,44 @@ export function readMyAccounts(): string[] {
   return cachedIds;
 }
 
+let remoteSave: ((ids: string[]) => Promise<unknown>) | undefined;
+let savesInFlight = 0;
+
+function sameIds(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((id) => right.includes(id));
+}
+
+/**
+ * Conecta «Mis cuentas» con lo guardado para la persona. Lo de la base manda; si la persona nunca
+ * guardó nada (`remote` ausente) y este navegador tenía una elección, se sube para no perderla.
+ */
+export function connectMyAccounts(remote: string[] | undefined, save: (ids: string[]) => Promise<unknown>): void {
+  remoteSave = save;
+  if (savesInFlight) return; // Un guardado en camino es más nuevo que lo que trajo la sesión.
+  const local = readMyAccounts();
+  if (remote) {
+    if (!sameIds(remote, local)) writeLocal(remote);
+  } else if (local.length) {
+    persist(local);
+  }
+}
+
+export function disconnectMyAccounts(): void {
+  remoteSave = undefined;
+}
+
+function persist(ids: string[]): void {
+  if (!remoteSave) return;
+  savesInFlight += 1;
+  void remoteSave(ids).catch(() => undefined).finally(() => { savesInFlight -= 1; });
+}
+
 export function writeMyAccounts(ids: string[]): void {
+  writeLocal(ids);
+  persist([...new Set(ids)]);
+}
+
+function writeLocal(ids: string[]): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...new Set(ids)]));
   } catch {

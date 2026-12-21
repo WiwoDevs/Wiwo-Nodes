@@ -68,6 +68,7 @@ import {
   liveSyncAccount,
   loadWhatsAppStatus,
   markNotificationsSeen,
+  saveMyAccounts,
   requestWhatsAppHistory,
   uploadWhatsAppAttachment,
   markWhatsAppRead,
@@ -127,7 +128,7 @@ import { confirmAction } from "./lib/confirm";
 import { useMinuteTick } from "./lib/use-minute-tick";
 import { greetingNameOf } from "./lib/greeting";
 import { readWorkScope, writeWorkScope, type WorkScope } from "./lib/work-scope";
-import { MY_ACCOUNTS_OPTION, readManualMineChoice, useMyAccounts, writeManualMineChoice } from "./lib/my-accounts";
+import { MY_ACCOUNTS_OPTION, connectMyAccounts, disconnectMyAccounts, readManualMineChoice, useMyAccounts, writeManualMineChoice } from "./lib/my-accounts";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { OrbLoader, BusyOrb } from "./components/ThinkingOrb";
 
@@ -633,6 +634,19 @@ export function App({ onSignOut, sessionActor }: {
       .map((account) => account.id)),
     [operationalData?.accounts],
   );
+  /** Filtro pedido a la Bandeja desde otra parte (la alerta de críticos), aplicado una vez. */
+  const [inboxFocus, setInboxFocus] = useState<{ critical?: boolean }>();
+  const clearInboxFocus = useCallback(() => setInboxFocus(undefined), []);
+  // «Mis cuentas» por persona: con sesión con correo se guardan en la base y valen en cualquier
+  // navegador; sin correo (modo local) quedan en este navegador.
+  const sessionEmail = navActor?.email;
+  const remoteMyAccounts = navActor?.myAccountIds;
+  const remoteMyAccountsKey = remoteMyAccounts ? remoteMyAccounts.join("\u0000") : undefined;
+  useEffect(() => {
+    if (!sessionEmail) return undefined;
+    connectMyAccounts(remoteMyAccountsKey === undefined ? undefined : remoteMyAccountsKey ? remoteMyAccountsKey.split("\u0000") : [], saveMyAccounts);
+    return () => disconnectMyAccounts();
+  }, [sessionEmail, remoteMyAccountsKey]);
   // «Mis cuentas»: las que la persona eligió atender (solo las que puede ver y siguen activas).
   const [myAccountList] = useMyAccounts();
   const myAccountIds = useMemo(
@@ -756,9 +770,13 @@ export function App({ onSignOut, sessionActor }: {
   const manualPendingCounts = useMemo(() => {
     const counts: Record<ManualSurface, Record<string, { inWindow: number; total: number }>> = { dm: {}, comment: {}, whatsapp: {} };
     const now = Date.now();
-    // La persona con DMs y comentarios cuenta en Mensajes directos por su chat (`dmView`).
-    const rows = visibleData.interactions.flatMap((interaction) =>
-      interaction.kind !== "dm" && interaction.dmView ? [interaction, interaction.dmView] : [interaction]);
+    // La persona con DMs y comentarios cuenta en Mensajes directos por su chat (`dmView`) y en
+    // Comentarios por sus comentarios (`commentView`), cualquiera sea el caso que rige su fila.
+    const rows = visibleData.interactions.flatMap((interaction) => [
+      interaction,
+      ...(interaction.kind !== "dm" && interaction.dmView ? [interaction.dmView] : []),
+      ...(interaction.kind !== "comment" && interaction.commentView ? [interaction.commentView] : []),
+    ]);
     for (const interaction of rows) {
       // Misma regla que el Inicio y la Bandeja (src/lib/work-counts.ts).
       if (!isOpenWork(interaction) || (interaction.kind !== "dm" && interaction.kind !== "comment")) continue;
@@ -1360,8 +1378,10 @@ export function App({ onSignOut, sessionActor }: {
         return;
       }
       const format = new Intl.NumberFormat("es-CL").format;
+      const people = preview.conversations ?? preview.eligible;
+      const messages = preview.eligible === people ? "" : ` (${format(preview.eligible)} mensajes)`;
       const confirmed = await confirmAction({
-        title: `¿Archivar ${format(preview.eligible)} casos fuera de plazo como histórico?`,
+        title: `¿Archivar ${format(people)} ${people === 1 ? "conversación vencida" : "conversaciones vencidas"}${messages} como histórico?`,
         message: "Se cierran en wiwo.sac con el motivo «Fuera de plazo de respuesta». No se borra ni se envía nada a Metricool, "
           + "y se pueden reabrir cambiando su estado."
           + (preview.skippedSensitive ? `\n\n${format(preview.skippedSensitive)} casos sensibles quedan sin archivar para revisión humana.` : ""),
@@ -1371,8 +1391,8 @@ export function App({ onSignOut, sessionActor }: {
       const result = await archiveExpiredInteractions({ ...scope, dryRun: false });
       setToast({
         tone: "success", sound: true,
-        title: "Casos archivados",
-        detail: `${format(result.archived)} casos fuera de plazo quedaron como histórico.${result.skippedSensitive ? ` ${format(result.skippedSensitive)} sensibles siguen en revisión.` : ""}`,
+        title: "Conversaciones archivadas",
+        detail: `${format(result.conversations ?? result.archived)} conversaciones vencidas (${format(result.archived)} mensajes) quedaron como histórico.${result.skippedSensitive ? ` ${format(result.skippedSensitive)} sensibles siguen en revisión.` : ""}`,
       });
       await refreshInboxData(true);
     } catch (error) {
@@ -2635,6 +2655,7 @@ export function App({ onSignOut, sessionActor }: {
               onOpen={(item) => { void openInteractionInChat(item); }}
               canArchive={allowed("inbox.archive_expired")}
               onArchived={(message, tone) => showPlatformToast({ tone: tone === "error" ? "warning" : "success", title: message, detail: "", sound: tone === "success" })}
+              {...(canSeeView("interactions") ? { onOpenAll: () => { setInboxFocus({ critical: true }); setView("interactions"); } } : {})}
             />
             <NotificationsMenu
               items={notifications.items}
@@ -2811,6 +2832,8 @@ export function App({ onSignOut, sessionActor }: {
         {view === "interactions" ? (
           <div className="content-page">
             <InteractionsView
+              focus={inboxFocus}
+              onFocusApplied={clearInboxFocus}
               interactions={visibleData.interactions}
               accounts={operationalAccounts}
               workScope={workScope}
@@ -2922,6 +2945,7 @@ export function App({ onSignOut, sessionActor }: {
                 setManualCommentsIssue(null);
                 setManualAccountId(account.id);
               }}
+              myAccountTotal={myAccountIds.size}
               onSelectMine={() => {
                 manualAccountSettled.current = true;
                 writeManualMineChoice(true);

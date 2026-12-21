@@ -27,7 +27,7 @@ interface ChatFiltersMenuProps {
   showUnread?: boolean;
   /** Comentarios: las filas son publicaciones. */
   posts?: boolean;
-  /** WhatsApp no tiene plazo de Meta: no se ofrece ordenar por plazo. */
+  /** Ordenar por plazo (todas las redes tienen plazo: Meta o 7 días de gestión). */
   showDeadline?: boolean;
   disabled?: boolean;
 }
@@ -253,7 +253,7 @@ export function ChatFiltersMenu({
                         <span className="chat-filters__copy">
                           <strong>{network.id === "all" ? "Todas las redes" : network.label}</strong>
                         </span>
-                        <small className="chat-filters__count">{network.count}</small>
+                        <small className="chat-filters__count" title="En total, no solo por responder">{network.count} en total</small>
                         <Check size={14} weight="bold" className="chat-filters__check" aria-hidden="true" />
                       </label>
                     );

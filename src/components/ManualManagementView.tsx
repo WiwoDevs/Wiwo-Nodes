@@ -274,6 +274,8 @@ export interface ManualManagementViewProps {
   onSelectAccount: (account: BrandAccount) => void | Promise<void>;
   /** Elegir «Mis cuentas (N)» en el selector. */
   onSelectMine?: () => void | Promise<void>;
+  /** Cuántas cuentas marcó la persona en total (el mismo N de «Mis cuentas» del Inicio). */
+  myAccountTotal?: number;
   onSelectInteraction: (interaction: Interaction) => void | Promise<void>;
   /** «Actualizar cuenta»: lee ahora la cuenta abierta (o, con «Mis cuentas», todas las marcadas). */
   onRefreshAccounts?: (accounts: BrandAccount[]) => void | Promise<void>;
@@ -662,6 +664,7 @@ export function ManualManagementView({
   statusReasons,
   onSelectAccount,
   onSelectMine,
+  myAccountTotal,
   onSelectInteraction,
   onRefreshAccounts,
   onSaveDraft,
@@ -840,9 +843,8 @@ export function ManualManagementView({
   const isCommentSurface = surfaceKind === "comment" || activeTab.kind === "comment";
   const hasWhatsAppChats = accountInteractions.some((interaction) => interaction.platform === "whatsapp");
   const effectiveStatus = filters.status === "unread" && !hasWhatsAppChats ? "pending" : filters.status;
-  // WhatsApp no tiene plazo de Meta: ahí "plazo que vence antes" no ordena nada.
-  const hasMetaWindow = accountInteractions.some((interaction) => interaction.platform !== "whatsapp");
-  const sortOrder = filters.sort === "deadline" && !hasMetaWindow ? "recent" : filters.sort;
+  // WhatsApp también tiene plazo (7 días de gestión), así que «plazo que vence antes» vale en todas.
+  const sortOrder = filters.sort;
   const unreadChats = useMemo(() => new Set(accountInteractions
     .filter((interaction) => (interaction.conversationSummary?.unreadCount ?? 0) > 0)
     .map((interaction) => interaction.contactKey || interaction.id)).size, [accountInteractions]);
@@ -1308,12 +1310,13 @@ export function ManualManagementView({
             variant="detailed"
             pickMine={accounts.length > 1}
             mineOption={Boolean(onSelectMine)}
-            countLabel={`${pickerNoun[0]!.toUpperCase()}${pickerNoun.slice(1)} por responder dentro del plazo`}
+            mineTotal={myAccountTotal}
+            countLabel={`Personas con ${pickerNoun} por responder dentro del plazo`}
             countCaption="por responder"
             intro={
               <>
-                Elige la cuenta que vas a atender{onSelectMine ? <> (o «Mis cuentas» para ver juntas las que marcaste)</> : null}. El <span className="account-filter__intro-pill">número</span> son los {pickerNoun} por responder
-                {whatsappSurface ? " dentro del plazo" : ` dentro del plazo de Meta (${pickerWindow})`}; los vencidos ya están fuera de plazo.
+                Elige la cuenta que vas a atender{onSelectMine ? <> (o «Mis cuentas» para ver juntas las que marcaste)</> : null}. El <span className="account-filter__intro-pill">número</span> cuenta las personas con {pickerNoun} por responder
+                {whatsappSurface ? " dentro del plazo de gestión (7 días)" : ` dentro del plazo de Meta (${pickerWindow})`}; los vencidos ya están fuera de plazo.
               </>
             }
             hideAll
@@ -1357,7 +1360,7 @@ export function ManualManagementView({
                     aria-controls="manual-inbox-tabpanel"
                     tabIndex={tab.id === activeSurfaceId ? 0 : -1}
                     key={tab.id}
-                    title={tab.label}
+                    title={`${tab.label} · ${tab.count} en total`}
                     onClick={() => requestSurfaceChange(tab.id)}
                     onKeyDown={(event) => {
                       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -1381,8 +1384,9 @@ export function ManualManagementView({
                     ) : (
                       <ChatCircleDots size={16} weight="duotone" aria-hidden="true" />
                     )}
+                    {/* Sin número a la vista (revisión de diciembre 2026): era el total sin etiqueta y se
+                        confundía con «por responder»; queda en el título. */}
                     <span>{tab.label}</span>
-                    <small>{tab.count}</small>
                   </button>
                 );
               })}
@@ -1459,7 +1463,6 @@ export function ManualManagementView({
                   showUnread={hasWhatsAppChats}
                   unreadCount={unreadChats}
                   posts={isCommentSurface}
-                  showDeadline={hasMetaWindow}
                 />
               </div>
 
