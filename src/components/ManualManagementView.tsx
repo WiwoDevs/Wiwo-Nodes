@@ -2005,6 +2005,7 @@ export function ManualManagementView({
                       ruleSourceCount={visibleDetail.automation?.knowledge.sourceIds.length ?? 0}
                       disabled={!canWrite || isSaving}
                       onUse={updateDraft}
+                      composerText={() => draftText}
                     />
 
                     {isCommentSurface ? (
