@@ -1,6 +1,7 @@
 import { inboxCountLabel } from "../lib/inbox-count-label";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deadlineLabel, isExpired, needsAction, replyDeadline } from "../lib/reply-window";
+import { isPendingInWindow, workCountsByAccount } from "../lib/work-counts";
 import { AccountFilter } from "./AccountFilter";
 import { useMinuteTick } from "../lib/use-minute-tick";
 import {
@@ -520,26 +521,22 @@ export function InteractionsView({
     ? assigneeOptions.find((option) => option.userId === selectedPersonId)?.displayName
     : undefined;
 
-  /** Casos por atender en plazo por cuenta (para el filtro de cuenta). */
+  /**
+   * Casos por atender en plazo por cuenta (para el filtro de cuenta), con la regla única del Inicio
+   * y de los demás selectores: el spam detectado por reglas no cuenta.
+   */
   const inWindowCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const interaction of interactions) {
-      if (needsAction(interaction) && !isExpired(interaction, now)) counts[interaction.accountId] = (counts[interaction.accountId] ?? 0) + 1;
+    for (const [accountId, value] of workCountsByAccount(interactions, now)) {
+      if (value.inWindow) counts[accountId] = value.inWindow;
     }
     return counts;
   }, [interactions, now]);
 
   /** Siguiente caso para tomar: sin asignar, por atender, en plazo, el que vence antes. */
   const nextToTake = useMemo(() => filteredInteractions.find((interaction) =>
-    needsAction(interaction) && !isExpired(interaction, now) && !interaction.assignedTo && interaction.version !== undefined),
+    isPendingInWindow(interaction, now) && !interaction.assignedTo && interaction.version !== undefined),
   [filteredInteractions, now]);
-
-  // Casos fuera de plazo con los demás filtros aplicados (para el aviso y el archivado).
-  const expiredInScope = useMemo(() => interactions.filter((interaction) =>
-    isExpired(interaction, now)
-    && matchesAccountFilter(interaction.accountId)
-    && (kindFilter === "all" || includesKind(interaction, kindFilter))).length,
-  [interactions, kindFilter, matchesAccountFilter, now]);
 
   // Conversaciones que son solo spam detectado por reglas, en el alcance de cuenta y tipo.
   const noiseInScope = useMemo(() => interactions.filter((interaction) =>
