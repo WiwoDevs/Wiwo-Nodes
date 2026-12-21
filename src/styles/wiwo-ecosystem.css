@@ -5462,3 +5462,38 @@ input[type="search"]::-ms-clear { display: none; }
 }
 
 :is(.manual-inbox-view, .topbar-slot) .manual-inbox-health--banner { max-width: none; overflow: visible; white-space: normal; line-height: 1.4; }
+
+/* «Pedir un cambio» en la franja de recomendación IA (diciembre 2026). */
+.manual-inbox-recommendation .ai-suggestion__ask {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.manual-inbox-recommendation .ai-suggestion__ask input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--neo-border);
+  border-radius: 10px;
+  color: var(--neo-fg);
+  background: var(--neo-canvas);
+  font: inherit;
+  font-size: 13px;
+}
+.manual-inbox-recommendation .ai-suggestion__ask input:focus { border-color: var(--neo-blue); outline: none; box-shadow: 0 0 0 3px var(--neo-focus-glow); }
+.manual-inbox-recommendation .ai-suggestion__ask button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: var(--neo-fg);
+  background: var(--neo-hover);
+  cursor: pointer;
+}
+.manual-inbox-recommendation .ai-suggestion__ask button:disabled { color: var(--neo-muted-fg); cursor: not-allowed; }
