@@ -3886,7 +3886,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const contacts = await cachedInboxContacts(operationalInteractionFilters(actor, snapshot.brands, {}));
     const cases = openCriticalCases({
       brands: filterBrandsForActor(actor, snapshot.brands),
-      contacts: actor.whatsappEnabled === false ? contacts.filter((contact) => contact.channel !== "whatsapp") : contacts,
+      contacts: withoutDisabledWhatsApp(actor, contacts),
     });
     const olderThan = Date.now() - CRITICAL_ARCHIVE_AFTER_MS;
     return {
@@ -5257,7 +5257,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     // Críticos con la regla de la Bandeja y de la alerta (una persona por fila, sin límite de antigüedad).
     const criticalCases = openCriticalCases({
       brands: visible,
-      contacts: await cachedInboxContacts(operationalInteractionFilters(actor, snapshot.brands, {})),
+      contacts: withoutDisabledWhatsApp(actor, await cachedInboxContacts(operationalInteractionFilters(actor, snapshot.brands, {}))),
     });
     return {
       data: buildSmartDisplay({

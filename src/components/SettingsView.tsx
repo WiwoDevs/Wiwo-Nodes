@@ -262,7 +262,11 @@ export function SettingsView({
               <summary>
                 <strong>Envío automático</strong>
                 <span className={settings.automaticRepliesEnabled ? "settings-auto-send__state is-on" : "settings-auto-send__state"}>{settings.automaticRepliesEnabled ? "Encendido" : "Apagado"}</span>
-                <small>Hoy todo lo responde una persona. Estas reglas solo aplican si lo enciendes.</small>
+                <small>
+                  {settings.automaticRepliesEnabled
+                    ? "Puede responder solo los casos que cumplen estas reglas; lo demás queda para una persona."
+                    : "Hoy todo lo responde una persona. Estas reglas solo aplican si lo enciendes."}
+                </small>
               </summary>
             <fieldset className="settings-fieldset">
               <legend className="sr-only">Activación y revisión de respuestas automáticas</legend>

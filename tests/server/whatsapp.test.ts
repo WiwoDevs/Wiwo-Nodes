@@ -500,6 +500,57 @@ describe("WhatsApp por la API (worker simulado)", () => {
     expect(metricoolSend.json().error.code).toBe("OUTBOUND_SENDS_DISABLED");
   });
 
+  it("con WhatsApp apagado, el Dashboard cuenta los mismos críticos que la alerta", async () => {
+    const actors: Record<string, ActorContext> = {
+      principal: { userId: "g:1", displayName: "Principal", tenantId: "wiwo", role: "admin", brandIds: "all", source: "google", email: "principal@demo.test" },
+      supervisora: { userId: "g:4", displayName: "Supervisora", tenantId: "wiwo", role: "supervisor", brandIds: ["brand-01"], source: "google", email: "supervisora@demo.test" },
+    };
+    const { app, worker } = await liveApp({
+      SAC_FLOW_AUTH_MODE: "google",
+      GOOGLE_OAUTH_CLIENT_ID: "cliente-de-prueba.apps.googleusercontent.com",
+      GOOGLE_OAUTH_CLIENT_SECRET: "secreto-de-prueba",
+      SAC_FLOW_AUTH_ADMIN_EMAILS: "principal@demo.test",
+    }, (config) => ({
+      config: config.auth,
+      async resolveActor(cookie) {
+        const actor = actors[cookie];
+        if (!actor) throw new IdentityError(401, "SESSION_INVALID", "Sin sesión.");
+        return actor;
+      },
+    }));
+    const as = (who: string) => ({ cookie: `wiwo_nodes_session=${who}` });
+    await app.sacFlow.repository.recordUserSignIn({ email: "supervisora@demo.test", name: "Supervisora", at: new Date().toISOString() });
+    const lineId = await connectedLine(app, as("principal"), worker);
+    await app.inject({
+      method: "POST",
+      url: `/api/internal/whatsapp/lines/${lineId}/messages`,
+      headers: worker,
+      payload: { messages: [inbound("WA-CRIT-1", "Si no me responden voy a poner una demanda")] },
+    });
+    const criticals = async () => {
+      const alert = (await app.inject({ method: "GET", url: "/api/inbox/critical", headers: as("supervisora") })).json().data as
+        Array<{ channel: string }>;
+      const display = (await app.inject({ method: "GET", url: "/api/stats/smart-display?scope=all&period=today", headers: as("supervisora") }))
+        .json().data.critical as { total: number };
+      return { alert, display };
+    };
+    const on = await criticals();
+    expect(on.alert.some((item) => item.channel === "whatsapp")).toBe(true);
+    expect(on.display.total).toBe(on.alert.length);
+
+    const off = await app.inject({
+      method: "PUT",
+      url: "/api/admin/users/whatsapp",
+      headers: as("principal"),
+      payload: { email: "supervisora@demo.test", enabled: false },
+    });
+    expect(off.statusCode).toBe(200);
+    const hidden = await criticals();
+    expect(hidden.alert.some((item) => item.channel === "whatsapp")).toBe(false);
+    expect(hidden.display.total).toBe(hidden.alert.length);
+    expect(hidden.display.total).toBe(on.display.total - 1);
+  });
+
   it("importa historial y atiende 'Cargar anteriores' una sola vez por chat", async () => {
     const { app, person, worker } = await liveApp();
     const lineId = await connectedLine(app, person, worker);

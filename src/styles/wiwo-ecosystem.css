@@ -4413,6 +4413,10 @@ input[type="search"]::-ms-clear { display: none; }
   .inbox-feed__message { max-width: 92%; }
 }
 .manual-inbox-view .manual-inbox-conversation-header__identity { flex: 1; min-width: 0; }
+/* A 1366 px las acciones (A cargo, estado, Asignarme, Nivel) no se encogían y dejaban el nombre
+   del cliente en 0 px: el nombre conserva un ancho mínimo y las acciones pasan a otra línea. */
+.manual-inbox-view .manual-inbox-conversation-header__identity { flex: 1 1 160px; min-width: 140px; }
+.manual-inbox-view .manual-inbox-conversation-header__actions { flex: 0 1 auto; min-width: 0; }
 
 /* ── Bandeja SAC con pestañas de trabajo (pedido del usuario, diciembre 2026: «no quiero tanta
    información en pantalla ni botones») ─────────────────────────────────────────────────────────
