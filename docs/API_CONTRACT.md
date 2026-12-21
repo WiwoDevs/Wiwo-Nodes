@@ -1242,7 +1242,7 @@ Errores: `503 AI_NOT_AVAILABLE` (IA apagada o sin clave), `403 AI_BRAND_NOT_AUTH
 
 ### `POST /api/interactions/:id/ai/draft`
 
-Recomendación de respuesta con IA para un mensaje entrante (permiso `inbox.reply`, alcance de marca). Cuerpo opcional `{ regenerate?: boolean }`. Envía al proveedor el tono y las respuestas QA aprobadas y vigentes de la marca para ese canal y tipo, los últimos mensajes del hilo y el texto de la publicación comentada, todo enmascarado y sin nombre ni usuario del cliente. Responde:
+Recomendación de respuesta con IA para un mensaje entrante (permiso `inbox.reply`, alcance de marca). Cuerpo opcional `{ regenerate?: boolean, instruction?: string, currentDraft?: string }`. `instruction` (1 a 600 caracteres) es lo que la persona le pide al orbe («respóndele que el envío llega el jueves», «más formal») y `currentDraft` (hasta 2000) lo que ya tiene escrito el compositor; ambos van enmascarados al proveedor, entran en la clave de caché, y los datos que trae la indicación no generan advertencias. Nunca se envía nada: el orbe deja el texto en el compositor. Envía al proveedor el tono y las respuestas QA aprobadas y vigentes de la marca para ese canal y tipo, los últimos mensajes del hilo y el texto de la publicación comentada, todo enmascarado y sin nombre ni usuario del cliente. Responde:
 
 ```json
 {

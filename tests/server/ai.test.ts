@@ -623,6 +623,52 @@ describe("Rutas de recomendación con IA", () => {
     expect(viewer.statusCode).toBe(403);
   });
 
+  it("redacta con la indicación del equipo (desde el orbe), enmascarada y sin avisar por los datos que dio la persona", async () => {
+    const prompts: string[] = [];
+    const provider: AiProvider = {
+      name: "byteplus",
+      model: BYTEPLUS_DEFAULT_MODEL,
+      async completeJson(request) {
+        prompts.push(request.user);
+        return {
+          model: BYTEPLUS_DEFAULT_MODEL,
+          usage: { inputTokens: 10, outputTokens: 5, cachedInputTokens: 0 },
+          json: { texto: "¡Hola! Tu pedido llega el jueves 24 y el despacho cuesta $3.990.", fuentesQa: [], sinRespuestaAprobada: false, requiereHumano: false, motivo: "Según la indicación del equipo." },
+        };
+      },
+    };
+    const app = await makeApp({ SAC_FLOW_AI_ENABLED: "true", BYTEPLUS_API_KEY: FAKE_KEY, SAC_FLOW_AI_BRAND_IDS: "*" }, provider);
+    const id = await inboundId(app);
+    const before = (await app.sacFlow.repository.findInteraction(id))!;
+
+    const guided = await app.inject({
+      method: "POST",
+      url: `/api/interactions/${id}/ai/draft`,
+      headers: headers("agent"),
+      payload: { instruction: "dile que llega el jueves 24, que el despacho cuesta $3.990 y que escriba a equipo.demo@example.com", currentDraft: "Hola, lo revisamos" },
+    });
+    expect(guided.statusCode).toBe(200);
+    expect(guided.json().data.advertencias).toEqual([]);
+    expect(guided.json().data.sinRespuestaAprobada).toBe(false);
+    const prompt = prompts.at(-1)!;
+    expect(prompt).toContain("indicacion_del_equipo");
+    expect(prompt).toContain("jueves 24");
+    expect(prompt).toContain("borrador_actual");
+    expect(prompt).not.toContain("equipo.demo@example.com");
+
+    // Otra indicación es otro contexto: no reutiliza la sugerencia guardada.
+    const plain = await app.inject({ method: "POST", url: `/api/interactions/${id}/ai/draft`, headers: headers("agent"), payload: {} });
+    expect(plain.json().data.cached).toBe(false);
+    expect(prompts.at(-1)).not.toContain("indicacion_del_equipo");
+    expect(plain.json().data.advertencias.length).toBeGreaterThan(0);
+
+    const after = (await app.sacFlow.repository.findInteraction(id))!;
+    expect(after.version).toBe(before.version);
+    expect(after.responseText).toBe(before.responseText);
+    const tooLong = await app.inject({ method: "POST", url: `/api/interactions/${id}/ai/draft`, headers: headers("agent"), payload: { instruction: "x".repeat(601) } });
+    expect(tooLong.statusCode).toBe(400);
+  });
+
   it("resume la conversación solo a pedido, enmascarada, en caché y sin tocar el caso", async () => {
     const prompts: string[] = [];
     let calls = 0;

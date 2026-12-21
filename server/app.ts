@@ -5231,7 +5231,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
 
     // La caché se consulta antes de leer el historial: reabrir un caso no agrega lecturas.
     const answers = applicableApprovedAnswers(brand, interaction);
-    const key = draftCacheKey(interaction, answers, provider);
+    const guidance = { instruction: body.instruction, currentDraft: body.currentDraft };
+    const key = draftCacheKey(interaction, answers, provider, guidance);
     const cached = body.regenerate ? undefined : replyDraftCache.get(key);
     if (cached) {
       return { data: { ...cached, cached: true }, meta: { ...apiMeta(config), externalWrites: false } };
@@ -5240,7 +5241,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
 
     const startedAt = Date.now();
     try {
-      const { draft, usage } = await draftAiReply({ brand, interaction, history, answers }, provider);
+      const { draft, usage } = await draftAiReply({ brand, interaction, history, answers, guidance }, provider);
       replyDraftCache.set(key, draft);
       // Solo cifras y ids: el texto del cliente y la sugerencia nunca van al registro.
       request.log.info({
@@ -5253,6 +5254,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
         sources: draft.fuentes.length,
         warnings: draft.advertencias.length,
         requiresHuman: draft.requiereHumano,
+        // Solo si hubo indicación del equipo (desde el orbe); su texto nunca va al registro.
+        guided: Boolean(guidance.instruction),
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
         ms: Date.now() - startedAt,

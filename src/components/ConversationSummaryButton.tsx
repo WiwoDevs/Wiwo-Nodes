@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { ArrowClockwise, Sparkle, WarningCircle } from "@phosphor-icons/react";
 import { loadAiAvailability, requestAiConversationSummary, type AiAvailability, type AiConversationSummary } from "../lib/api";
 import { BusyOrb } from "./ThinkingOrb";
+import { aiUnavailableReason } from "../lib/ai-unavailable";
 
 type SummaryState =
   | { status: "idle" }
@@ -20,17 +21,6 @@ const TONE_LABEL: Record<AiConversationSummary["tono"], string> = {
   neutro: "Tono neutro",
   negativo: "Cliente molesto",
 };
-
-/** Por qué no hay resumen con IA para esta cuenta, en palabras simples; undefined si está disponible. */
-export function summaryUnavailableReason(availability: AiAvailability | null, accountId: string): string | undefined {
-  if (!availability) return undefined;
-  if (availability.reason === "disabled") return "La IA está apagada en este servidor.";
-  if (availability.reason === "missing_api_key") return "Falta la clave del proveedor de IA en el servidor.";
-  if (availability.reason === "no_brands") return "Esta marca no está autorizada para usar la IA.";
-  if (!availability.replyDrafts) return "Tu rol no puede usar la IA en los casos.";
-  if (!availability.accountIds.includes(accountId)) return "Esta marca no está autorizada para usar la IA.";
-  return undefined;
-}
 
 export function ConversationSummaryButton({ interactionId, accountId }: { interactionId: string; accountId: string }) {
   const [availability, setAvailability] = useState<AiAvailability | null>(null);
@@ -83,7 +73,7 @@ export function ConversationSummaryButton({ interactionId, accountId }: { intera
     };
   }, [open]);
 
-  const unavailable = summaryUnavailableReason(availability, accountId);
+  const unavailable = aiUnavailableReason(availability, accountId);
 
   const generate = (regenerate: boolean) => {
     const requestId = ++requestRef.current;

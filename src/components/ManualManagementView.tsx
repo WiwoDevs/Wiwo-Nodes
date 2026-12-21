@@ -64,6 +64,7 @@ import { resolveScopeHint } from "../lib/resolve-scope";
 import { LevelSelect } from "./LevelSelect";
 import { CaseTags } from "./CaseTags";
 import { isTypingTarget, modalIsOpen } from "../lib/shortcuts";
+import { registerComposer } from "../lib/composer-bridge";
 
 type ManualSurfaceId = "all" | `${SocialPlatform}:${InteractionKind}`;
 
@@ -1212,6 +1213,24 @@ export function ManualManagementView({
     typingSent.current = { detail: visibleDetail, at: Date.now() };
     onTyping(visibleDetail, "composing");
   };
+
+  // El orbe puede escribir en este compositor (nunca enviar) mientras se puede responder aquí.
+  const draftTextRef = useRef(draftText);
+  draftTextRef.current = draftText;
+  const updateDraftRef = useRef(updateDraft);
+  updateDraftRef.current = updateDraft;
+  const orbCanWrite = Boolean(visibleDetail && visibleDetail.direction === "inbound" && canWrite && !composerLocked);
+  useEffect(() => {
+    if (!orbCanWrite || !visibleDetail) return undefined;
+    return registerComposer({
+      interactionId: visibleDetail.id,
+      accountId: visibleDetail.accountId,
+      customerName: visibleDetail.customerName,
+      getText: () => draftTextRef.current,
+      setText: (text) => updateDraftRef.current(text.slice(0, 10_000)),
+      focus: () => draftRef.current?.focus({ preventScroll: true }),
+    });
+  }, [orbCanWrite, visibleDetail?.id, visibleDetail?.accountId, visibleDetail?.customerName]);
 
   /** Inserta el emoji donde está el cursor (o reemplaza lo seleccionado) y deja el cursor después. */
   const insertEmoji = (emoji: string) => {
