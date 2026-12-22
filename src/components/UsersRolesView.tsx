@@ -265,7 +265,8 @@ function PeopleTab({ data, loading, busy, roleName, onApplyRole, onOpenRoles, on
   const [openEmail, setOpenEmail] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState<AccessRole>("agent");
+  // Sin rol elegido de antemano: con «Agente» por defecto se daba ese acceso sin querer.
+  const [newRole, setNewRole] = useState<AccessRole | "">("");
   const [addError, setAddError] = useState<string | null>(null);
   const users = data?.users ?? [];
   const roles = data?.roles ?? [];
@@ -295,9 +296,16 @@ function PeopleTab({ data, loading, busy, roleName, onApplyRole, onOpenRoles, on
       setAddError("Escribe un correo válido.");
       return;
     }
+    if (!newRole) {
+      setAddError("Elige un rol.");
+      return;
+    }
     setAddError(null);
     const existing = users.find((user) => user.email === email);
-    if (await onApplyRole({ email, name: existing?.name }, newRole)) setNewEmail("");
+    if (await onApplyRole({ email, name: existing?.name }, newRole)) {
+      setNewEmail("");
+      setNewRole("");
+    }
   }
 
   return (
@@ -420,11 +428,12 @@ function PeopleTab({ data, loading, busy, roleName, onApplyRole, onOpenRoles, on
             <label className="form-field">
               <span>Rol</span>
               <select value={newRole} onChange={(event) => setNewRole(event.target.value)}>
+                <option value="" disabled>Elige un rol</option>
                 {roleOptions.map((role) => <option key={role.id} value={role.id} disabled={role.id === "admin" && !master}>{role.name}</option>)}
               </select>
             </label>
             {addError ? <p className="users-roles-add__error" role="alert">{addError}</p> : null}
-            <button className="button button--primary" type="submit" disabled={!newEmail.trim() || busy !== null}>
+            <button className="button button--primary" type="submit" disabled={!newEmail.trim() || !newRole || busy !== null}>
               Guardar rol
             </button>
           </div>
