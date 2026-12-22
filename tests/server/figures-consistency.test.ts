@@ -14,8 +14,10 @@ import { loadConfig } from "../../server/config.js";
 import { buildInteractionStats, isReceivedMessage, sacNetworkScope, santiagoDate, santiagoDayRange, santiagoDayStart } from "../../server/figures.js";
 import { chileDate, chileDayRange, chileMonth } from "../../src/lib/chile-day.js";
 import { messageVolumeRows } from "../../server/sac-usage.js";
-import { buildSmartDisplay } from "../../server/smart-display.js";
+import { groupInboxContacts } from "../../server/inbox-contacts.js";
+import { buildSmartDisplay, openCriticalCases } from "../../server/smart-display.js";
 import type { Brand, Interaction } from "../../server/types.js";
+import { criticalCasesInScope } from "../../src/lib/critical-scope.js";
 import { countWork, isPendingInWindow, workCountsByAccount } from "../../src/lib/work-counts.js";
 import type { Interaction as WebInteraction } from "../../src/types.js";
 
@@ -160,6 +162,24 @@ describe("Regla única de «recibido»", () => {
     expect(stats.responseRate).toBe(Math.round((1 / 6) * 1000) / 10);
   });
 
+  it("la alerta de críticos cuenta lo mismo que el Dashboard en «En SAC» y en «Todas»", () => {
+    const brands = [brand("sac", ["instagram"]), brand("otra")];
+    const critical = (id: string, brandId: string) => ({
+      id, brandId, accountId: `acc-${brandId}`, externalId: id, channel: "instagram", type: "comment", direction: "inbound",
+      customerName: id, customerHandle: id, text: "Voy a poner una demanda", status: "pending", createdAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(), audit: [], version: 1, source: "metricool",
+    }) as unknown as Interaction;
+    const interactions = [critical("uno", "sac"), critical("dos", "otra"), critical("tres", "otra")];
+    const alert = openCriticalCases({ brands, contacts: groupInboxContacts(interactions) });
+    const dashboard = (scoped: Brand[]) => buildSmartDisplay({
+      brands: scoped, allBrands: brands, interactions, criticalCases: alert, from: santiagoDayStart(NOW), to: NOW, now: NOW,
+    }).critical.total;
+    expect(criticalCasesInScope(alert, null)).toHaveLength(3);
+    expect(dashboard(brands)).toBe(3);
+    expect(criticalCasesInScope(alert, new Set(["acc-sac"]))).toHaveLength(1);
+    expect(dashboard([brands[0]!])).toBe(1);
+  });
+
   it("«Hoy» del Dashboard empieza a la medianoche de Chile", () => {
     // 30/11/2026 es horario de verano en Chile (UTC−3).
     expect(santiagoDayStart(NOW).toISOString()).toBe("2026-11-30T03:00:00.000Z");
@@ -233,6 +253,40 @@ describe("API: cifras de recibidos en el mismo período", () => {
   afterEach(async () => {
     await Promise.all(apps.splice(0).map((app) => app.close()));
     await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  });
+
+  it("archivar críticos antiguos se limita a las cuentas que cuenta la alerta", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "sac-flow-criticos-"));
+    directories.push(directory);
+    const app = await buildApp({ config: loadConfig({
+      METRICOOL_MODE: "demo",
+      SAC_FLOW_DATA_FILE: path.join(directory, "store.json"),
+      SAC_FLOW_CREDENTIALS_ENCRYPTION_KEY: "test-automation-credentials-key-32-chars",
+    }, directory) });
+    apps.push(app);
+    const headers = {
+      "x-sac-user-id": "user-admin", "x-sac-user-name": "Usuario admin", "x-sac-tenant-id": "tenant-test", "x-sac-role": "admin", "x-sac-brand-ids": "*",
+    };
+    const inbound = (await app.sacFlow.repository.listInteractions({})).filter((item) => item.direction === "inbound");
+    const first = inbound[0]!;
+    const second = inbound.find((item) => item.accountId !== first.accountId)!;
+    const ids = [first.id, second.id];
+    await app.sacFlow.repository.mutateInteractions(ids, (store) => {
+      for (const item of store.interactions.filter((candidate) => ids.includes(candidate.id))) {
+        item.text = "Voy a poner una demanda";
+        item.status = "pending";
+        item.createdAt = new Date(Date.now() - 10 * 86_400_000).toISOString();
+      }
+    });
+    const archive = async (payload: Record<string, unknown>) =>
+      (await app.inject({ method: "POST", url: "/api/inbox/critical/archive", headers, payload })).json().data;
+    const total = (await archive({ dryRun: true })).eligible as number;
+    expect(total).toBeGreaterThanOrEqual(2);
+    const scoped = (await archive({ dryRun: true, accountIds: [first.accountId] })).eligible as number;
+    expect(scoped).toBeGreaterThanOrEqual(1);
+    expect(scoped).toBeLessThan(total);
+    expect((await archive({ dryRun: false, accountIds: [first.accountId] })).archived).toBe(scoped);
+    expect((await archive({ dryRun: true })).eligible).toBe(total - scoped);
   });
 
   it("stats/summary y stats/messages cuentan los mismos recibidos", async () => {

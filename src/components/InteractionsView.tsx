@@ -141,7 +141,7 @@ export interface InteractionsViewProps {
    * Filtro pedido desde el panel Equipo del Inicio: deja solo esa asignación y los casos por
    * atender en plazo, sin los demás filtros. Se aplica una vez y se avisa con onFocusApplied.
    */
-  focus?: { assignment?: AssignmentFilter; label?: string; critical?: boolean };
+  focus?: { assignment?: AssignmentFilter; label?: string; critical?: boolean; scope?: "sac" | "all" };
   onFocusApplied?: () => void;
   /** Puede tomarse casos (permiso inbox.assign). */
   canAssign?: boolean;
@@ -320,11 +320,13 @@ export function InteractionsView({
 
   useEffect(() => {
     if (!focus) return;
-    // Desde la alerta de críticos: la pestaña «Críticos» con todas las cuentas, como cuenta la alerta.
+    // Desde la alerta de críticos: la pestaña «Críticos» con las cuentas que cuenta la alerta. Pedir
+    // todas cambia el alcance compartido, para que la alerta pase a contar lo mismo.
     if (focus.critical) {
       setQuery("");
       setSearchQuery("");
-      setAccountFilterState("all");
+      if (focus.scope === "sac") setAccountFilterState("sac");
+      else setAccountFilter("all");
       setPlatformFilter("all");
       setKindFilter("all");
       setStatusFilter("all");
@@ -349,7 +351,7 @@ export function InteractionsView({
       setFocusLabel(focus.label ? { assignment, label: focus.label } : undefined);
     }
     onFocusApplied?.();
-  }, [canFilterByPerson, focus, onFocusApplied]);
+  }, [canFilterByPerson, focus, onFocusApplied, setAccountFilter]);
 
   // Sin permiso para ver a otras personas (cambio de rol), el filtro por responsable se quita.
   useEffect(() => {

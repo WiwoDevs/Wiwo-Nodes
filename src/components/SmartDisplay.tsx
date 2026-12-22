@@ -173,7 +173,7 @@ export function SmartDisplay({
           <strong>{data ? formatCount(data.totals.messages) : "—"}</strong>
           <small>{data ? receivedDetail(data.totals) : "Cargando…"}</small>
         </article>
-        <article className={`smart-display__kpi smart-display__critical${critical ? " is-alert" : ""}`} aria-live="polite" title="Conversaciones con una palabra de alerta (demanda, funa, estafa…) sin responder, de cualquier fecha, en las cuentas de esta vista. La alerta roja de la barra superior cuenta todas las cuentas que puedes ver.">
+        <article className={`smart-display__kpi smart-display__critical${critical ? " is-alert" : ""}`} aria-live="polite" title="Conversaciones con una palabra de alerta (demanda, funa, estafa…) sin responder, de cualquier fecha, en las cuentas de esta vista. La alerta roja de la barra superior cuenta lo mismo.">
           <span><Siren size={18} weight="fill" aria-hidden="true" /> Casos críticos abiertos</span>
           <strong>{data ? formatCount(critical) : "—"}</strong>
           <small>{data ? (critical ? `${formatCount(data.critical.dms)} DMs · ${formatCount(data.critical.comments)} comentarios` : "Sin casos críticos") : "Cargando…"}</small>
