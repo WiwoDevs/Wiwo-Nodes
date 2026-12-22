@@ -5,7 +5,7 @@ import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPo
 import { PROMISE_OPEN_STATUSES } from "./promised-contact.js";
 import { arrivedAfterHours } from "./business-hours.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
-import { isLowValueDm } from "./low-value.js";
+import { isLowValueDm, mentionAttachments } from "./low-value.js";
 import { criticalReasonOf, themeOf, type SmartTheme } from "./smart-display.js";
 import {
   isMetricoolContentUnavailable,
@@ -90,6 +90,8 @@ export interface InboxContactLatest {
   type: InteractionType;
   contentContext: InteractionContentContext;
   postContext?: PublicPostContext;
+  /** El último mensaje es una mención, reacción o adjunto de una mención: la vista previa usa el caso. */
+  lowValue?: boolean;
   /** Lo que dijo el cliente si su último mensaje es una nota de voz transcrita. */
   voiceTranscript?: string;
 }
@@ -118,6 +120,8 @@ export interface InboxContactSummary {
   assignmentConflict: boolean;
   /** Mensajes abiertos de esta persona señalados como posible spam o ruido. */
   noiseCount: number;
+  /** Solo mandó menciones, reacciones o DMs sin contenido: la Bandeja SAC no muestra la fila. */
+  onlyLowValue?: boolean;
   /** WhatsApp: mensajes del cliente que nadie del equipo ha abierto desde la última respuesta. */
   unreadCount?: number;
   /**
@@ -270,7 +274,11 @@ export function publicPostContext(interaction: Interaction): PublicPostContext |
   };
 }
 
-export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSignal): PublicInboxInteraction {
+export function publicInboxInteraction(
+  interaction: Interaction,
+  noise?: NoiseSignal,
+  mentionFiles?: ReadonlySet<string>,
+): PublicInboxInteraction {
   const {
     metricoolRef: _metricoolRef,
     audit: _audit,
@@ -299,7 +307,7 @@ export function publicInboxInteraction(interaction: Interaction, noise?: NoiseSi
     } : undefined,
     postContext: publicPostContext(interaction),
     ...(noise ? { noise } : {}),
-    ...(isLowValueDm(interaction) ? { lowValue: true } : {}),
+    ...(isLowValueDm(interaction, mentionFiles) ? { lowValue: true } : {}),
     ...(respondedByOf(interaction) ? { respondedBy: respondedByOf(interaction) } : {}),
     ...(interaction.direction === "inbound" && voiceTranscriptOf(interaction) ? { voiceTranscript: voiceTranscriptOf(interaction) } : {}),
     ...(interaction.direction === "inbound" ? { theme: themeOf(interaction), ...(criticalReasonOf(interaction) ? { critical: true, criticalReason: criticalReasonOf(interaction) } : {}) } : {}),
@@ -491,10 +499,10 @@ export function groupInboxPosts(
  * (server/low-value.ts) no son trabajo: no suman a `pendingCount` y solo son el caso a responder
  * cuando no queda nada más abierto (la fila sigue mostrándolas, marcadas `lowValue`).
  */
-function openWorkOf(ordered: Interaction[], noise: Map<string, NoiseSignal>) {
+function openWorkOf(ordered: Interaction[], noise: Map<string, NoiseSignal>, mentionFiles: ReadonlySet<string>) {
   const openInbound = ordered.filter((interaction) =>
     interaction.direction === "inbound" && OPEN_STATUSES.has(interaction.status));
-  const workOpen = openInbound.filter((interaction) => !isLowValueDm(interaction));
+  const workOpen = openInbound.filter((interaction) => !isLowValueDm(interaction, mentionFiles));
   const realOpen = workOpen.filter((interaction) => !noise.has(interaction.id));
   const replyTarget = [...(realOpen.length ? realOpen : workOpen.length ? workOpen : openInbound)].sort(comparePriority)[0];
   return { openInbound, workOpen, realOpen, replyTarget };
@@ -503,25 +511,26 @@ function openWorkOf(ordered: Interaction[], noise: Map<string, NoiseSignal>) {
 function contactSurface(
   ordered: Interaction[],
   noise: Map<string, NoiseSignal>,
+  mentionFiles: ReadonlySet<string>,
 ): InboxContactSurface | undefined {
   const latest = ordered[0];
   if (!latest) return undefined;
-  const { workOpen, realOpen, replyTarget } = openWorkOf(ordered, noise);
+  const { workOpen, realOpen, replyTarget } = openWorkOf(ordered, noise, mentionFiles);
   const display = ordered.find((interaction) => interaction.direction === "inbound") ?? latest;
   return {
-    replyTarget: replyTarget ? publicInboxInteraction(replyTarget, noise.get(replyTarget.id)) : undefined,
+    replyTarget: replyTarget ? publicInboxInteraction(replyTarget, noise.get(replyTarget.id), mentionFiles) : undefined,
     ...(!replyTarget && latest.direction === "outbound" && display.direction === "inbound"
       ? { latestInboundId: display.id }
       : {}),
     latestInboundAt: ordered.find((interaction) => interaction.direction === "inbound")?.createdAt,
-    latest: contactLatest(latest),
+    latest: contactLatest(latest, mentionFiles),
     messageCount: ordered.length,
     pendingCount: workOpen.length,
     noiseCount: workOpen.length - realOpen.length,
   };
 }
 
-function contactLatest(latest: Interaction): InboxContactLatest {
+function contactLatest(latest: Interaction, mentionFiles: ReadonlySet<string>): InboxContactLatest {
   return {
     id: latest.id,
     direction: latest.direction,
@@ -531,6 +540,7 @@ function contactLatest(latest: Interaction): InboxContactLatest {
     type: latest.type,
     contentContext: metricoolContentContextForDisplay(latest.text, latest.metricoolRef?.contentContext),
     postContext: publicPostContext(latest),
+    ...(isLowValueDm(latest, mentionFiles) ? { lowValue: true } : {}),
     ...(latest.direction === "inbound" && voiceTranscriptOf(latest) ? { voiceTranscript: voiceTranscriptOf(latest) } : {}),
   };
 }
@@ -539,6 +549,7 @@ export function groupInboxContacts(
   interactions: Interaction[],
   noise: Map<string, NoiseSignal> = detectNoise(interactions),
 ): InboxContactSummary[] {
+  const mentionFiles = mentionAttachments(interactions);
   const groups = new Map<string, Interaction[]>();
   for (const interaction of interactions) {
     const key = inboxPersonKey(interaction);
@@ -550,7 +561,7 @@ export function groupInboxContacts(
   return [...groups.values()].map((group) => {
     const ordered = [...group].sort((left, right) => timestamp(right) - timestamp(left) || right.id.localeCompare(left.id));
     const latest = ordered[0]!;
-    const { openInbound, workOpen, realOpen, replyTarget } = openWorkOf(ordered, noise);
+    const { openInbound, workOpen, realOpen, replyTarget } = openWorkOf(ordered, noise, mentionFiles);
     const display = ordered.find((interaction) => interaction.direction === "inbound") ?? latest;
     const assignmentSource = openInbound.length ? openInbound : ordered;
     const criticalItem = openInbound.find((interaction) =>
@@ -574,14 +585,14 @@ export function groupInboxContacts(
       channel: latest.channel,
       customerName: display.customerName,
       customerHandle: display.customerHandle,
-      replyTarget: replyTarget ? publicInboxInteraction(replyTarget, noise.get(replyTarget.id)) : undefined,
+      replyTarget: replyTarget ? publicInboxInteraction(replyTarget, noise.get(replyTarget.id), mentionFiles) : undefined,
       // Sin nada pendiente y con la cuenta como último en escribir: el chat se abre en el último
       // mensaje del cliente, para poder seguir la conversación desde ahí.
       ...(!replyTarget && latest.direction === "outbound" && display.direction === "inbound"
         ? { latestInboundId: display.id }
         : {}),
       latestInboundAt: ordered.find((interaction) => interaction.direction === "inbound")?.createdAt,
-      latest: contactLatest(latest),
+      latest: contactLatest(latest, mentionFiles),
       messageCount: ordered.length,
       pendingCount: workOpen.length,
       dmCount: ordered.filter((interaction) => interaction.type === "dm").length,
@@ -590,15 +601,19 @@ export function groupInboxContacts(
       threadCount: new Set(ordered.map(conversationKey)).size,
       assignmentConflict: assignmentStates.size > 1,
       noiseCount: workOpen.length - realOpen.length,
+      ...(display.direction === "inbound"
+        && ordered.every((interaction) => interaction.direction !== "inbound" || isLowValueDm(interaction, mentionFiles))
+        ? { onlyLowValue: true }
+        : {}),
       ...(latest.channel === "whatsapp" ? { unreadCount: whatsappUnreadCount(ordered) } : {}),
       ...(criticalItem ? {
         critical: { id: criticalItem.id, reason: criticalReasonOf(criticalItem)!, at: criticalItem.createdAt, type: criticalItem.type },
       } : {}),
       ...((replyTarget?.type ?? latest.type) !== "dm" && ordered.some((interaction) => interaction.type === "dm")
-        ? { dm: contactSurface(ordered.filter((interaction) => interaction.type === "dm"), noise) }
+        ? { dm: contactSurface(ordered.filter((interaction) => interaction.type === "dm"), noise, mentionFiles) }
         : {}),
       ...((replyTarget?.type ?? latest.type) !== "comment" && ordered.some((interaction) => interaction.type === "comment")
-        ? { comment: contactSurface(ordered.filter((interaction) => interaction.type === "comment"), noise) }
+        ? { comment: contactSurface(ordered.filter((interaction) => interaction.type === "comment"), noise, mentionFiles) }
         : {}),
     };
   }).sort((left, right) =>

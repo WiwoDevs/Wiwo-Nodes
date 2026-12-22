@@ -28,7 +28,7 @@
  * Qué sale al proveedor de IA: lo mismo que en la recomendación de respuesta (QA aprobado y textos
  * enmascarados, nunca nombres ni usuarios: el modelo escribe `{nombre}`), más la personalidad.
  */
-import { isLowValueDm } from "./low-value.js";
+import { isLowValueDm, mentionAttachments } from "./low-value.js";
 import { createHash, randomUUID } from "node:crypto";
 import { redactPersonalData } from "./ai-redaction.js";
 import { AiProviderError, type AiProvider } from "./ai-provider.js";
@@ -523,7 +523,7 @@ export function agentCandidates(
     // El historial antiguo de WhatsApp que se importa nunca se contesta.
     if (latest.metricoolRef?.whatsapp?.history) continue;
     // Menciones en historias, reacciones y DMs sin contenido no son trabajo: la IA tampoco los contesta.
-    if (isLowValueDm(latest)) continue;
+    if (isLowValueDm(latest, mentionAttachments(items))) continue;
     if (!["new", "pending", "drafted"].includes(latest.status)) continue;
     if (latest.assignedTo && !assignedFallbackReached(latest, agent, now, workflow)) continue;
     if (latest.metricoolRef?.aiAgent) continue;

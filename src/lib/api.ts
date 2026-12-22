@@ -180,6 +180,7 @@ type ApiInboxContact = {
     status: ApiInteraction["status"];
     postContext?: InteractionPostContext;
     contentContext?: InteractionContentContext;
+    lowValue?: boolean;
     voiceTranscript?: string;
   };
   messageCount: number;
@@ -201,6 +202,7 @@ type ApiInboxContact = {
   /** Sus comentarios cuando la fila se rige por un DM (solo para el selector de Comentarios). */
   comment?: ApiInboxContact["dm"];
   assignmentConflict: boolean;
+  onlyLowValue?: boolean;
   noiseCount?: number;
   /** WhatsApp: mensajes del cliente sin abrir desde la última respuesta. */
   unreadCount?: number;
@@ -748,6 +750,8 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
     const brand = brandById.get(contact.brandId);
     const brandName = brand?.name ?? contact.brandId;
     const rawStatus = replyTarget?.status ?? contact.latest.status;
+    // Si lo último es una mención o su adjunto, la vista previa muestra el mensaje por responder.
+    const previewTarget = contact.latest.lowValue && replyTarget && !replyTarget.lowValue ? replyTarget : undefined;
     // El caso que se abre es siempre un mensaje del cliente cuando lo hay: el pendiente o, si
     // la cuenta escribió al último, el último del cliente (para seguir la conversación).
     const followUpId = !replyTarget ? contact.latestInboundId : undefined;
@@ -765,7 +769,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       platform: contact.channel,
       kind: replyTarget?.type ?? contact.latest.type,
       direction: replyTarget?.direction ?? (followUpId ? "inbound" : contact.latest.direction),
-      preview: contact.latest.text,
+      preview: previewTarget?.text ?? contact.latest.text,
       receivedAt: contact.latest.createdAt,
       latestInboundAt: contact.latestInboundAt,
       receivedAtLabel: relativeTimeLabel(contact.latest.createdAt),
@@ -777,11 +781,12 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       responseText: replyTarget?.responseText,
       automation: replyTarget?.automation,
       postContext: replyTarget?.postContext ?? contact.latest.postContext,
-      contentContext: contact.latest.contentContext,
+      contentContext: previewTarget ? previewTarget.contentContext : contact.latest.contentContext,
       // La vista previa es el último mensaje: si es una nota de voz, se lee lo que dijo.
-      ...(contact.latest.voiceTranscript ? { voiceTranscript: contact.latest.voiceTranscript } : {}),
+      ...((previewTarget ?? contact.latest).voiceTranscript ? { voiceTranscript: (previewTarget ?? contact.latest).voiceTranscript } : {}),
       noise: replyTarget?.noise,
       ...(replyTarget?.lowValue ? { lowValue: true } : {}),
+      ...(contact.onlyLowValue ? { onlyLowValue: true } : {}),
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
       // Crítico si la persona tiene cualquier crítico abierto, aunque no sea el caso a responder.
       ...(contact.critical
