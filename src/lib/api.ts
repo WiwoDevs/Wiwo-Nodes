@@ -1143,12 +1143,12 @@ export async function getOpenCriticalCases(): Promise<OpenCriticalCase[]> {
   return response.data.map(({ channel, type, ...item }) => ({ ...item, platform: channel, kind: type }));
 }
 
-/** Archiva los críticos abiertos de más de 7 días (con dryRun solo cuenta cuántos). */
-export async function archiveOldCriticalCases(dryRun: boolean): Promise<{ archived: number; eligible: number }> {
+/** Archiva los críticos abiertos de más de 7 días (con dryRun solo cuenta cuántos), de todas o de las cuentas dadas. */
+export async function archiveOldCriticalCases(dryRun: boolean, accountIds?: string[]): Promise<{ archived: number; eligible: number }> {
   const response = await fetchJson<{ data: { archived: number; eligible: number } }>("/inbox/critical/archive", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ dryRun }),
+    body: JSON.stringify({ dryRun, ...(accountIds ? { accountIds } : {}) }),
   });
   return response.data;
 }

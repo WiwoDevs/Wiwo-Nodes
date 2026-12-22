@@ -636,7 +636,7 @@ export function App({ onSignOut, sessionActor }: {
     [operationalData?.accounts],
   );
   /** Filtro pedido a la Bandeja desde otra parte (la alerta de críticos), aplicado una vez. */
-  const [inboxFocus, setInboxFocus] = useState<{ critical?: boolean }>();
+  const [inboxFocus, setInboxFocus] = useState<{ critical?: boolean; scope?: "sac" | "all" }>();
   const clearInboxFocus = useCallback(() => setInboxFocus(undefined), []);
   // «Mis cuentas» por persona: con sesión con correo se guardan en la base y valen en cualquier
   // navegador; sin correo (modo local) quedan en este navegador.
@@ -2653,10 +2653,11 @@ export function App({ onSignOut, sessionActor }: {
             <button className="icon-button theme-toggle" aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} title={theme === "dark" ? "Modo claro" : "Modo oscuro"} onClick={toggleTheme}>{theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}</button>
             <button className="icon-button" aria-label="Buscar conversaciones" onClick={() => navigateToView("interactions")}><MagnifyingGlass size={19} /></button>
             <CriticalAlert
+              scopeAccountIds={workScope === "all" ? null : sacAccountIds}
               onOpen={(item) => { void openInteractionInChat(item); }}
               canArchive={allowed("inbox.archive_expired")}
               onArchived={(message, tone) => showPlatformToast({ tone: tone === "error" ? "warning" : "success", title: message, detail: "", sound: tone === "success" })}
-              {...(canSeeView("interactions") ? { onOpenAll: () => { setInboxFocus({ critical: true }); setView("interactions"); } } : {})}
+              {...(canSeeView("interactions") ? { onOpenInbox: (scope) => { setInboxFocus({ critical: true, scope }); setView("interactions"); } } : {})}
             />
             <NotificationsMenu
               items={notifications.items}
@@ -2806,6 +2807,8 @@ export function App({ onSignOut, sessionActor }: {
         {view === "live-dashboard" ? (
           <div className="content-page">
             <LiveDashboardView
+              scope={workScope === "all" ? "all" : "sac"}
+              onScopeChange={changeWorkScope}
               accounts={visibleData.accounts}
               brandPerformance={visibleData.brandPerformance}
               onSelectBrand={canSeeView("accounts") ? () => setView("accounts") : undefined}

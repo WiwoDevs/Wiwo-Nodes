@@ -30,11 +30,16 @@ const isInactive = (account: BrandAccount) => account.brandActive === false || a
 
 export function LiveDashboardView({
   accounts,
+  scope,
+  onScopeChange,
   brandPerformance = [],
   onOpenAccount,
   onSelectBrand,
 }: {
   accounts: BrandAccount[];
+  /** En SAC o Todas: el mismo alcance del Inicio, la Bandeja y la alerta de críticos. */
+  scope: UsageScope;
+  onScopeChange: (scope: UsageScope) => void;
   /** Totales por marca de todo el historial (`GET /api/stats`). */
   brandPerformance?: BrandPerformance[];
   /** Rendimiento por marca: abrir el cliente en Clientes. */
@@ -44,9 +49,6 @@ export function LiveDashboardView({
 }) {
   const activeAccounts = useMemo(() => accounts.filter((account) => !isInactive(account)), [accounts]);
   const sacCount = activeAccounts.filter((account) => account.sacChannels?.length).length;
-  const [scopeChoice, setScopeChoice] = useState<UsageScope | null>(null);
-  // «En SAC» por defecto en cuanto hay cuentas marcadas, como en Clientes.
-  const scope: UsageScope = scopeChoice ?? (sacCount ? "sac" : "all");
   const scopedAccounts = useMemo(
     () => activeAccounts.filter((account) => scope === "all" || Boolean(account.sacChannels?.length)),
     [activeAccounts, scope],
@@ -96,10 +98,10 @@ export function LiveDashboardView({
     >
       <header className="live-dashboard__bar">
         <div className="work-scope-toggle" role="group" aria-label="Cuentas">
-          <button type="button" aria-pressed={scope === "sac"} onClick={() => setScopeChoice("sac")} disabled={!sacCount}>
+          <button type="button" aria-pressed={scope === "sac"} onClick={() => { if (scope !== "sac") onScopeChange("sac"); }} disabled={!sacCount}>
             En SAC <span className="live-dashboard__count">{sacCount}</span>
           </button>
-          <button type="button" aria-pressed={scope === "all"} onClick={() => setScopeChoice("all")}>
+          <button type="button" aria-pressed={scope === "all"} onClick={() => { if (scope !== "all") onScopeChange("all"); }}>
             Todas <span className="live-dashboard__count">{activeAccounts.length}</span>
           </button>
         </div>

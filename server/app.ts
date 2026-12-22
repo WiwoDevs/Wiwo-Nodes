@@ -3907,7 +3907,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
 
   /**
    * Alerta de críticos de la barra superior: los casos críticos abiertos de todas las cuentas que la
-   * persona puede ver (no depende de «Cuentas En SAC / Todas»). Cualquier rol con sesión; WhatsApp
+   * persona puede ver; la web muestra los de «En SAC» o todos según su alcance. Cualquier rol; WhatsApp
    * solo para quien lo tiene activado. Ver openCriticalCases en server/smart-display.ts.
    */
   app.get("/api/inbox/critical", async (request) => {
@@ -3934,13 +3934,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    */
   app.post("/api/inbox/critical/archive", async (request) => {
     const actor = requirePermission(config, request, "inbox.archive_expired");
-    const body = z.object({ dryRun: z.boolean().default(false) }).strict().parse(request.body ?? {});
+    const body = z.object({
+      dryRun: z.boolean().default(false),
+      /** Solo estas cuentas (la alerta en «En SAC»); sin esto, todo el alcance de la persona. */
+      accountIds: z.array(z.string().trim().min(1).max(120)).min(1).max(500).optional(),
+    }).strict().parse(request.body ?? {});
+    const onlyAccounts = body.accountIds ? new Set(body.accountIds) : undefined;
     const snapshot = await repository.snapshotCatalog();
     const visible = new Set(filterBrandsForActor(actor, snapshot.brands)
       .filter((brand) => brand.active && brand.account.active).map((brand) => brand.id));
     const olderThan = Date.now() - CRITICAL_ARCHIVE_AFTER_MS;
     const candidates = (await repository.listInteractions(operationalInteractionFilters(actor, snapshot.brands, {})))
       .filter((item) => visible.has(item.brandId)
+        && (!onlyAccounts || onlyAccounts.has(item.accountId))
         && (actor.whatsappEnabled !== false || item.channel !== "whatsapp")
         && Date.parse(item.createdAt) < olderThan
         && criticalReasonOf(item));
