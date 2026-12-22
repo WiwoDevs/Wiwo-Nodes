@@ -25,6 +25,7 @@ import {
 } from "@phosphor-icons/react";
 import { createAccessRole, deleteAccessRole, listUserAccess, setUserAccessRole, setUserHiddenBrands, setUserPermissions, setUserWhatsApp, updateAccessRole } from "../lib/api";
 import type { AccessControlListing, AccessRole, RoleView, UserAccessView } from "../types";
+import { isExternalEmail } from "../lib/company-email";
 import { confirmAction } from "../lib/confirm";
 import { BusyOrb } from "./ThinkingOrb";
 
@@ -119,7 +120,19 @@ export function UsersRolesView({ onToast, brands = [], brandsLoading = false }: 
 
   async function applyRole(target: { email: string; name?: string | null }, role: AccessRole | null): Promise<boolean> {
     const who = target.name ? `${target.name} (${target.email})` : target.email;
-    if (role === "admin" && !(await confirmAction({
+    // Dar acceso a un correo de fuera de la empresa a quien hoy no lo tiene se confirma siempre.
+    const current = data?.users.find((user) => user.email === target.email);
+    const givesAccess = role !== null && role !== NO_ACCESS && (!current || current.effectiveRole === NO_ACCESS);
+    if (givesAccess && isExternalEmail(target.email, data?.policy.allowedDomains)) {
+      if (!(await confirmAction({
+        title: "¿Dar acceso a un correo externo?",
+        message: `${target.email} no es un correo de la empresa. Podrá entrar a wiwo.sac con esa cuenta de Google como ${roleNameIn(roles, role)} y ver los datos y mensajes de clientes que permita ese rol.`
+          + (role === "admin" ? " Como Admin también podrá cambiar marcas, credenciales, el envío automático y los roles de otras personas." : "")
+          + "\n\nRevisa que el correo esté bien escrito.",
+        confirmLabel: "Dar acceso",
+        tone: "danger",
+      }))) return false;
+    } else if (role === "admin" && !(await confirmAction({
       title: `¿Dar rol Admin a ${who}?`,
       message: "Podrá cambiar marcas, credenciales, el envío automático y los roles de otras personas.",
       confirmLabel: "Dar rol Admin",
@@ -395,7 +408,7 @@ function PeopleTab({ data, loading, busy, roleName, onApplyRole, onOpenRoles, on
           <header className="panel__header">
             <div>
               <h2 id="users-roles-add-title" className="panel__title">Agregar o cambiar por correo</h2>
-              <p className="panel__description">Sirve para alguien que todavía no ingresa. Un correo fuera de los dominios permitidos podrá entrar con el rol que le des.</p>
+              <p className="panel__description">Sirve para alguien que todavía no ingresa. Podrá entrar con Google usando ese correo y el rol que le des; si no es de la empresa, se pide confirmar.</p>
             </div>
             <UserPlus size={22} aria-hidden="true" />
           </header>
