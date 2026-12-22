@@ -140,7 +140,7 @@ import { createGooglePictureCache } from "./google-picture.js";
 import { applySacUsagePlan, messageVolumeRows, planSacUsageForNewAccounts, planSacUsageSeed, shouldSeedSacUsage, type SacUsageSeedPlan } from "./sac-usage.js";
 import { buildAiAgreement } from "./ai-shadow-triage.js";
 import { detectNoise, isDiscardableNoise } from "./noise-detection.js";
-import { isLowValueDm } from "./low-value.js";
+import { isLowValueDm, mentionAttachments } from "./low-value.js";
 import {
   askHelpAssistant,
   HelpAssistantError,
@@ -7115,9 +7115,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     // (el spam se descarta aparte con «Descartar spam»).
     const all = (await repository.listInteractions(scoped)).filter((interaction) => !accountIds || accountIds.has(interaction.accountId));
     const noise = detectNoise(all);
+    const attachments = mentionAttachments(all);
     const candidates = expiredOpenInteractions(all, Date.now(), contactKeyFor)
       .filter((interaction) => !body.type || interaction.type === body.type)
-      .filter((interaction) => !isLowValueDm(interaction) && noise.get(interaction.id)?.origen !== "reglas");
+      .filter((interaction) => !isLowValueDm(interaction, attachments) && noise.get(interaction.id)?.origen !== "reglas");
     const sensitive = candidates.filter(isSensitiveCase);
     const toArchive = candidates.filter((interaction) => !isSensitiveCase(interaction));
     const conversations = new Set(toArchive.map(contactKeyFor)).size;

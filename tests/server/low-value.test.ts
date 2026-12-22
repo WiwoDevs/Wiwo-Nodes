@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { buildInteractionStats, isOpenReceived, isReceivedMessage } from "../../server/figures.js";
 import { groupInboxContacts } from "../../server/inbox-contacts.js";
-import { isLowValueDm } from "../../server/low-value.js";
+import { isLowValueDm, mentionAttachments } from "../../server/low-value.js";
 import type { Brand, Interaction } from "../../server/types.js";
 import { buildNotifications } from "../../src/lib/notifications.js";
 import { needsAction } from "../../src/lib/reply-window.js";
@@ -78,7 +78,7 @@ describe("regla del servidor", () => {
   it("siguen siendo recibidas pero no abiertas en las estadísticas", () => {
     const items = [mention(), dm({ metricoolRef: { actorId: "persona-2", conversationId: "conv-2" } })];
     expect(items.filter(isReceivedMessage)).toHaveLength(2);
-    expect(items.filter(isOpenReceived)).toHaveLength(1);
+    expect(items.filter((item) => isOpenReceived(item))).toHaveLength(1);
     const stats = buildInteractionStats([brand], items);
     expect(stats.received).toBe(2);
     expect(stats.pending).toBe(1);
@@ -96,6 +96,45 @@ describe("regla del servidor", () => {
     expect(row?.pendingCount).toBe(1);
     expect(row?.replyTarget?.id).toBe(question.id);
     expect(row?.replyTarget?.lowValue).toBeUndefined();
+  });
+});
+
+describe("adjunto sin texto que acompaña a una mención", () => {
+  const file = (extra: Partial<Interaction> = {}) => dm({
+    text: "Archivo adjunto",
+    createdAt: "2026-12-17T12:03:00.000Z",
+    ...extra,
+    metricoolRef: { actorId: "persona-1", conversationId: "conv-1", threadId: "conv-1", contentContext: { kind: "attachment" }, ...extra.metricoolRef },
+  });
+
+  it("no es trabajo y la persona sale de la Bandeja", () => {
+    const items = [mention(), file()];
+    const [row] = groupInboxContacts(items);
+    expect(row).toMatchObject({ pendingCount: 0, onlyLowValue: true, latest: { lowValue: true }, replyTarget: { lowValue: true } });
+    expect(buildInteractionStats([brand], items)).toMatchObject({ received: 2, pending: 0 });
+  });
+
+  it("un adjunto solo, sin mención cercana, sigue siendo un caso", () => {
+    expect(groupInboxContacts([file()])[0]).toMatchObject({ pendingCount: 1 });
+    expect(groupInboxContacts([file()])[0]?.onlyLowValue).toBeUndefined();
+    expect(mentionAttachments([mention({ createdAt: "2026-12-10T12:00:00.000Z" }), file()]).size).toBe(0);
+    // La mención de otra persona no cuenta.
+    expect(mentionAttachments([mention(), file({ metricoolRef: { actorId: "persona-2", conversationId: "conv-2" } })]).size).toBe(0);
+  });
+
+  it("si la persona escribió, mandó una nota de voz o el equipo le habló, el adjunto es un caso", () => {
+    expect(mentionAttachments([mention(), file(), dm({ text: "Llegó roto" })]).size).toBe(0);
+    expect(mentionAttachments([mention(), file({ metricoolRef: { voiceTranscript: { status: "done", text: "Llegó roto", at: "2026-12-17T12:05:00.000Z" } } })]).size).toBe(0);
+    expect(mentionAttachments([mention(), dm({ direction: "outbound", text: "¿Nos mandas una foto?", createdAt: "2026-12-17T12:01:00.000Z" }), file()]).size).toBe(0);
+    // Un texto escrito junto a la foto nunca se oculta.
+    expect(mentionAttachments([mention(), file({ text: "Mi pedido llegó así" })]).size).toBe(0);
+  });
+
+  it("si además comentó, la fila sigue por el comentario", () => {
+    const comment = dm({ type: "comment", text: "¿Tienen stock?", createdAt: "2026-12-17T11:00:00.000Z", metricoolRef: { actorId: "persona-1", postId: "post-1" } });
+    const [row] = groupInboxContacts([comment, mention(), file()]);
+    expect(row).toMatchObject({ pendingCount: 1, replyTarget: { id: comment.id }, latest: { lowValue: true } });
+    expect(row?.onlyLowValue).toBeUndefined();
   });
 });
 

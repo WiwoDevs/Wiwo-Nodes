@@ -21,7 +21,7 @@ import { CHANNELS, isImportedHistory, isLocallyDeleted } from "./types.js";
 import type { Brand, Channel, Interaction, InteractionFilters, InteractionStats } from "./types.js";
 import { median, summarizeResponseTimes } from "./response-time.js";
 import { brandHours, businessMinutesBetween } from "./business-hours.js";
-import { isLowValueDm } from "./low-value.js";
+import { isLowValueDm, mentionAttachments } from "./low-value.js";
 
 export const OPEN_STATUSES: ReadonlySet<Interaction["status"]> = new Set(["new", "pending", "drafted", "escalated"]);
 
@@ -34,9 +34,11 @@ export function isReceivedMessage(
 
 /** Recibido que sigue sin responder ni resolver (sin mirar el plazo) y es trabajo. */
 export function isOpenReceived(
-  item: Pick<Interaction, "direction" | "source" | "metricoolRef" | "status" | "type" | "channel" | "text">,
+  item: Pick<Interaction, "direction" | "source" | "metricoolRef" | "status" | "type" | "channel" | "text"> & Partial<Pick<Interaction, "id">>,
+  /** Adjuntos que acompañan a una mención (`mentionAttachments`). */
+  attachments?: ReadonlySet<string>,
 ): boolean {
-  return isReceivedMessage(item) && OPEN_STATUSES.has(item.status) && !isLowValueDm(item);
+  return isReceivedMessage(item) && OPEN_STATUSES.has(item.status) && !isLowValueDm(item, attachments);
 }
 
 /** Recibido que ya tiene respuesta (del equipo o de la IA). */
@@ -136,6 +138,8 @@ export function buildInteractionStats(brands: Brand[], items: Interaction[], fil
   // El historial importado de WhatsApp es contexto, no trabajo.
   const all = items.filter((interaction) => !isImportedHistory(interaction));
   const received = all.filter(isReceivedMessage);
+  const attachments = mentionAttachments(all);
+  const isPending = (item: Interaction) => isOpenReceived(item, attachments);
   const replied = received.filter(isAnsweredReceived).length;
   const responseTimes = summarizeResponseTimes(received);
 
@@ -152,7 +156,7 @@ export function buildInteractionStats(brands: Brand[], items: Interaction[], fil
         total: all.filter((item) => item.brandId === brand.id).length,
         received: brandReceived.length,
         ...countByType(brandReceived),
-        pending: brandReceived.filter(isOpenReceived).length,
+        pending: brandReceived.filter(isPending).length,
         replied: brandReceived.filter(isAnsweredReceived).length,
         // Cada marca reporta su propio tiempo: antes la vista repetía el valor global en todas las filas.
         ...(({ medianMinutes, averageMinutes, sampleSize }) => ({
@@ -172,7 +176,7 @@ export function buildInteractionStats(brands: Brand[], items: Interaction[], fil
     total: all.length,
     received: received.length,
     ...countByType(received),
-    pending: received.filter(isOpenReceived).length,
+    pending: received.filter(isPending).length,
     replied,
     escalated: received.filter((item) => item.status === "escalated").length,
     automatedResponses: all.filter((item) =>

@@ -240,7 +240,7 @@ function threadGroups(messages: ConversationMessage[]) {
 }
 
 export function InteractionsView({
-  interactions,
+  interactions: allInteractions,
   accounts,
   isRefreshing = false,
   canWrite = true,
@@ -271,6 +271,9 @@ export function InteractionsView({
   workScope,
   onWorkScopeChange,
 }: InteractionsViewProps) {
+  // Quien solo mandó menciones en historias, reacciones o el adjunto de una mención no sale en la
+  // Bandeja (pedido del usuario, diciembre 2026); sigue en Mensajes directos → Todos.
+  const interactions = useMemo(() => allInteractions.filter((interaction) => !interaction.onlyLowValue), [allInteractions]);
   const [stored] = useState(readStoredFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [criticalOnly, setCriticalOnly] = useState(false);

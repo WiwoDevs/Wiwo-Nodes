@@ -352,6 +352,8 @@ export interface Interaction {
    * nunca está «por responder» ni suma a los contadores, aunque siga abierto y se pueda responder.
    */
   lowValue?: boolean;
+  /** La persona solo mandó eso: la Bandeja SAC no muestra la fila (sigue en Mensajes directos). */
+  onlyLowValue?: boolean;
   /** Tema del mensaje del cliente (el mismo del Smart Display). */
   theme?: "social" | "reclamo" | "sensible" | "general" | "positivo" | "menciones" | "otros";
   /** Caso crítico abierto (funa, polémica, amenaza, fraude, legal o salud). */
