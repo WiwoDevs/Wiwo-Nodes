@@ -9,6 +9,8 @@ export const WIWO_TALK_API_BASE = "https://services.leadconnectorhq.com";
 /** Cabecera `Version` por grupo de endpoints, como indica la guía de integración. */
 const VERSION_CONVERSATIONS = "2021-04-15";
 const VERSION_DEFAULT = "2021-07-28";
+/** Páginas de 500 mensajes al buscar a quién corresponde cada foto de Instagram. */
+const MAX_EXPORT_PAGES = 4;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Reintentos ante 429 (límite de 100 solicitudes cada 10 s por token y subcuenta). */
 const MAX_RATE_LIMIT_RETRIES = 3;
@@ -40,8 +42,13 @@ export interface WiwoTalkPhotoContact {
   contactId: string;
   names: string[];
   photoUrl?: string;
-  lastMessageBody?: string;
-  lastMessageDate?: number;
+}
+
+export interface WiwoTalkInstagramMessage {
+  contactId: string;
+  body: string;
+  /** Epoch en milisegundos. */
+  at: number;
 }
 
 export interface WiwoTalkMessage {
@@ -98,13 +105,10 @@ function toPhotoContact(raw: Record<string, unknown>, id: unknown): WiwoTalkPhot
   if (!contactId) return undefined;
   const joined = [asString(raw.firstName), asString(raw.lastName)].filter(Boolean).join(" ");
   const names = [raw.contactName, raw.fullName, raw.name, joined].map(asString).filter((name): name is string => Boolean(name));
-  const lastMessageDate = asEpochMs(raw.lastMessageDate);
   return {
     contactId,
     names: [...new Set(names)],
     ...(asString(raw.profilePhoto) ? { photoUrl: asString(raw.profilePhoto) } : {}),
-    ...(asString(raw.lastMessageBody) ? { lastMessageBody: asString(raw.lastMessageBody) } : {}),
-    ...(lastMessageDate !== undefined ? { lastMessageDate } : {}),
   };
 }
 
@@ -233,15 +237,36 @@ export class WiwoTalkClient {
       .filter((item): item is WiwoTalkConversation => Boolean(item));
   }
 
-  /** Contactos de las conversaciones más recientes, con su foto (permiso `conversations.readonly`). */
-  async recentPhotoContacts(locationId: string): Promise<WiwoTalkPhotoContact[]> {
-    const payload = await this.request<{ conversations?: unknown[] }>("GET", "/conversations/search", {
-      version: VERSION_CONVERSATIONS,
-      query: { locationId, limit: 100, sort: "desc", sortBy: "last_message_date" },
-    });
-    return (payload.conversations ?? [])
-      .map((item) => (item && typeof item === "object" ? toPhotoContact(item as Record<string, unknown>, (item as Record<string, unknown>).contactId) : undefined))
-      .filter((item): item is WiwoTalkPhotoContact => Boolean(item));
+  /**
+   * Mensajes de Instagram recientes de la subcuenta con su contacto, del más nuevo al más antiguo
+   * (permiso `conversations/message.readonly`). Sirve para reconocer a la persona: WiWO Talk guarda
+   * su nombre visible, no el usuario de Instagram.
+   */
+  async recentInstagramMessages(locationId: string, since: string): Promise<WiwoTalkInstagramMessage[]> {
+    const found: WiwoTalkInstagramMessage[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_EXPORT_PAGES; page += 1) {
+      const payload = await this.request<{ messages?: unknown[]; nextCursor?: string | null }>("GET", "/conversations/messages/export", {
+        query: { locationId, channel: "Instagram", limit: 500, sortBy: "createdAt", sortOrder: "desc", startDate: since, cursor },
+      });
+      for (const item of payload.messages ?? []) {
+        if (!item || typeof item !== "object") continue;
+        const raw = item as Record<string, unknown>;
+        const contactId = asString(raw.contactId);
+        const body = asString(raw.body);
+        const at = asEpochMs(raw.dateAdded);
+        if (contactId && body && at !== undefined) found.push({ contactId, body, at });
+      }
+      cursor = asString(payload.nextCursor);
+      if (!cursor || !payload.messages?.length) break;
+    }
+    return found;
+  }
+
+  /** Foto de perfil de un contacto (permiso `contacts.readonly`). */
+  async contactPhoto(contactId: string): Promise<string | undefined> {
+    const payload = await this.request<{ contact?: Record<string, unknown> }>("GET", `/contacts/${encodeURIComponent(contactId)}`);
+    return asString(payload.contact?.profilePhoto);
   }
 
   /**
@@ -256,9 +281,8 @@ export class WiwoTalkClient {
       .filter((item): item is WiwoTalkPhotoContact => Boolean(item))
       .filter((item) => item.names.some((value) => value.replace(/^@/, "").toLowerCase() === wanted));
     if (found.length !== 1 || found[0]!.photoUrl) return found;
-    const detail = await this.request<{ contact?: Record<string, unknown> }>("GET", `/contacts/${encodeURIComponent(found[0]!.contactId)}`);
-    const full = detail.contact ? toPhotoContact(detail.contact, detail.contact.id) : undefined;
-    return [full?.photoUrl ? { ...found[0]!, photoUrl: full.photoUrl } : found[0]!];
+    const photoUrl = await this.contactPhoto(found[0]!.contactId);
+    return [photoUrl ? { ...found[0]!, photoUrl } : found[0]!];
   }
 
   /** Mensajes de WhatsApp de una conversación, del más nuevo al más antiguo. */

@@ -97,7 +97,7 @@ Reemplaza a Vistasocial: en los posts elegidos, la IA responde por mensaje priva
   - `locations/customFields.readonly` y `locations/customFields.write`
   - `locations.readonly`
 - Opcionales:
-  - `conversations.readonly`, para reconocer a más personas al traer la **foto de perfil de Instagram** (sin él se busca solo por nombre, con `contacts.readonly`);
+  - `conversations/message.readonly`, **necesario en la práctica para la foto de perfil de Instagram**: WiWO Talk guarda el nombre visible y Metricool el usuario, así que a la persona se la reconoce por el texto y la hora de sus mensajes. Sin él casi todos quedan con iniciales, y Configuración lo avisa al abrir la marca. Se agrega editando la integración privada en Boost. La subcuenta también debe tener Instagram conectado en Settings → Integrations (Facebook no alcanza);
   - `workflows.readonly`, `workflows.write`, `workflows.publish` y `workflows.logs`, por si HighLevel habilita la API v3 de workflows;
   - `socialplanner/post.readonly` y `socialplanner/account.readonly`.
 - Al conectar, wiwo.sac:
