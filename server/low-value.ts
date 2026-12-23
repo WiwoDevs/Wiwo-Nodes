@@ -29,6 +29,8 @@ export const LOW_VALUE_DM_KINDS: ReadonlySet<InteractionContentKind> = new Set([
   "reaction",
   "unsupported",
   "unavailable",
+  // Lo borró la persona: ya no se puede leer (pedido del usuario, diciembre 2026).
+  "deleted",
 ]);
 
 export function isLowValueDm(

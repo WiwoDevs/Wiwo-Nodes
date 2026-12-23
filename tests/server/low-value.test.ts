@@ -67,6 +67,7 @@ describe("regla del servidor", () => {
     expect(isLowValueDm(mention())).toBe(true);
     expect(isLowValueDm(dm({ text: "Reacción: ❤️" }))).toBe(true);
     expect(isLowValueDm(dm({ text: "" }))).toBe(true);
+    expect(isLowValueDm(dm({ text: "Mensaje eliminado", metricoolRef: { contentContext: { kind: "deleted" } } }))).toBe(true);
     expect(isLowValueDm(dm())).toBe(false);
     // Una respuesta a una historia es un mensaje del cliente: sí es trabajo.
     expect(isLowValueDm(dm({ metricoolRef: { contentContext: { kind: "story_reply" } } }))).toBe(false);
@@ -88,6 +89,13 @@ describe("regla del servidor", () => {
     const [row] = groupInboxContacts([mention()]);
     expect(row?.pendingCount).toBe(0);
     expect(row?.replyTarget?.lowValue).toBe(true);
+  });
+
+  it("un mensaje eliminado no deja a la persona pendiente, salvo que haya escrito algo más", () => {
+    const deleted = dm({ text: "Mensaje eliminado", metricoolRef: { actorId: "persona-1", conversationId: "conv-1", threadId: "conv-1", contentContext: { kind: "deleted" } } });
+    const question = dm({ createdAt: "2026-12-17T11:00:00.000Z" });
+    expect(groupInboxContacts([deleted])[0]).toMatchObject({ pendingCount: 0, onlyLowValue: true });
+    expect(groupInboxContacts([question, deleted])[0]).toMatchObject({ pendingCount: 1, replyTarget: { id: question.id } });
   });
 
   it("si además preguntó algo, el caso a responder es la pregunta y cuenta solo esa", () => {
