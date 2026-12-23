@@ -114,12 +114,28 @@ describe("adjunto sin texto que acompaña a una mención", () => {
     expect(buildInteractionStats([brand], items)).toMatchObject({ received: 2, pending: 0 });
   });
 
-  it("un adjunto solo, sin mención cercana, sigue siendo un caso", () => {
-    expect(groupInboxContacts([file()])[0]).toMatchObject({ pendingCount: 1 });
-    expect(groupInboxContacts([file()])[0]?.onlyLowValue).toBeUndefined();
-    expect(mentionAttachments([mention({ createdAt: "2026-12-10T12:00:00.000Z" }), file()]).size).toBe(0);
-    // La mención de otra persona no cuenta.
-    expect(mentionAttachments([mention(), file({ metricoolRef: { actorId: "persona-2", conversationId: "conv-2" } })]).size).toBe(0);
+  it("un adjunto solo, sin aviso de mención ni texto en la conversación, tampoco es trabajo", () => {
+    expect(groupInboxContacts([file()])[0]).toMatchObject({ pendingCount: 0, onlyLowValue: true });
+    // Lo que la cuenta mandó sin texto (su propia mención) no es una conversación.
+    const own = file({ direction: "outbound", createdAt: "2026-12-17T11:50:00.000Z" });
+    const alone = file();
+    expect([...mentionAttachments([own, alone])]).toEqual([alone.id]);
+    // Un texto viejo de la persona no lo convierte en caso; uno de hace dos días sí.
+    expect(mentionAttachments([dm({ createdAt: "2026-12-10T12:00:00.000Z" }), file()]).size).toBe(1);
+    expect(mentionAttachments([dm({ createdAt: "2026-12-15T12:30:00.000Z" }), file()]).size).toBe(0);
+  });
+
+  it("el saludo automático no cuenta como conversación, pero pedir una foto sí", () => {
+    const thread = (n: number) => ({ actorId: `persona-${n}`, conversationId: `conv-${n}`, threadId: `conv-${n}` });
+    const sent = (n: number, text: string) => dm({ direction: "outbound", text, createdAt: "2026-12-17T12:01:00.000Z", metricoolRef: thread(n) });
+    const files = [1, 2, 3].map((n) => file({ metricoolRef: thread(n) }));
+    expect(mentionAttachments([...files, ...[1, 2, 3].map((n) => sent(n, "¡Hola! Gracias por escribirnos."))]).size).toBe(3);
+    expect(mentionAttachments([...files, ...[1, 2, 3].map((n) => sent(n, "¿Nos envías una foto del producto?"))]).size).toBe(0);
+    expect(mentionAttachments([files[0]!, sent(1, "Cuéntame qué pasó con tu pedido")]).size).toBe(0);
+  });
+
+  it("una nota de voz que no se pudo transcribir sigue siendo un caso", () => {
+    expect(mentionAttachments([file({ metricoolRef: { voiceTranscript: { status: "failed", at: "2026-12-17T12:05:00.000Z", attempts: 3 } } })]).size).toBe(0);
   });
 
   it("si la persona escribió, mandó una nota de voz o el equipo le habló, el adjunto es un caso", () => {
