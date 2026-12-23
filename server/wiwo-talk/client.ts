@@ -46,7 +46,9 @@ export interface WiwoTalkPhotoContact {
 
 export interface WiwoTalkInstagramMessage {
   contactId: string;
+  /** Vacío en menciones en historias, publicaciones compartidas y adjuntos. */
   body: string;
+  outbound?: boolean;
   /** Epoch en milisegundos. */
   at: number;
 }
@@ -253,9 +255,9 @@ export class WiwoTalkClient {
         if (!item || typeof item !== "object") continue;
         const raw = item as Record<string, unknown>;
         const contactId = asString(raw.contactId);
-        const body = asString(raw.body);
         const at = asEpochMs(raw.dateAdded);
-        if (contactId && body && at !== undefined) found.push({ contactId, body, at });
+        if (!contactId || at === undefined) continue;
+        found.push({ contactId, body: asString(raw.body) ?? "", at, ...(raw.direction === "outbound" ? { outbound: true } : {}) });
       }
       cursor = asString(payload.nextCursor);
       if (!cursor || !payload.messages?.length) break;

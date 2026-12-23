@@ -11,9 +11,11 @@
  *
  * WiWO Talk guarda el nombre visible de la persona («Ana Pérez») y Metricool su usuario, así que se la
  * reconoce por sus mensajes: el mismo texto a la misma hora (permiso `conversations/message.readonly`).
- * Sin ese permiso solo queda el nombre, cuando es igual al usuario. Ante la duda no se pone foto.
+ * Una mención en historia, publicación compartida o adjunto no trae texto: ahí vale la hora (±10 s) si
+ * hay una sola persona posible. Sin ese permiso solo queda el nombre, cuando es igual al usuario. Ante la duda no se pone foto.
  */
 import { contactKeyFor } from "./inbox-contacts.js";
+import { metricoolContentContextForDisplay } from "./metricool-content.js";
 import { isCacheableThumbnailUrl } from "./post-thumbnails.js";
 import type { SacFlowRepository } from "./repository-contract.js";
 import type { CommentDmConnection, Interaction } from "./types.js";
@@ -27,6 +29,8 @@ const MAX_LOOKUPS = 30;
 /** Quien no calzó o no tiene foto se vuelve a buscar pasado este tiempo. */
 const RETRY_MS = 6 * 60 * 60 * 1_000;
 const MESSAGE_WINDOW_MS = 2 * 60_000;
+/** Menciones, publicaciones compartidas y adjuntos no traen texto: solo vale la hora casi exacta. */
+const TEXTLESS_WINDOW_MS = 10_000;
 const MAX_REMEMBERED = 20_000;
 
 /** Usuario de Instagram de la persona, o undefined si solo hay un nombre o un id numérico. */
@@ -78,9 +82,13 @@ export function matchByName(person: AvatarPerson, contacts: WiwoTalkPhotoContact
   return named.length === 1 ? named[0] : undefined;
 }
 
+/** Mensaje de la persona sin texto propio (Metricool pone una frase genérica en su lugar). */
+const isTextless = (item: Interaction) => item.direction === "inbound"
+  && (!plain(item.text) || metricoolContentContextForDisplay(item.text, item.metricoolRef?.contentContext).kind !== "text");
+
 /**
  * Contacto de cada persona según sus mensajes (clave: `contactKey`). Cuenta cuántos mensajes calzan
- * en texto y hora; debe haber un solo contacto con más coincidencias y no puede ser el de otra persona.
+ * en texto y hora, o solo en la hora si ninguno trae texto; debe haber un solo contacto con más coincidencias y no puede ser el de otra persona.
  */
 export function matchByMessages(people: AvatarPerson[], messages: WiwoTalkInstagramMessage[]): Map<string, string> {
   const byText = new Map<string, WiwoTalkInstagramMessage[]>();
@@ -89,6 +97,12 @@ export function matchByMessages(people: AvatarPerson[], messages: WiwoTalkInstag
     if (text.length < 2) continue;
     byText.set(text, [...(byText.get(text) ?? []), message]);
   }
+  // Lo que queda por explicar en WiWO Talk: recibido y cuyo texto no es el de ningún mensaje conocido.
+  const texts = new Set(people.flatMap((person) => person.messages.filter((item) => !isTextless(item)).map((item) => plain(item.text))));
+  const unexplained = messages.filter((message) => !message.outbound && !texts.has(plain(message.body)));
+  const textless = people.flatMap((person) => person.messages.filter(isTextless)
+    .map((item) => ({ key: person.contactKey, at: Date.parse(item.createdAt) })));
+  const near = (left: number, right: number) => Math.abs(left - right) <= TEXTLESS_WINDOW_MS;
   const chosen = new Map<string, string>();
   const owners = new Map<string, number>();
   for (const person of people) {
@@ -99,6 +113,15 @@ export function matchByMessages(people: AvatarPerson[], messages: WiwoTalkInstag
         .filter((message) => Math.abs(message.at - at) <= MESSAGE_WINDOW_MS)
         .map((message) => message.contactId));
       for (const contactId of contacts) scores.set(contactId, (scores.get(contactId) ?? 0) + 1);
+    }
+    if (!scores.size) {
+      for (const own of textless.filter((item) => item.key === person.contactKey)) {
+        if (textless.some((other) => other.key !== own.key && near(other.at, own.at))) continue;
+        const contacts = new Set(unexplained.filter((message) => near(message.at, own.at)).map((message) => message.contactId));
+        if (contacts.size !== 1) continue;
+        const [contactId] = contacts;
+        scores.set(contactId!, (scores.get(contactId!) ?? 0) + 1);
+      }
     }
     const ranked = [...scores].sort((left, right) => right[1] - left[1]);
     if (!ranked.length || ranked[1]?.[1] === ranked[0]![1]) continue;
