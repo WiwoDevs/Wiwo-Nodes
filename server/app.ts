@@ -5157,6 +5157,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   });
 
   registerCommentDmRoutes(app, {
+    photoAccess: (brandId) => app.sacFlow.instagramAvatars?.access(brandId),
     service: commentDm,
     requireSupervisorForBrand: async (request, brandId) => {
       const actor = requireOperation(config, request);

@@ -2673,6 +2673,8 @@ export interface CommentDmBrandConnection {
   brandId: string;
   brandName: string;
   connection: CommentDmConnectionView | null;
+  /** Si el token alcanza para traer la foto de quien escribe por Instagram. */
+  photoAccess?: "ok" | "missing_permission";
 }
 
 /** Configuración → Integraciones: cada marca de Instagram/Facebook con su conexión (solo admins). */

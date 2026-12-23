@@ -9,20 +9,21 @@
  * lectura. El enlace vence a los pocos días, así que se descarga enseguida y queda la copia de
  * wiwo.sac (la misma de las miniaturas, `/api/media/image/:key`). Nunca trae chats ni escribe.
  *
- * Para no poner la foto de otra persona, el contacto debe calzar exacto: su nombre es el usuario de
- * Instagram que trae Metricool, o su último mensaje es el mismo texto a la misma hora.
+ * WiWO Talk guarda el nombre visible de la persona («Ana Pérez») y Metricool su usuario, así que se la
+ * reconoce por sus mensajes: el mismo texto a la misma hora (permiso `conversations/message.readonly`).
+ * Sin ese permiso solo queda el nombre, cuando es igual al usuario. Ante la duda no se pone foto.
  */
 import { contactKeyFor } from "./inbox-contacts.js";
 import { isCacheableThumbnailUrl } from "./post-thumbnails.js";
 import type { SacFlowRepository } from "./repository-contract.js";
 import type { CommentDmConnection, Interaction } from "./types.js";
-import { WiwoTalkError, type WiwoTalkClient, type WiwoTalkPhotoContact } from "./wiwo-talk/client.js";
+import { WiwoTalkError, type WiwoTalkClient, type WiwoTalkInstagramMessage, type WiwoTalkPhotoContact } from "./wiwo-talk/client.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 /** Solo personas con actividad reciente: las fotos más antiguas ya vencieron en WiWO Talk. */
 const RECENT_MS = 7 * DAY_MS;
-/** Búsquedas por nombre por marca y pasada (la API permite 100 solicitudes cada 10 s). */
-const MAX_LOOKUPS = 15;
+/** Contactos que se leen por marca y pasada (la API permite 100 solicitudes cada 10 s). */
+const MAX_LOOKUPS = 30;
 /** Quien no calzó o no tiene foto se vuelve a buscar pasado este tiempo. */
 const RETRY_MS = 6 * 60 * 60 * 1_000;
 const MESSAGE_WINDOW_MS = 2 * 60_000;
@@ -43,11 +44,12 @@ export interface AvatarPerson {
   /** Interacción donde se anota la foto (el mensaje más reciente de la persona). */
   latest: Interaction;
   messages: Interaction[];
+  hasPicture: boolean;
 }
 
-/** Personas de Instagram con un DM reciente que aún no tienen foto. */
-export function peopleWithoutPicture(interactions: Interaction[], now: number): AvatarPerson[] {
-  const people = new Map<string, AvatarPerson & { hasPicture: boolean }>();
+/** Personas de Instagram con un DM reciente, con foto o sin ella, de la más reciente a la más antigua. */
+export function recentInstagramPeople(interactions: Interaction[], now: number): AvatarPerson[] {
+  const people = new Map<string, AvatarPerson>();
   for (const item of interactions) {
     if (item.channel !== "instagram" || item.type !== "dm") continue;
     const key = contactKeyFor(item);
@@ -61,7 +63,7 @@ export function peopleWithoutPicture(interactions: Interaction[], now: number): 
     people.set(key, person);
   }
   return [...people.values()]
-    .filter((person) => !person.hasPicture && person.latest.direction === "inbound" && now - Date.parse(person.latest.createdAt) <= RECENT_MS)
+    .filter((person) => person.latest.direction === "inbound" && now - Date.parse(person.latest.createdAt) <= RECENT_MS)
     .sort((left, right) => right.latest.createdAt.localeCompare(left.latest.createdAt));
 }
 
@@ -70,24 +72,51 @@ const sameName = (contact: WiwoTalkPhotoContact, username: string) =>
 
 const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** Contacto de WiWO Talk que es, sin dudas, esta persona. */
-export function matchPhotoContact(person: AvatarPerson, contacts: WiwoTalkPhotoContact[]): WiwoTalkPhotoContact | undefined {
+/** Contacto cuyo nombre es el usuario de Instagram de la persona; con dos o más, ninguno. */
+export function matchByName(person: AvatarPerson, contacts: WiwoTalkPhotoContact[]): WiwoTalkPhotoContact | undefined {
   const named = person.username ? contacts.filter((contact) => sameName(contact, person.username!)) : [];
-  if (named.length === 1) return named[0];
-  if (named.length > 1) return undefined;
-  const byMessage = contacts.filter((contact) => {
-    const body = plain(contact.lastMessageBody ?? "");
-    if (body.length < 4 || contact.lastMessageDate === undefined) return false;
-    return person.messages.some((item) => plain(item.text) === body
-      && Math.abs(Date.parse(item.createdAt) - contact.lastMessageDate!) <= MESSAGE_WINDOW_MS);
-  });
-  return byMessage.length === 1 ? byMessage[0] : undefined;
+  return named.length === 1 ? named[0] : undefined;
 }
+
+/**
+ * Contacto de cada persona según sus mensajes (clave: `contactKey`). Cuenta cuántos mensajes calzan
+ * en texto y hora; debe haber un solo contacto con más coincidencias y no puede ser el de otra persona.
+ */
+export function matchByMessages(people: AvatarPerson[], messages: WiwoTalkInstagramMessage[]): Map<string, string> {
+  const byText = new Map<string, WiwoTalkInstagramMessage[]>();
+  for (const message of messages) {
+    const text = plain(message.body);
+    if (text.length < 2) continue;
+    byText.set(text, [...(byText.get(text) ?? []), message]);
+  }
+  const chosen = new Map<string, string>();
+  const owners = new Map<string, number>();
+  for (const person of people) {
+    const scores = new Map<string, number>();
+    for (const item of person.messages) {
+      const at = Date.parse(item.createdAt);
+      const contacts = new Set((byText.get(plain(item.text)) ?? [])
+        .filter((message) => Math.abs(message.at - at) <= MESSAGE_WINDOW_MS)
+        .map((message) => message.contactId));
+      for (const contactId of contacts) scores.set(contactId, (scores.get(contactId) ?? 0) + 1);
+    }
+    const ranked = [...scores].sort((left, right) => right[1] - left[1]);
+    if (!ranked.length || ranked[1]?.[1] === ranked[0]![1]) continue;
+    const contactId = ranked[0]![0];
+    chosen.set(person.contactKey, contactId);
+    owners.set(contactId, (owners.get(contactId) ?? 0) + 1);
+  }
+  for (const [key, contactId] of chosen) if (owners.get(contactId)! > 1) chosen.delete(key);
+  return chosen;
+}
+
+/** `missing_permission`: el token no puede leer mensajes y casi nadie se reconoce. */
+export type InstagramPhotoAccess = "ok" | "missing_permission";
 
 export interface InstagramAvatarSyncOptions {
   repository: Pick<SacFlowRepository, "listInteractions" | "updateMessageDetail">;
   connections: () => Promise<CommentDmConnection[]>;
-  client: (connection: CommentDmConnection) => Pick<WiwoTalkClient, "recentPhotoContacts" | "findPhotoContacts">;
+  client: (connection: CommentDmConnection) => Pick<WiwoTalkClient, "recentInstagramMessages" | "contactPhoto" | "findPhotoContacts">;
   /** Descarga y guarda la copia de la foto; false si no se pudo. */
   store: (person: { accountId: string; contactKey: string; brandId: string }, url: string) => Promise<boolean>;
   log?: (event: string, detail: Record<string, unknown>) => void;
@@ -98,6 +127,7 @@ export class InstagramAvatarSync {
   private timer: ReturnType<typeof setInterval> | undefined;
   private running = false;
   private readonly tried = new Map<string, number>();
+  private readonly accessByBrand = new Map<string, InstagramPhotoAccess>();
 
   constructor(private readonly options: InstagramAvatarSyncOptions) {}
 
@@ -105,6 +135,11 @@ export class InstagramAvatarSync {
     if (this.timer || intervalMs <= 0) return;
     this.timer = setInterval(() => { void this.runOnce(); }, intervalMs);
     this.timer.unref?.();
+  }
+
+  /** Si el token de la marca alcanza para reconocer a las personas; undefined si aún no se probó. */
+  access(brandId: string): InstagramPhotoAccess | undefined {
+    return this.accessByBrand.get(brandId);
   }
 
   stop(): void {
@@ -145,33 +180,41 @@ export class InstagramAvatarSync {
       type: "dm",
       from: new Date(now - RECENT_MS).toISOString(),
     });
-    const people = peopleWithoutPicture(interactions, now)
-      .filter((person) => now - (this.tried.get(person.contactKey) ?? 0) > RETRY_MS);
-    if (!people.length) return 0;
+    const people = recentInstagramPeople(interactions, now);
+    const waiting = people.filter((person) => !person.hasPicture);
+    if (!waiting.length) return 0;
     const client = this.options.client(connection);
-    // El permiso de conversaciones es opcional en esta conexión: sin él se busca por nombre.
-    let recent: WiwoTalkPhotoContact[] = [];
-    let recentError: string | undefined;
+    let contactOf = new Map<string, string>();
+    let canReadMessages = true;
     try {
-      recent = await client.recentPhotoContacts(connection.locationId);
+      contactOf = matchByMessages(people, await client.recentInstagramMessages(connection.locationId, new Date(now - RECENT_MS).toISOString()));
+      this.accessByBrand.set(connection.brandId, "ok");
     } catch (error) {
-      if (!(error instanceof WiwoTalkError)) throw error;
-      recentError = error.code;
+      if (!(error instanceof WiwoTalkError) || error.code !== "WIWO_TALK_SCOPE_MISSING" && error.code !== "WIWO_TALK_TOKEN_INVALID") throw error;
+      canReadMessages = false;
+      this.accessByBrand.set(connection.brandId, "missing_permission");
     }
     let lookups = 0;
     let saved = 0;
     let withoutPhoto = 0;
     let unmatched = 0;
-    for (const person of people) {
-      let contact = matchPhotoContact(person, recent);
-      if (!contact?.photoUrl && person.username) {
-        if (lookups >= MAX_LOOKUPS) continue;
-        lookups += 1;
-        contact = matchPhotoContact(person, await client.findPhotoContacts(connection.locationId, person.username)) ?? contact;
-      }
-      this.remember(person.contactKey, now);
-      if (!contact) { unmatched += 1; continue; }
-      const url = contact.photoUrl;
+    for (const person of waiting) {
+      const known = contactOf.get(person.contactKey);
+      // Al reconocerla por sus mensajes se intenta enseguida, aunque antes no calzara por nombre.
+      const attempt = `${known ? "mensajes" : "nombre"}:${person.contactKey}`;
+      if (now - (this.tried.get(attempt) ?? 0) <= RETRY_MS) continue;
+      if (!known && !person.username) { unmatched += 1; continue; }
+      if (lookups >= MAX_LOOKUPS) break;
+      lookups += 1;
+      this.remember(attempt, now);
+      const url = known
+        ? await client.contactPhoto(known)
+        : await (async () => {
+            const contact = matchByName(person, await client.findPhotoContacts(connection.locationId, person.username!));
+            if (!contact) unmatched += 1;
+            return contact ? contact.photoUrl ?? "" : undefined;
+          })();
+      if (!known && url === undefined) continue;
       if (!isCacheableThumbnailUrl(url)) { withoutPhoto += 1; continue; }
       const stored = await this.options.store(
         { accountId: person.latest.accountId, contactKey: person.contactKey, brandId: connection.brandId }, url,
@@ -184,9 +227,10 @@ export class InstagramAvatarSync {
       });
       saved += 1;
     }
+    if (!lookups) return 0;
     // Solo conteos: nunca nombres, usuarios ni enlaces.
     this.options.log?.("instagram_avatars_synced", {
-      brandId: connection.brandId, saved, withoutPhoto, unmatched, ...(recentError ? { conversations: recentError } : {}),
+      brandId: connection.brandId, saved, withoutPhoto, unmatched, canReadMessages,
     });
     return saved;
   }

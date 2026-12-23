@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { groupInboxContacts, publicInboxInteraction } from "../../server/inbox-contacts.js";
-import { InstagramAvatarSync, matchPhotoContact, peopleWithoutPicture } from "../../server/instagram-avatars.js";
+import { InstagramAvatarSync, matchByMessages, matchByName, recentInstagramPeople } from "../../server/instagram-avatars.js";
 import { clearPostThumbnailRegistry } from "../../server/post-thumbnails.js";
 import type { CommentDmConnection, Interaction } from "../../server/types.js";
 import { WiwoTalkClient, WiwoTalkError } from "../../server/wiwo-talk/client.js";
@@ -12,6 +12,9 @@ import { customerProfileUrl } from "../../src/lib/profile-link.js";
 
 const NOW = Date.parse("2026-12-23T15:00:00.000Z");
 const PHOTO = "https://scontent-x.cdninstagram.com/v/ficticia.jpg?oe=6A000000";
+/** Hora del mensaje en WiWO Talk: 30 segundos después que en Metricool. */
+const AT = Date.parse("2026-12-23T12:00:30.000Z");
+const NO_SCOPE = new WiwoTalkError(403, "WIWO_TALK_SCOPE_MISSING", "x");
 const connection = { brandId: "a", locationId: "LOC", status: "active" } as CommentDmConnection;
 
 let counter = 0;
@@ -27,7 +30,7 @@ function dm(username: string, extra: Partial<Interaction> = {}): Interaction {
   } as Interaction;
 }
 
-function sync(items: Interaction[], client: { recent?: unknown; find?: unknown }, stored = true) {
+function sync(items: Interaction[], client: { messages?: unknown; photos?: Record<string, string>; find?: unknown }, stored = true) {
   const urls: string[] = [];
   const logs: unknown[] = [];
   const queries: string[] = [];
@@ -38,10 +41,11 @@ function sync(items: Interaction[], client: { recent?: unknown; find?: unknown }
     },
     connections: async () => [connection],
     client: () => ({
-      recentPhotoContacts: async () => {
-        if (client.recent instanceof Error) throw client.recent;
-        return (client.recent ?? []) as never;
+      recentInstagramMessages: async () => {
+        if (client.messages instanceof Error) throw client.messages;
+        return (client.messages ?? []) as never;
       },
+      contactPhoto: async (id: string) => client.photos?.[id],
       findPhotoContacts: async (_location, name) => { queries.push(name); return (client.find ?? []) as never; },
     }),
     store: async (_person, url) => { urls.push(url); return stored; },
@@ -54,10 +58,10 @@ function sync(items: Interaction[], client: { recent?: unknown; find?: unknown }
 beforeEach(() => clearPostThumbnailRegistry());
 
 describe("foto de Instagram desde WiWO Talk", () => {
-  it("guarda la foto de quien calza por usuario y la entrega en sus DMs y comentarios", async () => {
+  it("reconoce por el texto y la hora de sus mensajes, guarda la foto y la entrega en sus DMs y comentarios", async () => {
     const message = dm("ana.ficticia");
     const comment = dm("ana.ficticia", { type: "comment", metricoolRef: { actorId: "actor-ana.ficticia", postId: "p1" } });
-    const { runner, urls, logs } = sync([message], { recent: [{ contactId: "c1", names: ["Ana.Ficticia"], photoUrl: PHOTO }] });
+    const { runner, urls, logs } = sync([message], { messages: [{ contactId: "c1", body: "¿Tienen  talla 40?", at: AT }], photos: { c1: PHOTO } });
     expect(await runner.runOnce()).toBe(1);
     expect(urls).toEqual([PHOTO]);
     expect(message.version).toBe(1);
@@ -70,38 +74,53 @@ describe("foto de Instagram desde WiWO Talk", () => {
     expect(await runner.runOnce()).toBe(0);
   });
 
-  it("sin permiso de conversaciones busca por nombre, y no insiste con quien no tiene foto", async () => {
+  it("sin permiso de mensajes busca por nombre, lo informa y no insiste con quien no tiene foto", async () => {
     const { runner, queries } = sync([dm("beto_ficticio")], {
-      recent: new WiwoTalkError(403, "WIWO_TALK_SCOPE_MISSING", "x"),
+      messages: NO_SCOPE,
       find: [{ contactId: "c2", names: ["beto_ficticio"] }],
     });
     expect(await runner.runOnce()).toBe(0);
     expect(await runner.runOnce()).toBe(0);
     expect(queries).toEqual(["beto_ficticio"]);
+    expect(runner.access("a")).toBe("missing_permission");
   });
 
   it("nunca pide enlaces fuera de las redes permitidas ni anota una foto que no se pudo guardar", async () => {
-    const other = sync([dm("caro.ficticia")], { recent: [{ contactId: "c", names: ["caro.ficticia"], photoUrl: "https://evil.example/a.jpg" }] });
+    const other = sync([dm("caro.ficticia")], { messages: NO_SCOPE, find: [{ contactId: "c", names: ["caro.ficticia"], photoUrl: "https://evil.example/a.jpg" }] });
     expect(await other.runner.runOnce()).toBe(0);
     expect(other.urls).toEqual([]);
     const message = dm("dani.ficticio");
-    const failed = sync([message], { recent: [{ contactId: "c", names: ["dani.ficticio"], photoUrl: PHOTO }] }, false);
+    const failed = sync([message], { messages: NO_SCOPE, find: [{ contactId: "c", names: ["dani.ficticio"], photoUrl: PHOTO }] }, false);
     expect(await failed.runner.runOnce()).toBe(0);
     expect(message.metricoolRef?.customerPictureUrl).toBeUndefined();
   });
 
-  it("ante la duda no pone foto: nombres repetidos o mensajes que no calzan", () => {
-    const [person] = peopleWithoutPicture([dm("eli.ficticia")], NOW);
-    const at = Date.parse("2026-12-23T12:00:30.000Z");
-    const base = { photoUrl: PHOTO, lastMessageBody: "¿Tienen talla 40?", lastMessageDate: at };
-    expect(matchPhotoContact(person!, [{ contactId: "1", names: ["Eli Nombre"], ...base }])?.contactId).toBe("1");
-    expect(matchPhotoContact(person!, [{ contactId: "1", names: ["Eli Nombre"], ...base, lastMessageDate: at + 3_600_000 }])).toBeUndefined();
-    expect(matchPhotoContact(person!, [{ contactId: "1", names: ["X"], ...base }, { contactId: "2", names: ["Y"], ...base }])).toBeUndefined();
-    expect(matchPhotoContact(person!, [{ contactId: "1", names: ["eli.ficticia"] }, { contactId: "2", names: ["eli.ficticia"] }])).toBeUndefined();
+  it("al dar el permiso reconoce enseguida a quien antes no calzaba por nombre", async () => {
+    const client: { messages: unknown; photos: Record<string, string> } = { messages: NO_SCOPE, photos: { c9: PHOTO } };
+    const { runner } = sync([dm("fer.ficticia")], client);
+    expect(await runner.runOnce()).toBe(0);
+    client.messages = [{ contactId: "c9", body: "¿Tienen talla 40?", at: AT }];
+    expect(await runner.runOnce()).toBe(1);
+    expect(runner.access("a")).toBe("ok");
+  });
+
+  it("ante la duda no pone foto: mismo texto de dos contactos, otra hora o contacto de otra persona", () => {
+    const people = recentInstagramPeople([dm("eli.ficticia")], NOW);
+    const key = people[0]!.contactKey;
+    const message = (contactId: string, at = AT, body = "¿Tienen talla 40?") => ({ contactId, body, at });
+    expect(matchByMessages(people, [message("1")]).get(key)).toBe("1");
+    expect(matchByMessages(people, [message("1", AT + 3_600_000)]).size).toBe(0);
+    expect(matchByMessages(people, [message("1"), message("2")]).size).toBe(0);
+    // Dos personas escribieron lo mismo a la vez y WiWO Talk solo tiene a una: no se adivina.
+    expect(matchByMessages(recentInstagramPeople([dm("uno.ficticio"), dm("dos.ficticio")], NOW), [message("1")]).size).toBe(0);
+    // Un segundo mensaje desempata.
+    const two = recentInstagramPeople([dm("eli.ficticia"), dm("eli.ficticia", { text: "En negro" })], NOW);
+    expect([...matchByMessages(two, [message("1"), message("2"), message("2", AT, "En negro")]).values()]).toEqual(["2"]);
+    expect(matchByName(people[0]!, [{ contactId: "1", names: ["eli.ficticia"] }, { contactId: "2", names: ["eli.ficticia"] }])).toBeUndefined();
   });
 
   it("solo busca a quien escribió por DM en los últimos 7 días", () => {
-    expect(peopleWithoutPicture([
+    expect(recentInstagramPeople([
       dm("viejo", { createdAt: "2026-12-01T12:00:00.000Z" }),
       dm("comenta", { type: "comment" }),
       dm("en_facebook", { channel: "facebook" }),
@@ -119,6 +138,22 @@ describe("foto de Instagram desde WiWO Talk", () => {
     }) as never);
     expect(await client.findPhotoContacts("LOC", "ana.ficticia")).toEqual([{ contactId: "c1", names: ["ana.ficticia"], photoUrl: PHOTO }]);
     expect(calls).toEqual(["GET /contacts/", "GET /contacts/c1"]);
+  });
+
+  it("lee los mensajes de Instagram por páginas", async () => {
+    const urls: URL[] = [];
+    const client = new WiwoTalkClient("token-ficticio", (async (url: string) => {
+      urls.push(new URL(url));
+      return new Response(JSON.stringify(urls.length === 1
+        ? { messages: [{ contactId: "c1", body: "Hola", dateAdded: "2026-12-23T12:00:30.000Z" }, { contactId: "c1" }], nextCursor: "n2" }
+        : { messages: [{ contactId: "c2", body: "Precio", dateAdded: "2026-12-23T12:00:30.000Z" }], nextCursor: null }));
+    }) as never);
+    expect(await client.recentInstagramMessages("LOC", "2026-12-16T00:00:00.000Z")).toEqual([
+      { contactId: "c1", body: "Hola", at: AT }, { contactId: "c2", body: "Precio", at: AT },
+    ]);
+    expect(urls.map((url) => [url.pathname, url.searchParams.get("channel"), url.searchParams.get("cursor")])).toEqual([
+      ["/conversations/messages/export", "Instagram", null], ["/conversations/messages/export", "Instagram", "n2"],
+    ]);
   });
 });
 

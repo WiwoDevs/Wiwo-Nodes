@@ -32,6 +32,8 @@ export interface CommentDmRouteDeps {
   isAdmin: (actor: ActorContext) => boolean;
   /** El servidor deja salir la respuesta privada (si no, modo práctica). */
   sendsAllowed: () => boolean;
+  /** Si el token alcanza para traer la foto de Instagram de quien escribe (server/instagram-avatars.ts). */
+  photoAccess?: (brandId: string) => "ok" | "missing_permission" | undefined;
   /** Admin: las marcas que pueden usar la respuesta privada (Instagram/Facebook, visibles). */
   listBrandsForAdmin: (request: FastifyRequest) => Promise<{ actor: ActorContext; brands: Array<{ id: string; name: string }> }>;
 }
@@ -75,7 +77,13 @@ export function registerCommentDmRoutes(app: FastifyInstance, deps: CommentDmRou
         sendsAllowed: deps.sendsAllowed(),
         brands: brands.map((brand) => {
           const connection = connections.get(brand.id);
-          return { brandId: brand.id, brandName: brand.name, connection: connection ? service.view(connection, true) : null };
+          const photoAccess = connection ? deps.photoAccess?.(brand.id) : undefined;
+          return {
+            brandId: brand.id,
+            brandName: brand.name,
+            connection: connection ? service.view(connection, true) : null,
+            ...(photoAccess ? { photoAccess } : {}),
+          };
         }),
       },
       meta: meta(),

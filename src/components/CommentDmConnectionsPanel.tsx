@@ -101,6 +101,11 @@ export function CommentDmConnectionsPanel({
                   </button>
                   {expanded ? (
                     <div className="comment-dm-connections__body">
+                      {brand.photoAccess === "missing_permission" ? (
+                        <p className="metricool-import__notice">
+                          <span>Faltan fotos de quienes escriben por Instagram. En Boost → Configuración → Integraciones privadas, edita la integración de esta marca y agrega el permiso <code>conversations/message.readonly</code>.</span>
+                        </p>
+                      ) : null}
                       <CommentDmConnectionCard
                         brandId={brand.brandId}
                         brandName={brand.brandName}

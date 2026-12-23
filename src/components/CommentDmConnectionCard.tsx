@@ -83,7 +83,7 @@ export function CommentDmConnectionCard({
   if (!connection) {
     return isAdmin ? (
       <div className="comment-dm__connect">
-        <p>Conecta la subcuenta de WiWO Talk de {brandName} (con su Instagram conectado en Boost). El token necesita permisos de contactos, campos personalizados y subcuenta; se guarda cifrado y no vuelve a mostrarse.</p>
+        <p>Conecta la subcuenta de WiWO Talk de {brandName} (con su Instagram conectado en Boost). El token necesita permisos de contactos, campos personalizados, subcuenta y lectura de mensajes (para las fotos de perfil); se guarda cifrado y no vuelve a mostrarse.</p>
         <div className="ai-agent-grid">
           <label className="form-field"><span>Location ID de la subcuenta</span><input value={locationId} maxLength={64} onChange={(event) => setLocationId(event.target.value)} placeholder="Está en la dirección de Boost: …/location/<id>/…" /></label>
           <label className="form-field"><span>Token de integración privada</span><input type="password" autoComplete="off" value={token} maxLength={256} onChange={(event) => setToken(event.target.value)} placeholder="pit-…" /></label>
