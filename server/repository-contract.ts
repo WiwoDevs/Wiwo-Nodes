@@ -26,6 +26,8 @@ import type {
   WorkflowJob,
   WhatsAppLine,
   WiwoTalkConnection,
+  WiwoMeConnection,
+  WiwoMeLastResult,
   WiwoTalkAgency,
   BrandAiAgent,
   CommentDmConnection,
@@ -181,6 +183,11 @@ export interface SacFlowRepository {
   /** Token de agencia de WiWO Talk (solo para listar subcuentas); null si no hay. */
   getWiwoTalkAgency(): Promise<WiwoTalkAgency | null>;
   saveWiwoTalkAgency(agency: WiwoTalkAgency | null): Promise<void>;
+  /** Conexión con wiwo.me (Live), con su llave cifrada; null si no hay. */
+  getWiwoMeConnection(): Promise<WiwoMeConnection | null>;
+  saveWiwoMeConnection(connection: WiwoMeConnection | null): Promise<void>;
+  /** Guarda el último envío solo si sigue siendo la misma conexión (misma `connectedAt`). */
+  saveWiwoMeResult(connectedAt: string, result: WiwoMeLastResult): Promise<void>;
   /** Asistente IA por marca (personalidad, mensajes por defecto y si responde solo). */
   listBrandAiAgents(): Promise<BrandAiAgent[]>;
   saveBrandAiAgent(agent: BrandAiAgent): Promise<void>;

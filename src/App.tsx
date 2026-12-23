@@ -35,6 +35,8 @@ import { ManualManagementView } from "./components/ManualManagementView";
 
 import { WiwoTalkPanel } from "./components/WiwoTalkPanel";
 import { CommentDmConnectionsPanel } from "./components/CommentDmConnectionsPanel";
+import { WiwoMePanel } from "./components/WiwoMePanel";
+import { loadWiwoMeConnection, type WiwoMeConnectionView } from "./lib/api";
 import { CommentDmView } from "./components/CommentDmView";
 import { AutomationsView } from "./components/AutomationsView";
 import { TeamClientsView } from "./components/TeamClientsView";
@@ -801,6 +803,8 @@ export function App({ onSignOut, sessionActor }: {
 
   const [showWiwoTalk, setShowWiwoTalk] = useState(false);
   const [showCommentDm, setShowCommentDm] = useState(false);
+  const [showWiwoMe, setShowWiwoMe] = useState(false);
+  const [wiwoMe, setWiwoMe] = useState<WiwoMeConnectionView | null | undefined>(undefined);
   /**
    * Cuentas que atienden WhatsApp: las marcas con un número configurado o con chats de WhatsApp.
    * Su "red" visible es WhatsApp, conectada o no según el número.
@@ -898,6 +902,13 @@ export function App({ onSignOut, sessionActor }: {
   const canAdmin = !connectionIssue && visibleData.actor.role === "admin";
   // Ocultar o mostrar clientes, números de WhatsApp y WiWO Talk: cualquier admin (principal o asignado).
   const canHideBrands = canAdmin && visibleData.actor.masterAdmin === true;
+  // Estado de la conexión con wiwo.me, solo al abrir Configuración.
+  useEffect(() => {
+    if (view !== "settings" || !canHideBrands) return;
+    let cancelled = false;
+    loadWiwoMeConnection().then((value) => { if (!cancelled) setWiwoMe(value.connection); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [view, canHideBrands]);
   // «En SAC» lo deciden admins y supervisores: los agentes solo ven esas cuentas.
   const canEditSac = canHideBrands || visibleData.actor.role === "supervisor";
   // Supervisor/Admin ven la carga del equipo y pueden filtrar la bandeja por otra persona.
@@ -3099,6 +3110,10 @@ export function App({ onSignOut, sessionActor }: {
                 onOpen: () => setShowWiwoTalk(true),
               } : undefined}
               commentDm={canHideBrands ? { onOpen: () => setShowCommentDm(true) } : undefined}
+              wiwoMe={canHideBrands ? {
+                state: wiwoMe === undefined ? null : wiwoMe === null ? "off" : wiwoMe.lastResult.error ? "problem" : "connected",
+                onOpen: () => setShowWiwoMe(true),
+              } : undefined}
             />
           </div>
         ) : null}
@@ -3110,6 +3125,13 @@ export function App({ onSignOut, sessionActor }: {
       {showCommentDm && canHideBrands ? (
         <CommentDmConnectionsPanel
           onClose={() => setShowCommentDm(false)}
+          onNotify={(tone, title, detail) => setToast({ tone, title, detail: detail ?? "" })}
+        />
+      ) : null}
+      {showWiwoMe && canHideBrands ? (
+        <WiwoMePanel
+          onClose={() => setShowWiwoMe(false)}
+          onChanged={setWiwoMe}
           onNotify={(tone, title, detail) => setToast({ tone, title, detail: detail ?? "" })}
         />
       ) : null}

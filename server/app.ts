@@ -281,6 +281,7 @@ import { WiwoTalkError, type FetchLike } from "./wiwo-talk/client.js";
 import { isWiwoTalkWebhookPath, registerWiwoTalkRoutes } from "./wiwo-talk/routes.js";
 import { CommentDmService } from "./comment-dm/service.js";
 import { PostSuggestionError, suggestPostInstructions } from "./comment-dm/suggest.js";
+import { registerWiwoMeRoutes, WiwoMeLiveReporter } from "./wiwo-me-live.js";
 import { isCommentDmWebhookPath, registerCommentDmRoutes } from "./comment-dm/routes.js";
 import { WiwoTalkService, WiwoTalkServiceError } from "./wiwo-talk/service.js";
 import { WhatsAppLineService } from "./whatsapp/line-service.js";
@@ -319,6 +320,8 @@ export interface BuildAppOptions {
   websiteLookup?: LookupFn;
   /** Pruebas: correo saliente simulado (por defecto SMTP desde config.mail). */
   mailer?: Mailer;
+  /** Pruebas: MCP de wiwo.me simulado; por defecto `fetch`. */
+  wiwoMeFetch?: typeof fetch;
   /** Transcriptor de notas de voz (pruebas); sin él se usa SAC_FLOW_TRANSCRIPTION_URL. */
   transcriber?: Transcriber;
 }
@@ -334,6 +337,7 @@ export interface SacFlowApp extends FastifyInstance {
     commentDm?: CommentDmService;
     /** Correos del plazo prometido por la IA vencido (en pruebas se llama a runOnce). */
     promisedContact?: PromisedContactAlerts;
+    wiwoMeLive?: WiwoMeLiveReporter;
     criticalAlerts?: CriticalAlerts;
     transcription?: TranscriptionRunner;
   };
@@ -4995,6 +4999,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
   app.sacFlow.promisedContact = promisedContact;
   if (!config.demoMode) promisedContact.start();
   app.addHook("onClose", async () => promisedContact.stop());
+
+  // Live de wiwo.me: al cerrar cada día, cuántos mensajes se respondieron y quién respondió (solo
+  // conteos). Sin la llave de Configuración no envía nada, y en modo demo tampoco (datos ficticios).
+  const wiwoMeLive = new WiwoMeLiveReporter({
+    repository,
+    vault: new CredentialVault(config.automation.credentialEncryptionKey),
+    mcpUrl: config.wiwoMeMcpUrl,
+    ...(options.wiwoMeFetch ? { fetch: options.wiwoMeFetch } : {}),
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.wiwoMeLive = wiwoMeLive;
+  registerWiwoMeRoutes(app, { reporter: wiwoMeLive, demoMode: config.demoMode, requireActor: (request) => requestActor(config, request) });
+  if (!config.demoMode) wiwoMeLive.start();
+  app.addHook("onClose", async () => wiwoMeLive.stop());
 
   // Críticos nuevos: correo a supervisores y admins (si hay SMTP), con la regla de la alerta roja.
   const criticalAlerts = new CriticalAlerts({

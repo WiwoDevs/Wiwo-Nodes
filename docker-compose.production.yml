@@ -73,6 +73,7 @@ x-sac-flow-app: &sac-flow-app
     SAC_FLOW_SMTP_URL: "${SAC_FLOW_SMTP_URL:-}"
     SAC_FLOW_MAIL_FROM: "${SAC_FLOW_MAIL_FROM:-}"
     SAC_FLOW_PUBLIC_URL: "${SAC_FLOW_PUBLIC_URL:-}"
+    WIWO_ME_MCP_URL: "${WIWO_ME_MCP_URL:-}"
     # Notas de voz: Whisper en este mismo servidor (servicio `whisper`). Vacío = sin transcribir.
     SAC_FLOW_TRANSCRIPTION_URL: "${SAC_FLOW_TRANSCRIPTION_URL-http://whisper:9000}"
     SAC_FLOW_TRANSCRIPTION_KEY: "${SAC_FLOW_TRANSCRIPTION_KEY:-}"

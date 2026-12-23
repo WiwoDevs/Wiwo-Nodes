@@ -766,6 +766,30 @@ export interface WiwoTalkAgency {
   updatedAt: string;
 }
 
+/**
+ * Conexión con wiwo.me (Live): la llave que un admin pega en Configuración. Cifrada en la base; el
+ * navegador solo ve su final.
+ */
+export interface WiwoMeConnection {
+  /** Llave cifrada (CredentialVault). */
+  encryptedKey: string;
+  keyHint: string;
+  connectedBy: string;
+  connectedAt: string;
+  lastResult: WiwoMeLastResult;
+}
+
+/** Último envío a wiwo.me: solo fechas y conteos. */
+export interface WiwoMeLastResult {
+  checkedAt?: string;
+  /** Último día cerrado con mensajes respondidos, y cuántos fueron. */
+  day?: string;
+  replied?: number;
+  /** Metas de empresa de wiwo.me que recibieron ese día (0 = ninguna vinculada). */
+  goals?: number;
+  error?: "invalid_key" | "unreachable";
+}
+
 export const WIWO_TALK_CONNECTION_STATUSES = ["active", "error", "paused"] as const;
 export type WiwoTalkConnectionStatus = (typeof WIWO_TALK_CONNECTION_STATUSES)[number];
 
@@ -976,6 +1000,8 @@ export interface DataStore {
   whatsappLines?: WhatsAppLine[];
   wiwoTalkConnections?: WiwoTalkConnection[];
   wiwoTalkAgency?: WiwoTalkAgency | null;
+  /** Solo JSON local; en PostgreSQL vive en la tabla `wiwo_me_connection`. */
+  wiwoMeConnection?: WiwoMeConnection | null;
   /** Solo JSON local; en PostgreSQL vive en la tabla `brand_ai_agents`. */
   aiAgents?: BrandAiAgent[];
   /** Solo JSON local; en PostgreSQL vive en la tabla `comment_dm_connections`. */

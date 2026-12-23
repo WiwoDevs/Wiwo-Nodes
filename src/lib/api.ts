@@ -1969,6 +1969,30 @@ export function removeWiwoTalkConnection(id: string): Promise<WiwoTalkConnection
   return sendWiwoTalk(`/${encodeURIComponent(id)}`, "DELETE");
 }
 
+export interface WiwoMeConnectionView {
+  /** Últimos 4 caracteres de la llave guardada. */
+  keyHint: string;
+  connectedBy: string;
+  connectedAt: string;
+  lastResult: { checkedAt?: string; day?: string; replied?: number; goals?: number; error?: "invalid_key" | "unreachable" };
+}
+
+async function wiwoMeRequest(init?: RequestInit): Promise<{ connection: WiwoMeConnectionView | null; demo: boolean }> {
+  const response = await fetch(`${API_BASE}/wiwo-me/connection`, init);
+  if (!response.ok) await throwApiError(response);
+  return (await response.json() as { data: { connection: WiwoMeConnectionView | null; demo: boolean } }).data;
+}
+
+/** Conexión con wiwo.me (Live): estado y último envío, nunca la llave. Solo admins. */
+export const loadWiwoMeConnection = () => wiwoMeRequest();
+
+/** Comprueba la llave con wiwo.me y la guarda cifrada. */
+export const connectWiwoMe = (key: string) =>
+  wiwoMeRequest({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+
+export const disconnectWiwoMe = () =>
+  wiwoMeRequest({ method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
+
 export interface WiwoTalkAgencyView { companyId: string; tokenHint: string; updatedAt: string }
 export interface WiwoTalkAgencyLocation { id: string; name: string; connectionId?: string; connectionLabel?: string }
 
