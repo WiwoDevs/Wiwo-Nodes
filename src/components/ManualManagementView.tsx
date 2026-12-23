@@ -48,6 +48,7 @@ import {
 import { ContentContext } from "./ContentContext";
 import { PostThumbnail, safeThumbnailUrl } from "./PostThumbnail";
 import { ProfileAvatar } from "./ProfileAvatar";
+import { CustomerProfileLink } from "./CustomerProfileLink";
 import { AccountFilter } from "./AccountFilter";
 import { confirmAction } from "../lib/confirm";
 import { lowValueRank } from "../lib/low-value";
@@ -1708,7 +1709,7 @@ export function ManualManagementView({
                           ? selectedPendingComments.length
                             ? `${selectedPendingComments.length} sin responder`
                             : "Publicación al día"
-                          : visibleDetail.customerName}</strong>
+                          : <CustomerProfileLink interaction={visibleDetail}>{visibleDetail.customerName}</CustomerProfileLink>}</strong>
                         <small>{isCommentSurface
                           ? [combined ? detailAccount?.name : null, platformLabel(visibleDetail.platform), sortOrder === "priority" ? "críticos y urgentes primero" : "los más antiguos primero"].filter(Boolean).join(" · ")
                           : [visibleHandle(visibleDetail.customerHandle, visibleDetail.customerName), platformLabel(visibleDetail.platform), combined ? detailAccount?.name : null].filter(Boolean).join(" · ")}</small>
@@ -1827,7 +1828,7 @@ export function ManualManagementView({
                                   aria-label={`${interaction.customerName}${selected ? ", respondiendo" : ""}. ${flagLabel}${owner ? `. A cargo: ${owner}` : ""}`}
                                 >
                                   <span className="manual-inbox-comment__avatar" aria-hidden="true">
-                                    {interaction.customerName.slice(0, 2).toLocaleUpperCase("es-CL")}
+                                    <ProfileAvatar url={interaction.customerAvatarUrl} initials={interaction.customerName.slice(0, 2).toLocaleUpperCase("es-CL")} />
                                   </span>
                                   <span className="manual-inbox-comment__body">
                                     <span className="manual-inbox-comment__topline">
@@ -1972,10 +1973,10 @@ export function ManualManagementView({
                       // junto a quién se responde, y la acción queda ligada a su ID y versión.
                       <div className="manual-inbox-reply-target manual-inbox-reply-target--comment" aria-live="polite">
                         <span className="manual-inbox-reply-target__avatar" aria-hidden="true">
-                          {visibleDetail.customerName.replace(/^@/, "").slice(0, 2).toLocaleUpperCase("es-CL")}
+                          <ProfileAvatar url={visibleDetail.customerAvatarUrl} initials={visibleDetail.customerName.replace(/^@/, "").slice(0, 2).toLocaleUpperCase("es-CL")} />
                         </span>
                         <span className="manual-inbox-reply-target__who">
-                          Respondiendo a <strong>{visibleDetail.customerName}</strong>
+                          Respondiendo a <strong><CustomerProfileLink interaction={visibleDetail}>{visibleDetail.customerName}</CustomerProfileLink></strong>
                         </span>
                         <span className={`manual-inbox-status manual-inbox-status--${visibleDetail.status}`}>
                           {statusLabel(visibleDetail)}

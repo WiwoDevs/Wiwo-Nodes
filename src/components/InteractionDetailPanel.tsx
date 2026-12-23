@@ -34,6 +34,8 @@ import type {
 } from "../types";
 import { interactionKindLabel, platformLabel, SocialPlatformIcon } from "./SocialPlatformIcon";
 import { ContentContext } from "./ContentContext";
+import { CustomerProfileLink } from "./CustomerProfileLink";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { PostThumbnail, safeThumbnailUrl } from "./PostThumbnail";
 import { confirmAction } from "../lib/confirm";
 import { isTypingTarget } from "../lib/shortcuts";
@@ -499,7 +501,16 @@ export function InteractionDetailPanel({
               </div>
               <div>
                 <dt>Usuario</dt>
-                <dd>{detail.customerHandle}</dd>
+                <dd className="case-meta-person">
+                  {detail.customerAvatarUrl ? (
+                    <span className="case-meta-person__avatar" aria-hidden="true">
+                      <ProfileAvatar url={detail.customerAvatarUrl} initials={detail.customerName.slice(0, 2).toLocaleUpperCase("es-CL")} />
+                    </span>
+                  ) : null}
+                  <CustomerProfileLink interaction={detail}>
+                    {/^@?\d+$/.test(detail.customerHandle) ? detail.customerName : detail.customerHandle}
+                  </CustomerProfileLink>
+                </dd>
               </div>
               <div>
                 <dt>Categoría</dt>

@@ -130,6 +130,7 @@ import {
   brandPictureKey,
   downloadPostThumbnail,
   isCacheableThumbnailUrl,
+  contactAvatarKey,
   isDefaultProfilePicture,
   largeProfilePictureUrl,
   registeredPostThumbnail,
@@ -280,6 +281,7 @@ import { CredentialVault } from "./credential-vault.js";
 import { WiwoTalkError, type FetchLike } from "./wiwo-talk/client.js";
 import { isWiwoTalkWebhookPath, registerWiwoTalkRoutes } from "./wiwo-talk/routes.js";
 import { CommentDmService } from "./comment-dm/service.js";
+import { InstagramAvatarSync } from "./instagram-avatars.js";
 import { PostSuggestionError, suggestPostInstructions } from "./comment-dm/suggest.js";
 import { registerWiwoMeRoutes, WiwoMeLiveReporter } from "./wiwo-me-live.js";
 import { isCommentDmWebhookPath, registerCommentDmRoutes } from "./comment-dm/routes.js";
@@ -335,6 +337,8 @@ export interface SacFlowApp extends FastifyInstance {
     siteRefresher?: SiteKnowledgeRefresher;
     /** Respuesta privada a comentarios (en pruebas se llama a runDue). */
     commentDm?: CommentDmService;
+    /** Fotos de perfil de Instagram desde WiWO Talk (en pruebas se llama a runOnce). */
+    instagramAvatars?: InstagramAvatarSync;
     /** Correos del plazo prometido por la IA vencido (en pruebas se llama a runOnce). */
     promisedContact?: PromisedContactAlerts;
     wiwoMeLive?: WiwoMeLiveReporter;
@@ -5505,6 +5509,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
    * clave por persona que entrega `customerAvatarUrl` en los contactos de la bandeja.
    */
   app.get("/api/media/image/:key", serveRegisteredImage);
+
+  // Metricool no trae la foto de quien escribe por Instagram: se toma de WiWO Talk (solo lectura) y
+  // se guarda la copia con la misma clave por persona.
+  const instagramAvatars = new InstagramAvatarSync({
+    repository,
+    connections: () => commentDm.list(),
+    client: (connection) => commentDm.client(connection),
+    store: async ({ accountId, contactKey, brandId }, url) => Boolean(await downloadAndStore(
+      contactAvatarKey(accountId, contactKey), brandId, url, app.log, (data) => !isDefaultProfilePicture(data),
+    )),
+    log: (event, detail) => app.log.info({ event, ...detail }, event),
+  });
+  app.sacFlow.instagramAvatars = instagramAvatars;
+  if (!config.demoMode) instagramAvatars.start();
+  app.addHook("onClose", async () => instagramAvatars.stop());
 
   /**
    * Foto de perfil de la marca: el campo `picture` del catálogo de marcas de Metricool (lectura),
