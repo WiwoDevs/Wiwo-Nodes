@@ -6,7 +6,7 @@
  */
 import type { InteractionContentKind } from "../types";
 
-const LOW_VALUE_KINDS = new Set<InteractionContentKind>(["story_mention", "reaction", "unsupported", "unavailable"]);
+const LOW_VALUE_KINDS = new Set<InteractionContentKind>(["story_mention", "reaction", "unsupported", "unavailable", "deleted"]);
 
 export function isLowValueContent(item: { contentContext?: { kind?: InteractionContentKind } }): boolean {
   const kind = item.contentContext?.kind;
