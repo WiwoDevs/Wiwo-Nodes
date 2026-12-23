@@ -119,6 +119,23 @@ describe("foto de Instagram desde WiWO Talk", () => {
     expect(matchByName(people[0]!, [{ contactId: "1", names: ["eli.ficticia"] }, { contactId: "2", names: ["eli.ficticia"] }])).toBeUndefined();
   });
 
+  it("sin texto (mención en historia, adjunto) vale la hora casi exacta y una sola persona posible", () => {
+    const mention = (name: string) => dm(name, { text: "Mención en una historia", metricoolRef: { actorId: name, conversationId: name, contentContext: { kind: "story_mention" } } as never });
+    const one = recentInstagramPeople([mention("gabi.ficticia")], NOW);
+    const at = Date.parse("2026-12-23T12:00:03.000Z");
+    const empty = (contactId: string, extra = {}) => ({ contactId, body: "", at, ...extra });
+    expect([...matchByMessages(one, [empty("1")]).values()]).toEqual(["1"]);
+    expect(matchByMessages(one, [empty("1", { at: at + 30_000 })]).size).toBe(0);
+    expect(matchByMessages(one, [empty("1", { outbound: true })]).size).toBe(0);
+    expect(matchByMessages(one, [empty("1"), empty("2")]).size).toBe(0);
+    expect(matchByMessages(recentInstagramPeople([mention("uno.f"), mention("dos.f")], NOW), [empty("1")]).size).toBe(0);
+    // El mensaje de esa hora es de otra persona, con su texto: no se toma.
+    expect([...matchByMessages(recentInstagramPeople([mention("uno.f"), dm("dos.f")], NOW), [empty("2", { body: "¿Tienen talla 40?" })]).keys()])
+      .toHaveLength(1);
+    // Un texto normal nunca se reconoce solo por la hora.
+    expect(matchByMessages(recentInstagramPeople([dm("hugo.f")], NOW), [empty("1")]).size).toBe(0);
+  });
+
   it("solo busca a quien escribió por DM en los últimos 7 días", () => {
     expect(recentInstagramPeople([
       dm("viejo", { createdAt: "2026-12-01T12:00:00.000Z" }),
@@ -145,11 +162,11 @@ describe("foto de Instagram desde WiWO Talk", () => {
     const client = new WiwoTalkClient("token-ficticio", (async (url: string) => {
       urls.push(new URL(url));
       return new Response(JSON.stringify(urls.length === 1
-        ? { messages: [{ contactId: "c1", body: "Hola", dateAdded: "2026-12-23T12:00:30.000Z" }, { contactId: "c1" }], nextCursor: "n2" }
+        ? { messages: [{ contactId: "c1", body: "Hola", dateAdded: "2026-12-23T12:00:30.000Z" }, { contactId: "c1", dateAdded: "2026-12-23T12:00:30.000Z", direction: "outbound" }, { body: "x" }], nextCursor: "n2" }
         : { messages: [{ contactId: "c2", body: "Precio", dateAdded: "2026-12-23T12:00:30.000Z" }], nextCursor: null }));
     }) as never);
     expect(await client.recentInstagramMessages("LOC", "2026-12-16T00:00:00.000Z")).toEqual([
-      { contactId: "c1", body: "Hola", at: AT }, { contactId: "c2", body: "Precio", at: AT },
+      { contactId: "c1", body: "Hola", at: AT }, { contactId: "c1", body: "", at: AT, outbound: true }, { contactId: "c2", body: "Precio", at: AT },
     ]);
     expect(urls.map((url) => [url.pathname, url.searchParams.get("channel"), url.searchParams.get("cursor")])).toEqual([
       ["/conversations/messages/export", "Instagram", null], ["/conversations/messages/export", "Instagram", "n2"],
