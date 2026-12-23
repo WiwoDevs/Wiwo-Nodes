@@ -33,6 +33,7 @@ import {
 } from "../lib/api";
 import { confirmAction } from "../lib/confirm";
 import { BusyOrb } from "./ThinkingOrb";
+import { keywordsProblem, parseKeywords } from "../lib/automation-keywords";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { AgentBrandPicker, PillToggle, initialsOf, type AgentBrandOption } from "./AgentBrandPicker";
 
@@ -46,7 +47,6 @@ const NETWORK: Record<AiAgentChannel, { label: string; Icon: typeof InstagramLog
   whatsapp: { label: "WhatsApp", Icon: WhatsappLogo },
 };
 const SURFACE_LABEL = { dm: "Mensajes directos", comment: "Comentarios · respuesta privada" } as const;
-const list = (value: string) => [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
 
 function relative(value?: string): string {
   if (!value) return "Nunca";
@@ -137,7 +137,7 @@ export function AutomationsView({ onToast }: { onToast: (toast: Toast) => void; 
     if (!draft) return;
     const brand = brandById.get(draft.brandId);
     if (!brand) return;
-    const clean: BrandAutomation = { ...draft, name: draft.name.trim(), keywords: list(keywordsText) };
+    const clean: BrandAutomation = { ...draft, name: draft.name.trim(), keywords: parseKeywords(keywordsText) };
     const next = draft.isNew ? [...brand.automations, clean] : brand.automations.map((item) => (item.id === draft.id ? clean : item));
     if (await persist(brand.brandId, next, draft.isNew ? "Automatización creada" : "Automatización guardada")) setDraft(null);
   }
@@ -179,6 +179,7 @@ export function AutomationsView({ onToast }: { onToast: (toast: Toast) => void; 
   const draftProblem = !draft ? null
     : !draft.name.trim() ? "Ponle un nombre."
       : !draft.channels.length ? "Elige al menos una red."
+        : keywordsProblem(parseKeywords(keywordsText)) ? keywordsProblem(parseKeywords(keywordsText))
         : draft.action === "ai" ? (!draft.instruction.trim() ? "Escribe la instrucción para la IA." : draft.active && !aiAvailable ? "La IA no está disponible para esta marca: usa un texto fijo o déjala en pausa." : null)
           : !draft.text.trim() ? "Escribe el texto que se envía." : null;
 
@@ -262,8 +263,8 @@ export function AutomationsView({ onToast }: { onToast: (toast: Toast) => void; 
             </p>
           ) : null}
           <label className="cdm-field">
-            <span>Si el mensaje dice <small>(palabras clave separadas por comas; vacío = cualquier mensaje)</small></span>
-            <input value={keywordsText} placeholder="pedido, no llegó, despacho, seguimiento" onChange={(event) => setKeywordsText(event.target.value)} />
+            <span>Si el mensaje dice <small>(palabras o frases cortas, separadas por comas o una por línea; vacío = cualquier mensaje)</small></span>
+            <textarea rows={2} value={keywordsText} placeholder="pedido, no llegó, despacho, seguimiento" onChange={(event) => setKeywordsText(event.target.value)} />
           </label>
           <div className="cdm-field">
             <span>Qué hace</span>
