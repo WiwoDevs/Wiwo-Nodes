@@ -116,20 +116,61 @@ export function postPriorityRank(summary: { criticalPendingCount?: number; highP
   return 1;
 }
 
+type PostComment = Pick<Interaction, "id" | "contactKey" | "customerHandle" | "receivedAt" | "noise" | "critical" | "priority">;
+
+/** Comentarios abiertos de una persona en una publicación. */
+export interface PostCommentPerson<T> {
+  key: string;
+  /** Del más antiguo al más reciente: se leen como los escribió. */
+  comments: T[];
+  /** Cuántos tienen palabra de alerta (sin contar el posible spam). */
+  criticalCount: number;
+}
+
+const isCriticalComment = (comment: PostComment) => Boolean(comment.critical && !comment.noise);
+
 /**
- * Cola de comentarios de una publicación: lo de siempre es del más antiguo al más reciente (plazo);
- * con el orden «Prioridad», crítico, urgente y alta primero, y dentro de cada nivel el más antiguo.
- * El posible spam queda al final en cualquier orden.
+ * Comentarios de una publicación separados por persona (pedido del usuario, diciembre 2026: «hay
+ * que buscar entre muchos comentarios el crítico»). Quien tiene un crítico va siempre primero, en
+ * cualquier orden; con «Prioridad» siguen urgente y alta; después, quien espera hace más tiempo.
+ * Quien solo tiene posible spam queda al final.
  */
-export function sortPostComments<T extends Pick<Interaction, "id" | "receivedAt" | "noise" | "critical" | "priority">>(
-  comments: T[],
-  order: ChatSortOrder,
-): T[] {
-  return [...comments].sort((left, right) =>
-    Number(Boolean(left.noise)) - Number(Boolean(right.noise))
-    || (order === "priority" ? interactionPriorityRank(right) - interactionPriorityRank(left) : 0)
-    || time(left.receivedAt) - time(right.receivedAt)
-    || left.id.localeCompare(right.id));
+export function groupPostCommentsByPerson<T extends PostComment>(comments: T[], order: ChatSortOrder): Array<PostCommentPerson<T>> {
+  const people = new Map<string, T[]>();
+  for (const comment of comments) {
+    const key = comment.contactKey || comment.customerHandle || comment.id;
+    people.set(key, [...(people.get(key) ?? []), comment]);
+  }
+  return [...people].map(([key, items]) => {
+    const sorted = items.sort((left, right) => time(left.receivedAt) - time(right.receivedAt) || left.id.localeCompare(right.id));
+    const useful = sorted.filter((comment) => !comment.noise);
+    return {
+      key,
+      comments: sorted,
+      criticalCount: sorted.filter(isCriticalComment).length,
+      onlyNoise: useful.length === 0,
+      rank: Math.max(0, ...useful.map(interactionPriorityRank)),
+      since: time((useful[0] ?? sorted[0]!).receivedAt),
+    };
+  }).sort((left, right) =>
+    Number(left.onlyNoise) - Number(right.onlyNoise)
+    || Number(right.criticalCount > 0) - Number(left.criticalCount > 0)
+    || (order === "priority" ? right.rank - left.rank : 0)
+    || left.since - right.since
+    || left.key.localeCompare(right.key))
+    .map(({ key, comments: items, criticalCount }) => ({ key, comments: items, criticalCount }));
+}
+
+/** Comentario que se abre al entrar a una publicación: el crítico si hay; si no, el primero de la cola. */
+export function firstPostComment<T extends PostComment>(comments: T[], order: ChatSortOrder): T | undefined {
+  const person = groupPostCommentsByPerson(comments, order)[0];
+  if (!person) return undefined;
+  const useful = person.comments.filter((comment) => !comment.noise);
+  if (order === "priority" && useful.length) {
+    const top = Math.max(...useful.map(interactionPriorityRank));
+    return useful.find((comment) => interactionPriorityRank(comment) === top);
+  }
+  return useful.find(isCriticalComment) ?? useful[0] ?? person.comments[0];
 }
 
 /** Lo que va al final en cualquier orden: poco valor y spam marcado. */

@@ -52,7 +52,7 @@ import { CustomerProfileLink } from "./CustomerProfileLink";
 import { AccountFilter } from "./AccountFilter";
 import { confirmAction } from "../lib/confirm";
 import { lowValueRank } from "../lib/low-value";
-import { activeChatFilterCount, postPriorityRank, readChatFilters, saveChatFilters, sortChatEntries, sortPostComments, type ChatFilters } from "../lib/chat-filters";
+import { activeChatFilterCount, postPriorityRank, readChatFilters, saveChatFilters, sortChatEntries, groupPostCommentsByPerson, type ChatFilters } from "../lib/chat-filters";
 import { ChatFiltersMenu } from "./ChatFiltersMenu";
 import { ThinkingOrb, BusyOrb } from "./ThinkingOrb";
 import { EmojiPicker } from "./EmojiPicker";
@@ -926,16 +926,30 @@ export function ManualManagementView({
     ?? selectedListInteraction?.postContext
     ?? selectedEntry?.postSummary?.postContext
     ?? selectedEntry?.target.postContext;
-  const selectedPendingComments = useMemo(() => {
+  const selectedCommentPeople = useMemo(() => {
     if (!isCommentSurface || !selectedEntry) return [];
     const source = selectedEntry.postKey
       && postCommentsPostKey === selectedEntry.postKey
       ? postComments
       : selectedEntry.items;
-    // Del más antiguo al más reciente (o crítico, urgente y alta primero con el orden «Prioridad»,
-    // las mismas reglas que Mensajes directos); el posible spam al final.
-    return sortPostComments(source.filter(isOpenInboundComment), sortOrder);
+    // Separados por persona: quien tiene un crítico primero; el posible spam al final.
+    return groupPostCommentsByPerson(source.filter(isOpenInboundComment), sortOrder);
   }, [isCommentSurface, postComments, postCommentsPostKey, selectedEntry, sortOrder]);
+  const selectedPendingComments = useMemo(() => selectedCommentPeople.flatMap((person) => person.comments), [selectedCommentPeople]);
+  // El comentario que se responde queda a la vista: al llegar desde un crítico (alerta, Inicio o
+  // Bandeja) o al abrir la publicación no hay que buscarlo entre los demás.
+  const commentListRef = useRef<HTMLOListElement>(null);
+  const openCommentShown = isCommentSurface && selectedPendingComments.some((comment) => comment.id === visibleDetail?.id);
+  useLayoutEffect(() => {
+    if (openCommentShown) commentListRef.current?.querySelector<HTMLElement>("button.is-selected")?.scrollIntoView({ block: "nearest" });
+  }, [openCommentShown, visibleDetail?.id]);
+  // La red recordada en Filtros no debe esconder el mensaje que se acaba de abrir.
+  useEffect(() => {
+    if (detail && scopeIds.has(detail.accountId) && allowedKinds.includes(detail.kind)
+      && activeTab.platform && activeTab.platform !== detail.platform) setActiveSurfaceId("all");
+    // Solo al abrir otro mensaje: elegir una red después sigue filtrando.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail?.id]);
   const selectedPermalink = safeHttpsUrl(selectedContext?.permalink);
   const selectedPostThumbnail = safeThumbnailUrl(selectedContext?.thumbnailUrl);
   const selectedNoiseCount = selectedPendingComments.filter((comment) => comment.noise).length;
@@ -1707,11 +1721,11 @@ export function ManualManagementView({
                       <div>
                         <strong aria-live={isCommentSurface ? "polite" : undefined}>{isCommentSurface
                           ? selectedPendingComments.length
-                            ? `${selectedPendingComments.length} sin responder`
+                            ? `${selectedPendingComments.length} sin responder · ${countLabel(selectedCommentPeople.length, "persona", "personas")}`
                             : "Publicación al día"
                           : <CustomerProfileLink interaction={visibleDetail}>{visibleDetail.customerName}</CustomerProfileLink>}</strong>
                         <small>{isCommentSurface
-                          ? [combined ? detailAccount?.name : null, platformLabel(visibleDetail.platform), sortOrder === "priority" ? "críticos y urgentes primero" : "los más antiguos primero"].filter(Boolean).join(" · ")
+                          ? [combined ? detailAccount?.name : null, platformLabel(visibleDetail.platform), selectedCommentPeople.some((person) => person.criticalCount) || sortOrder === "priority" ? "críticos primero" : "los más antiguos primero"].filter(Boolean).join(" · ")
                           : [visibleHandle(visibleDetail.customerHandle, visibleDetail.customerName), platformLabel(visibleDetail.platform), combined ? detailAccount?.name : null].filter(Boolean).join(" · ")}</small>
                       </div>
                     </div>
@@ -1794,14 +1808,28 @@ export function ManualManagementView({
                   {isCommentSurface && selectedEntry ? (
                     <section className="manual-inbox-exact-comments" aria-label="Comentarios sin responder de la publicación">
                       {selectedPendingComments.length ? (
-                        <ol aria-label="Comentarios sin responder, del más antiguo al más reciente">
-                          {selectedPendingComments.map((interaction) => {
-                            const selected = interaction.id === visibleDetail.id;
-                            const handle = interaction.customerHandle.replace(/^@/, "");
+                        <ol ref={commentListRef} aria-label="Comentarios sin responder, por persona">
+                          {selectedCommentPeople.map((person) => {
+                            const author = person.comments[0]!;
+                            const handle = author.customerHandle.replace(/^@/, "");
                             // El usuario solo se repite si dice algo distinto del nombre (no un ID numérico).
                             const showHandle = Boolean(handle)
                               && !/^\d+$/.test(handle)
-                              && handle.toLocaleLowerCase("es-CL") !== interaction.customerName.replace(/^@/, "").toLocaleLowerCase("es-CL");
+                              && handle.toLocaleLowerCase("es-CL") !== author.customerName.replace(/^@/, "").toLocaleLowerCase("es-CL");
+                            const active = person.comments.some((comment) => comment.id === visibleDetail.id);
+                            return (
+                              <li key={person.key} className={`manual-inbox-person${active ? " is-active" : ""}${person.criticalCount ? " is-critical" : ""}`}>
+                                <div className="manual-inbox-person__header">
+                                  <span className="manual-inbox-comment__avatar" aria-hidden="true">
+                                    <ProfileAvatar url={author.customerAvatarUrl} initials={author.customerName.slice(0, 2).toLocaleUpperCase("es-CL")} />
+                                  </span>
+                                  <strong>{author.customerName}</strong>
+                                  {showHandle ? <small className="manual-inbox-comment__handle">@{handle}</small> : null}
+                                  {person.comments.length > 1 ? <small className="manual-inbox-person__count">{person.comments.length} comentarios</small> : null}
+                                </div>
+                                <ol aria-label={`Comentarios de ${author.customerName}`}>
+                          {person.comments.map((interaction) => {
+                            const selected = interaction.id === visibleDetail.id;
                             const owner = interaction.assignedTo
                               ? interaction.assignedTo.userId === currentUserId ? "Tú" : interaction.assignedTo.displayName
                               : undefined;
@@ -1827,13 +1855,8 @@ export function ManualManagementView({
                                   aria-current={selected ? "true" : undefined}
                                   aria-label={`${interaction.customerName}${selected ? ", respondiendo" : ""}. ${flagLabel}${owner ? `. A cargo: ${owner}` : ""}`}
                                 >
-                                  <span className="manual-inbox-comment__avatar" aria-hidden="true">
-                                    <ProfileAvatar url={interaction.customerAvatarUrl} initials={interaction.customerName.slice(0, 2).toLocaleUpperCase("es-CL")} />
-                                  </span>
                                   <span className="manual-inbox-comment__body">
                                     <span className="manual-inbox-comment__topline">
-                                      <strong>{interaction.customerName}</strong>
-                                      {showHandle ? <small className="manual-inbox-comment__handle">@{handle}</small> : null}
                                       <span className="manual-inbox-comment__marks">
                                         {flagged ? (
                                           <span className="manual-inbox-comment__flag" title={flagLabel} aria-hidden="true">
@@ -1860,6 +1883,10 @@ export function ManualManagementView({
                                     ) : null}
                                   </span>
                                 </button>
+                              </li>
+                            );
+                          })}
+                                </ol>
                               </li>
                             );
                           })}
