@@ -4057,7 +4057,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<SacFlowAp
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const offset = (page - 1) * pageSize;
     return {
-      data: exactComments.slice(offset, offset + pageSize).map((item) => publicInboxInteraction(item, noise.get(item.id))),
+      // `contactKey` separa los comentarios por persona, con la misma identidad que la bandeja.
+      data: exactComments.slice(offset, offset + pageSize).map((item) => ({
+        ...publicInboxInteraction(item, noise.get(item.id)),
+        contactKey: contactKeyFor(item),
+      })),
       pagination: { page, pageSize, total, totalPages },
       meta: {
         ...apiMeta(config),

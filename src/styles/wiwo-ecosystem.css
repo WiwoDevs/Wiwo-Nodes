@@ -5514,3 +5514,16 @@ input[type="search"]::-ms-clear { display: none; }
 .case-meta-person .customer-profile-link { min-width: 0; overflow-wrap: anywhere; }
 .case-meta-person__avatar { flex: none; width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: var(--neo-hover); font-size: 9.5px; }
 .manual-inbox-comment__avatar, .manual-inbox-reply-target__avatar { overflow: hidden; }
+
+/* Comentarios separados por persona (diciembre 2026): una tarjeta por quien comenta, con sus
+   comentarios adentro; la de quien se responde lleva el borde azul y la crítica, el rojo. */
+.manual-inbox-view .manual-inbox-person { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--neo-border); border-radius: 14px; background: var(--neo-card); }
+.manual-inbox-view .manual-inbox-person.is-critical { border-left: 3px solid var(--rose); }
+.manual-inbox-person__header { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.manual-inbox-person__header strong { overflow: hidden; color: var(--neo-fg); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.manual-inbox-person__count { flex: none; margin-left: auto; color: var(--neo-muted-fg); font-size: 11.5px; }
+.manual-inbox-view .manual-inbox-person .manual-inbox-comment__avatar { flex: none; width: 30px; height: 30px; font-size: 11px; }
+.manual-inbox-view .manual-inbox-person.is-active .manual-inbox-comment__avatar { box-shadow: 0 0 0 2px var(--neo-blue); }
+.manual-inbox-person > ol { display: grid; gap: 8px; margin: 0; padding: 0 0 0 38px; list-style: none; }
+.manual-inbox-view .manual-inbox-person > ol > li > button:not(.comment-actions__trigger) { grid-template-columns: minmax(0, 1fr); scroll-margin: 52px 0 12px; }
+@media (max-width: 640px) { .manual-inbox-person > ol { padding-left: 0; } }

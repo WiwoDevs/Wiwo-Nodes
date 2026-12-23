@@ -791,7 +791,7 @@ function mapInboxContacts(contacts: ApiInboxContact[], brands: ApiBrand[]): Inte
       ...(replyTarget?.theme ? { theme: replyTarget.theme } : {}),
       // Crítico si la persona tiene cualquier crítico abierto, aunque no sea el caso a responder.
       ...(contact.critical
-        ? { critical: true, criticalReason: contact.critical.reason }
+        ? { critical: true, criticalReason: contact.critical.reason, criticalCase: { id: contact.critical.id, kind: contact.critical.type } }
         : replyTarget?.critical ? { critical: true, ...(replyTarget.criticalReason ? { criticalReason: replyTarget.criticalReason } : {}) } : {}),
       ...(replyTarget?.respondedBy ? { respondedBy: replyTarget.respondedBy } : {}),
       ...(replyTarget?.aiPromise ? { aiPromise: replyTarget.aiPromise } : {}),

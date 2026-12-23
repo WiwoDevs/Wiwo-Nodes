@@ -317,6 +317,8 @@ export interface Interaction {
   contactKey?: string;
   /** Publicación de un comentario (la misma clave que usa Comentarios). */
   postKey?: string;
+  /** Fila de la bandeja: el mensaje crítico abierto de la persona, que puede no ser el caso a responder. */
+  criticalCase?: { id: string; kind: InteractionKind };
   accountId: string;
   /** Marca (cliente), para la foto de la cuenta. */
   brandId?: string;

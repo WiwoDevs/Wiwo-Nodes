@@ -991,6 +991,7 @@ Respuesta: `{ data: InboxPost[], pagination, meta: { ordering: "newest_first", p
 Devuelve los comentarios exactos de una publicación autorizada. Acepta `pendingOnly` (por defecto `true`), `page` y `pageSize`.
 
 - Con `pendingOnly=true`, incluye solo comentarios inbound en `new`, `pending`, `drafted` o `escalated`, ordenados del más antiguo al más reciente para priorizar SLA.
+- Cada comentario trae `contactKey` (la misma persona que en la bandeja); la web los separa por persona con ella.
 - Con `pendingOnly=false`, devuelve el contexto completo disponible de la publicación.
 - Cada elemento es un `PublicInboxInteraction`; la respuesta nunca expone `metricoolRef`, actor IDs ni recipient IDs.
 - Las acciones posteriores usan `data[i].id` y `data[i].version`, nunca `postKey`.

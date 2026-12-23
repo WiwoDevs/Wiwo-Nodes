@@ -9,7 +9,8 @@ import {
   parseChatFilters,
   postPriorityRank,
   sortChatEntries,
-  sortPostComments,
+  firstPostComment,
+  groupPostCommentsByPerson,
   type SortableChatEntry,
 } from "../../src/lib/chat-filters.js";
 import type { Interaction } from "../../src/types.js";
@@ -130,7 +131,26 @@ describe("filtros de la lista de chats", () => {
       row("spam", { kind: "comment", receivedAt: hoursAgo(10), critical: true, noise: { kind: "spam", label: "Spam", origen: "reglas" } as never }),
       row("critico", { kind: "comment", receivedAt: hoursAgo(1), critical: true, priority: "urgent" }),
     ];
-    expect(sortPostComments(comments, "recent").map((item) => item.id)).toEqual(["antiguo", "alta", "critico", "spam"]);
-    expect(sortPostComments(comments, "priority").map((item) => item.id)).toEqual(["critico", "alta", "antiguo", "spam"]);
+    const ids = (order: "recent" | "priority") => groupPostCommentsByPerson(comments, order).flatMap((person) => person.comments.map((item) => item.id));
+    expect(ids("recent")).toEqual(["critico", "antiguo", "alta", "spam"]);
+    expect(ids("priority")).toEqual(["critico", "alta", "antiguo", "spam"]);
+    expect(firstPostComment(comments, "recent")?.id).toBe("critico");
+  });
+
+  it("separa los comentarios por persona y abre el crítico aunque la persona tenga otros antes", () => {
+    const comments = [
+      row("a1", { kind: "comment", contactKey: "ana", receivedAt: hoursAgo(9) }),
+      row("b1", { kind: "comment", contactKey: "beto", receivedAt: hoursAgo(5) }),
+      row("a2", { kind: "comment", contactKey: "ana", receivedAt: hoursAgo(2) }),
+      row("b2", { kind: "comment", contactKey: "beto", receivedAt: hoursAgo(1), critical: true, priority: "urgent" }),
+    ];
+    const people = groupPostCommentsByPerson(comments, "recent");
+    expect(people.map((person) => [person.key, person.criticalCount, person.comments.map((item) => item.id)])).toEqual([
+      ["beto", 1, ["b1", "b2"]],
+      ["ana", 0, ["a1", "a2"]],
+    ]);
+    expect(firstPostComment(comments, "recent")?.id).toBe("b2");
+    expect(firstPostComment(comments.filter((item) => item.contactKey === "ana"), "recent")?.id).toBe("a1");
+    expect(firstPostComment([], "recent")).toBeUndefined();
   });
 });

@@ -46,7 +46,7 @@ import { NotificationsMenu } from "./components/NotificationsMenu";
 import { CriticalAlert } from "./components/CriticalAlert";
 import { LiveDashboardView } from "./components/LiveDashboardView";
 import { buildNotifications } from "./lib/notifications";
-import { readChatFilters, sortPostComments } from "./lib/chat-filters";
+import { firstPostComment, readChatFilters } from "./lib/chat-filters";
 import { SettingsView } from "./components/SettingsView";
 import { UsersRolesView } from "./components/UsersRolesView";
 import { can, type Permission } from "./lib/permissions";
@@ -1246,8 +1246,8 @@ export function App({ onSignOut, sessionActor }: {
 
         const activeInteractionId = selectedInteractionIdRef.current;
         const activeStillPending = comments.some((comment) => comment.id === activeInteractionId);
-        // El primero de la cola según el orden elegido en Filtros (con «Prioridad», el crítico).
-        const first = sortPostComments(comments, readChatFilters("manual-comments").sort)[0];
+        // El crítico si hay; si no, el primero de la cola según el orden elegido en Filtros.
+        const first = firstPostComment(comments, readChatFilters("manual-comments").sort);
         if (!manualDraftDirty && !activeStillPending && first) {
           void openInteractionDetail(first, "embedded");
         }
@@ -2864,7 +2864,10 @@ export function App({ onSignOut, sessionActor }: {
               onProcessProtocol={() => processSacProtocol()}
               onExport={exportExcel}
               onOpenInteraction={openInteractionDetail}
-              onReplyInChat={(interaction) => { void openInteractionInChat(interaction); }}
+              onReplyInChat={(interaction) => {
+                // Una fila crítica lleva al mensaje crítico, no al caso más antiguo de la persona.
+                void openInteractionInChat(interaction.criticalCase ? { ...interaction, ...interaction.criticalCase } : interaction);
+              }}
               onSendAutomaticResponse={createDraft}
               onSendAutomaticResponses={createDrafts}
               onResolveInteraction={(interaction) => { void resolveInteraction(interaction, "answered"); }}
