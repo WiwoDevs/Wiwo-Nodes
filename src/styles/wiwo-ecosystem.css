@@ -5504,3 +5504,13 @@ input[type="search"]::-ms-clear { display: none; }
   cursor: pointer;
 }
 .manual-inbox-recommendation .ai-suggestion__ask button:disabled { color: var(--neo-muted-fg); cursor: not-allowed; }
+
+/* Enlace al perfil de quien escribe y su foto en el caso (pedido del usuario, diciembre 2026). */
+.customer-profile-link { color: inherit; text-decoration: none; }
+.customer-profile-link > svg { margin-left: 5px; color: var(--neo-muted-fg); vertical-align: -1px; }
+.customer-profile-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.customer-profile-link:focus-visible { border-radius: 4px; outline: 3px solid var(--neo-blue); outline-offset: 2px; }
+.case-meta-person { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.case-meta-person .customer-profile-link { min-width: 0; overflow-wrap: anywhere; }
+.case-meta-person__avatar { flex: none; width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: var(--neo-hover); font-size: 9.5px; }
+.manual-inbox-comment__avatar, .manual-inbox-reply-target__avatar { overflow: hidden; }

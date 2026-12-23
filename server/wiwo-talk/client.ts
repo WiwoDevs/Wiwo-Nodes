@@ -35,6 +35,15 @@ export interface WiwoTalkConversation {
   unreadCount?: number;
 }
 
+/** Contacto con lo justo para reconocer a la persona y su foto de perfil. */
+export interface WiwoTalkPhotoContact {
+  contactId: string;
+  names: string[];
+  photoUrl?: string;
+  lastMessageBody?: string;
+  lastMessageDate?: number;
+}
+
 export interface WiwoTalkMessage {
   id: string;
   conversationId?: string;
@@ -81,6 +90,21 @@ function toConversation(raw: Record<string, unknown>): WiwoTalkConversation | un
     ...(asString(raw.lastMessageType) ? { lastMessageType: asString(raw.lastMessageType) } : {}),
     ...(lastMessageDate !== undefined ? { lastMessageDate } : {}),
     ...(typeof raw.unreadCount === "number" ? { unreadCount: raw.unreadCount } : {}),
+  };
+}
+
+function toPhotoContact(raw: Record<string, unknown>, id: unknown): WiwoTalkPhotoContact | undefined {
+  const contactId = asString(id);
+  if (!contactId) return undefined;
+  const joined = [asString(raw.firstName), asString(raw.lastName)].filter(Boolean).join(" ");
+  const names = [raw.contactName, raw.fullName, raw.name, joined].map(asString).filter((name): name is string => Boolean(name));
+  const lastMessageDate = asEpochMs(raw.lastMessageDate);
+  return {
+    contactId,
+    names: [...new Set(names)],
+    ...(asString(raw.profilePhoto) ? { photoUrl: asString(raw.profilePhoto) } : {}),
+    ...(asString(raw.lastMessageBody) ? { lastMessageBody: asString(raw.lastMessageBody) } : {}),
+    ...(lastMessageDate !== undefined ? { lastMessageDate } : {}),
   };
 }
 
@@ -207,6 +231,34 @@ export class WiwoTalkClient {
     return (payload.conversations ?? [])
       .map((item) => (item && typeof item === "object" ? toConversation(item as Record<string, unknown>) : undefined))
       .filter((item): item is WiwoTalkConversation => Boolean(item));
+  }
+
+  /** Contactos de las conversaciones más recientes, con su foto (permiso `conversations.readonly`). */
+  async recentPhotoContacts(locationId: string): Promise<WiwoTalkPhotoContact[]> {
+    const payload = await this.request<{ conversations?: unknown[] }>("GET", "/conversations/search", {
+      version: VERSION_CONVERSATIONS,
+      query: { locationId, limit: 100, sort: "desc", sortBy: "last_message_date" },
+    });
+    return (payload.conversations ?? [])
+      .map((item) => (item && typeof item === "object" ? toPhotoContact(item as Record<string, unknown>, (item as Record<string, unknown>).contactId) : undefined))
+      .filter((item): item is WiwoTalkPhotoContact => Boolean(item));
+  }
+
+  /**
+   * Contactos que calzan exacto con un nombre, con su foto (permiso `contacts.readonly`). La lista
+   * puede venir sin foto: en ese caso se lee el contacto.
+   */
+  async findPhotoContacts(locationId: string, name: string): Promise<WiwoTalkPhotoContact[]> {
+    const payload = await this.request<{ contacts?: unknown[] }>("GET", "/contacts/", { query: { locationId, query: name, limit: 10 } });
+    const wanted = name.toLowerCase();
+    const found = (payload.contacts ?? [])
+      .map((item) => (item && typeof item === "object" ? toPhotoContact(item as Record<string, unknown>, (item as Record<string, unknown>).id) : undefined))
+      .filter((item): item is WiwoTalkPhotoContact => Boolean(item))
+      .filter((item) => item.names.some((value) => value.replace(/^@/, "").toLowerCase() === wanted));
+    if (found.length !== 1 || found[0]!.photoUrl) return found;
+    const detail = await this.request<{ contact?: Record<string, unknown> }>("GET", `/contacts/${encodeURIComponent(found[0]!.contactId)}`);
+    const full = detail.contact ? toPhotoContact(detail.contact, detail.contact.id) : undefined;
+    return [full?.photoUrl ? { ...found[0]!, photoUrl: full.photoUrl } : found[0]!];
   }
 
   /** Mensajes de WhatsApp de una conversación, del más nuevo al más antiguo. */

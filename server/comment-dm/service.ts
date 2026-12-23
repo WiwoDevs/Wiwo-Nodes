@@ -237,7 +237,8 @@ export class CommentDmService {
     return { token, webhookSecret };
   }
 
-  private client(connection: CommentDmConnection): WiwoTalkClient {
+  /** También la usa la foto de perfil de Instagram (server/instagram-avatars.ts), solo lectura. */
+  client(connection: CommentDmConnection): WiwoTalkClient {
     return new WiwoTalkClient(this.secretsOf(connection).token, this.options.fetchImpl);
   }
 

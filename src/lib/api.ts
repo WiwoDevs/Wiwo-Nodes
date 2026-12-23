@@ -122,6 +122,7 @@ type ApiInteraction = {
   direction: "inbound" | "outbound";
   customerName: string;
   customerHandle: string;
+  customerAvatarUrl?: string;
   text: string;
   category: string;
   sentiment: "positive" | "neutral" | "negative";
@@ -830,6 +831,7 @@ function mapRawInteractions(interactions: ApiInteraction[], brandName: string): 
     brandInitials: initials(interaction.brandName ?? brandName),
     customerName: interaction.customerName,
     customerHandle: interaction.customerHandle,
+    ...(interaction.customerAvatarUrl ? { customerAvatarUrl: interaction.customerAvatarUrl } : {}),
     platform: interaction.channel,
     kind: interaction.type,
     direction: interaction.direction,
@@ -880,6 +882,7 @@ function mapInteractionDetail(
     brandInitials: initials(brandName),
     customerName: interaction.customerName,
     customerHandle: interaction.customerHandle,
+    ...(interaction.customerAvatarUrl ? { customerAvatarUrl: interaction.customerAvatarUrl } : {}),
     platform: interaction.channel,
     kind: interaction.type,
     direction: interaction.direction,

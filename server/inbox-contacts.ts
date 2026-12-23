@@ -1,7 +1,7 @@
 import { voiceTranscriptOf } from "./voice-transcript.js";
 import { createHash } from "node:crypto";
 import { conversationKey } from "./sac-automation.js";
-import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registerPostThumbnail } from "./post-thumbnails.js";
+import { contactAvatarKey, isCacheableThumbnailUrl, postThumbnailKey, registeredPostThumbnail, registerPostThumbnail } from "./post-thumbnails.js";
 import { PROMISE_OPEN_STATUSES } from "./promised-contact.js";
 import { arrivedAfterHours } from "./business-hours.js";
 import { detectNoise, type NoiseSignal } from "./noise-detection.js";
@@ -43,6 +43,8 @@ export interface PublicPostContext {
 export type PublicInboxInteraction = Omit<Interaction, "metricoolRef" | "audit" | "internalNotes"> & {
   contentContext: InteractionContentContext;
   postContext?: PublicPostContext;
+  /** Foto de perfil de la persona, si wiwo.sac tiene copia (la registra la lista de contactos). */
+  customerAvatarUrl?: string;
   /** Posible spam o ruido (reglas o IA en sombra); solo señala, nunca descarta. */
   noise?: NoiseSignal;
   /** Tema del mensaje del cliente, el mismo del Smart Display (social, reclamo, sensible…). */
@@ -222,8 +224,8 @@ function safeIsoTimestamp(value: string | undefined): string | undefined {
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : undefined;
 }
 
-function normalizedHandle(value: string): string | undefined {
-  const handle = value.trim().normalize("NFKC").replace(/^@/, "").toLocaleLowerCase("es-CL");
+function normalizedHandle(value: string | undefined): string | undefined {
+  const handle = (value ?? "").trim().normalize("NFKC").replace(/^@/, "").toLocaleLowerCase("es-CL");
   if (!handle || GENERIC_HANDLES.has(handle)) return undefined;
   return handle;
 }
@@ -293,8 +295,10 @@ export function publicInboxInteraction(
   const responseText = nonActionableContent && !hasHumanResponse
     ? undefined
     : interaction.responseText;
+  const avatarKey = contactAvatarKey(interaction.accountId, contactKeyFor(interaction));
   return {
     ...publicInteraction,
+    ...(registeredPostThumbnail(avatarKey) ? { customerAvatarUrl: `/api/media/image/${avatarKey}` } : {}),
     text,
     contentContext: metricoolContentContextForDisplay(text, interaction.metricoolRef?.contentContext),
     responseText,

@@ -97,6 +97,7 @@ Reemplaza a Vistasocial: en los posts elegidos, la IA responde por mensaje priva
   - `locations/customFields.readonly` y `locations/customFields.write`
   - `locations.readonly`
 - Opcionales:
+  - `conversations.readonly`, para reconocer a más personas al traer la **foto de perfil de Instagram** (sin él se busca solo por nombre, con `contacts.readonly`);
   - `workflows.readonly`, `workflows.write`, `workflows.publish` y `workflows.logs`, por si HighLevel habilita la API v3 de workflows;
   - `socialplanner/post.readonly` y `socialplanner/account.readonly`.
 - Al conectar, wiwo.sac:
