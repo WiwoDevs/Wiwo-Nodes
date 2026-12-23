@@ -16,11 +16,13 @@
  *   reconoce por contexto (`mentionAttachments`): si la persona escribió algo, mandó una nota de voz
  *   transcrita o el equipo le habló ese día, el adjunto sigue siendo un caso (puede ser una foto del
  *   producto).
+ * - Muchas menciones llegan solo como «Archivo adjunto», sin el aviso de mención (pedido del usuario,
+ *   diciembre 2026: «Aun muestra menciones cuando no escriben texto»). Sin mención cerca se pide más:
+ *   nada escrito por la persona a menos de 72 h ni un texto del equipo en las 72 h previas.
  */
 import { metricoolContentContextForDisplay } from "./metricool-content.js";
 import { conversationKey } from "./sac-automation.js";
 import type { Interaction, InteractionContentKind } from "./types.js";
-import { voiceTranscriptOf } from "./voice-transcript.js";
 
 export const LOW_VALUE_DM_KINDS: ReadonlySet<InteractionContentKind> = new Set([
   "story_mention",
@@ -41,11 +43,32 @@ export function isLowValueDm(
 }
 
 const MENTION_CONTEXT_MS = 24 * 60 * 60 * 1_000;
+/** Sin mención que lo confirme, la conversación tiene que llevar más tiempo en silencio. */
+const BARE_CONTEXT_MS = 72 * 60 * 60 * 1_000;
+
+const kindOf = (item: Interaction) => metricoolContentContextForDisplay(item.text, item.metricoolRef?.contentContext).kind;
+const sentText = (item: Interaction) => `${item.accountId}|${item.text.replace(/\s+/g, " ").trim().toLowerCase()}`;
+/** Un texto así pudo pedir el archivo: nunca se toma por saludo automático. */
+const ASKS_FOR_FILE = /foto|im[aá]gen|captura|pantallazo|comprobante|boleta|factura|video|adjunt|\b(?:env[ií]|mand|compart)[ae](?:me|nos|rnos|s)?\b/iu;
+
+/** Textos que la cuenta repite en 3 o más conversaciones: saludos y cierres automáticos. */
+function repeatedTexts(conversations: Iterable<Interaction[]>): Set<string> {
+  const counts = new Map<string, number>();
+  for (const items of conversations) {
+    const texts = new Set(items.filter((item) => item.direction === "outbound").map(sentText));
+    for (const text of texts) counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count >= 3).map(([text]) => text));
+}
 
 /**
- * Ids de los adjuntos sin texto que solo acompañan a una mención en historia: misma conversación,
- * a menos de 24 h de la mención, sin nada escrito por la persona en esas 24 h (antes o después) ni
- * un mensaje de la cuenta en las 24 h previas (pudo pedirle la foto).
+ * Ids de los adjuntos sin texto que no son trabajo (historias o publicaciones compartidas):
+ * - junto a una mención en historia (misma conversación, a menos de 24 h), sin nada escrito por la
+ *   persona en esas 24 h (antes o después) ni un mensaje de la cuenta en las 24 h previas; o
+ * - sin mención, si nada escrito por la persona queda a menos de 72 h ni la cuenta le escribió un
+ *   texto en las 72 h previas (pudo pedirle la foto). No cuentan lo que la cuenta mandó sin texto ni
+ *   sus saludos automáticos.
+ * Una nota de voz (transcrita o que no se pudo transcribir) cuenta como escrita.
  */
 export function mentionAttachments(interactions: Interaction[]): Set<string> {
   const conversations = new Map<string, Interaction[]>();
@@ -57,26 +80,31 @@ export function mentionAttachments(interactions: Interaction[]): Set<string> {
     else conversations.set(key, [item]);
   }
   const found = new Set<string>();
+  const automatic = repeatedTexts(conversations.values());
   for (const items of conversations.values()) {
-    if (items.length < 2) continue;
     const mentions: number[] = [];
     const written: number[] = [];
     const outbound: number[] = [];
+    const teamTexts: number[] = [];
     const bare: Array<{ id: string; at: number }> = [];
     for (const item of items) {
       const at = Date.parse(item.createdAt);
-      if (item.direction === "outbound") outbound.push(at);
-      else if (isLowValueDm(item)) {
-        if (metricoolContentContextForDisplay(item.text, item.metricoolRef?.contentContext).kind === "story_mention") mentions.push(at);
-      } else if (metricoolContentContextForDisplay(item.text).kind === "attachment" && !voiceTranscriptOf(item)) bare.push({ id: item.id, at });
+      if (item.direction === "outbound") {
+        outbound.push(at);
+        if (kindOf(item) === "text" && (ASKS_FOR_FILE.test(item.text) || !automatic.has(sentText(item)))) teamTexts.push(at);
+      } else if (isLowValueDm(item)) {
+        if (kindOf(item) === "story_mention") mentions.push(at);
+      } else if (metricoolContentContextForDisplay(item.text).kind === "attachment" && !item.metricoolRef?.voiceTranscript) bare.push({ id: item.id, at });
       else written.push(at);
     }
-    if (!mentions.length) continue;
-    const near = (times: number[], at: number) => times.some((time) => Math.abs(time - at) <= MENTION_CONTEXT_MS);
+    const near = (times: number[], at: number, span: number) => times.some((time) => Math.abs(time - at) <= span);
+    const before = (times: number[], at: number, span: number) => times.some((time) => time <= at && at - time <= span);
     for (const { id, at } of bare) {
-      if (!near(mentions, at) || near(written, at)) continue;
-      if (outbound.some((time) => time <= at && at - time <= MENTION_CONTEXT_MS)) continue;
-      found.add(id);
+      const withMention = near(mentions, at, MENTION_CONTEXT_MS)
+        && !near(written, at, MENTION_CONTEXT_MS)
+        && !before(outbound, at, MENTION_CONTEXT_MS);
+      const alone = !near(written, at, BARE_CONTEXT_MS) && !before(teamTexts, at, BARE_CONTEXT_MS);
+      if (withMention || alone) found.add(id);
     }
   }
   return found;
