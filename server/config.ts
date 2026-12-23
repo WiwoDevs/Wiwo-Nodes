@@ -67,6 +67,8 @@ export interface AppConfig {
    * Correo saliente (avisos al equipo, p. ej. plazo prometido por la IA vencido). Apagado si no hay
    * SMTP. `appUrl` arma los enlaces a wiwo.sac en los correos.
    */
+  /** MCP de wiwo.me (Live). La llave no va aquí: un admin la pega en Configuración y queda cifrada. */
+  wiwoMeMcpUrl: string;
   mail: {
     smtpUrl?: string;
     from?: string;
@@ -519,6 +521,7 @@ export function loadConfig(
       autoLink: parseBoolean(env.SAC_FLOW_METRICOOL_AUTO_LINK, !demoMode),
       excludedBlogIds: [...new Set((env.SAC_FLOW_METRICOOL_EXCLUDED_BLOG_IDS || "").split(",").map((id) => id.trim()).filter(Boolean))],
     },
+    wiwoMeMcpUrl: parseWiwoMeUrl(env),
     mail: {
       ...(smtpUrl ? { smtpUrl } : {}),
       ...(mailFrom ? { from: mailFrom } : {}),
@@ -577,4 +580,20 @@ export function resolveMetricoolAccount(
   return config.metricool.accounts[accountId]
     || stored
     || (config.metricool.allowFallbackAccount ? config.metricool.fallbackAccount : undefined);
+}
+
+/** MCP de wiwo.me: https, o http solo en localhost (para probar con un wiwo.me local). */
+function parseWiwoMeUrl(env: NodeJS.ProcessEnv): string {
+  const value = (env.WIWO_ME_MCP_URL?.trim() || "https://wiwo.me/api/mcp").replace(/\/$/, "");
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("WIWO_ME_MCP_URL no es una URL válida.");
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !(local && url.protocol === "http:")) {
+    throw new Error("WIWO_ME_MCP_URL debe usar https (http solo en localhost).");
+  }
+  return value;
 }

@@ -52,6 +52,8 @@ export interface SettingsViewProps {
   wiwoTalk?: { connections: number | null; active: number | null; onOpen: () => void };
   /** Instagram · respuesta privada a comentarios por WiWO Talk (solo admins). */
   commentDm?: { onOpen: () => void };
+  /** wiwo.me · Live (solo admins). `state` es null mientras carga. */
+  wiwoMe?: { state: "connected" | "problem" | "off" | null; onOpen: () => void };
 }
 
 function serviceStatusLabel(status: ServiceStatus) {
@@ -100,6 +102,7 @@ export function SettingsView({
   onOpenRequirement,
   wiwoTalk,
   commentDm,
+  wiwoMe,
 }: SettingsViewProps) {
   const talkReady = Boolean(wiwoTalk?.connections && wiwoTalk.active === wiwoTalk.connections);
   const [settings, setSettings] = useState<AutomationSettings>(() => ({ ...automationSettings }));
@@ -221,6 +224,30 @@ export function SettingsView({
                   </div>
                   <div className="integration-row__actions">
                     <button className="button button--secondary" type="button" onClick={commentDm.onOpen}>
+                      Administrar
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+              {wiwoMe ? (
+                <section className="integration-row">
+                  <span className="integration-row__icon">
+                    <PlugsConnected size={22} weight="duotone" aria-hidden="true" />
+                  </span>
+                  <div className="integration-row__content">
+                    <div className="integration-row__titleline">
+                      <h3>wiwo.me · Live</h3>
+                      {wiwoMe.state === null ? null : (
+                        <span className={`service-status service-status--${wiwoMe.state === "connected" ? "ready" : "needs_action"}`}>
+                          <ServiceStatusIcon status={wiwoMe.state === "connected" ? "ready" : "needs_action"} />
+                          {wiwoMe.state === "connected" ? "Conectado" : wiwoMe.state === "problem" ? "Requiere atención" : "Sin conectar"}
+                        </span>
+                      )}
+                    </div>
+                    <p>Envía a Live cuántos mensajes se respondieron cada día y cuántos respondió cada persona. Nunca textos ni datos de clientes.</p>
+                  </div>
+                  <div className="integration-row__actions">
+                    <button className="button button--secondary" type="button" onClick={wiwoMe.onOpen}>
                       Administrar
                     </button>
                   </div>

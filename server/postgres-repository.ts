@@ -35,7 +35,7 @@ import type {
 import type { AutomationState } from "./automation-types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
 import { isEmptyMentionProfile, type MentionProfile } from "./brand-mentions.js";
-import type { AccessRole, BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
+import type { AccessRole, BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WhatsAppLineStatus, WiwoMeConnection, WiwoMeLastResult, WiwoTalkAgency, WiwoTalkConnection, WiwoTalkConnectionStatus } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import { normalizePermissions, type AccessRoleRecord, type BaseRole, type Permission } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -2433,6 +2433,53 @@ export class PostgresRepository implements SacFlowRepository {
            updated_by = EXCLUDED.updated_by,
            updated_at = EXCLUDED.updated_at`,
         [organizationId, agency.companyId, agency.encryptedToken, agency.tokenHint, agency.updatedBy, agency.updatedAt],
+      );
+    }, { write: true });
+  }
+
+  async getWiwoMeConnection(): Promise<WiwoMeConnection | null> {
+    return this.withTenantClient(async (client, organizationId) => {
+      const result = await client.query<{ encrypted_key: string; key_hint: string; connected_by: string; connected_at: Date | string; last_result: WiwoMeLastResult }>(
+        "SELECT encrypted_key, key_hint, connected_by, connected_at, last_result FROM wiwo_me_connection WHERE organization_id = $1",
+        [organizationId],
+      );
+      const row = result.rows[0];
+      if (!row) return null;
+      return {
+        encryptedKey: row.encrypted_key,
+        keyHint: row.key_hint,
+        connectedBy: row.connected_by,
+        connectedAt: isoOrUndefined(row.connected_at) ?? new Date(0).toISOString(),
+        lastResult: row.last_result ?? {},
+      };
+    });
+  }
+
+  async saveWiwoMeConnection(connection: WiwoMeConnection | null): Promise<void> {
+    await this.withTenantClient(async (client, organizationId) => {
+      if (!connection) {
+        await client.query("DELETE FROM wiwo_me_connection WHERE organization_id = $1", [organizationId]);
+        return;
+      }
+      await client.query(
+        `INSERT INTO wiwo_me_connection (organization_id, encrypted_key, key_hint, connected_by, connected_at, last_result)
+         VALUES ($1, $2, $3, $4, $5::timestamptz, $6::jsonb)
+         ON CONFLICT (organization_id) DO UPDATE SET
+           encrypted_key = EXCLUDED.encrypted_key,
+           key_hint = EXCLUDED.key_hint,
+           connected_by = EXCLUDED.connected_by,
+           connected_at = EXCLUDED.connected_at,
+           last_result = EXCLUDED.last_result`,
+        [organizationId, connection.encryptedKey, connection.keyHint, connection.connectedBy, connection.connectedAt, JSON.stringify(connection.lastResult)],
+      );
+    }, { write: true });
+  }
+
+  async saveWiwoMeResult(connectedAt: string, result: WiwoMeLastResult): Promise<void> {
+    await this.withTenantClient(async (client, organizationId) => {
+      await client.query(
+        "UPDATE wiwo_me_connection SET last_result = $3::jsonb WHERE organization_id = $1 AND connected_at = $2::timestamptz",
+        [organizationId, connectedAt, JSON.stringify(result)],
       );
     }, { write: true });
   }

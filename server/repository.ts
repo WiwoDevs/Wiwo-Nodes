@@ -31,7 +31,7 @@ import type {
 } from "./types.js";
 import { CHANNELS, isImportedHistory } from "./types.js";
 import { isEmptyMentionProfile, type MentionProfile } from "./brand-mentions.js";
-import type { BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
+import type { BrandAiAgent, CommentDmConnection, UserAccessRecord, WhatsAppLine, WiwoMeConnection, WiwoMeLastResult, WiwoTalkAgency, WiwoTalkConnection } from "./types.js";
 import type { StoredWhatsAppMedia, WhatsAppDeliveryOptions } from "./whatsapp/media.js";
 import type { AccessRoleRecord } from "./permissions.js";
 import { ensureMetricoolInboxCoverage } from "./workflow-coverage.js";
@@ -1178,6 +1178,22 @@ export class JsonRepository implements SacFlowRepository {
   async saveWiwoTalkAgency(agency: WiwoTalkAgency | null): Promise<void> {
     await this.mutate((store) => {
       store.wiwoTalkAgency = agency ? clone(agency) : null;
+    });
+  }
+
+  async getWiwoMeConnection(): Promise<WiwoMeConnection | null> {
+    return this.exclusive(async () => clone((await this.readUnlocked()).wiwoMeConnection ?? null));
+  }
+
+  async saveWiwoMeConnection(connection: WiwoMeConnection | null): Promise<void> {
+    await this.mutate((store) => {
+      store.wiwoMeConnection = connection ? clone(connection) : null;
+    });
+  }
+
+  async saveWiwoMeResult(connectedAt: string, result: WiwoMeLastResult): Promise<void> {
+    await this.mutate((store) => {
+      if (store.wiwoMeConnection?.connectedAt === connectedAt) store.wiwoMeConnection.lastResult = clone(result);
     });
   }
 

@@ -1596,6 +1596,16 @@ Subcuentas de WiWO Talk (HighLevel con marca blanca) cuyo WhatsApp se atiende de
 - Otros rechazos: `409 WIWO_TALK_PAUSED`, `422 WIWO_TALK_CONNECTION_NOT_FOUND`, `422 WIWO_TALK_TEXT_ONLY`.
 - Valen las mismas reglas de WhatsApp: solo personas (`WHATSAPP_HUMAN_ONLY`) y el ajuste individual de WhatsApp.
 
+### wiwo.me · Live
+
+`/api/wiwo-me/connection` (solo admins, `403 ADMIN_REQUIRED`; `server/wiwo-me-live.ts`):
+
+- `GET` responde `{ data: { connection, demo } }`. `connection` es `null` o `{ keyHint, connectedBy, connectedAt, lastResult: { checkedAt?, day?, replied?, goals?, error? } }`; `goals` son las metas de wiwo.me que recibieron ese día (0 = ninguna vinculada) y `error` es `invalid_key` o `unreachable`.
+- `PUT { key }` (`wmcp_…`) comprueba la llave con `wiwo_whoami`, la guarda cifrada y envía de fondo los últimos 7 días cerrados. Errores: `422 WIWO_ME_KEY_INVALID`, `422 WIWO_ME_KEY_OTHER_APP` (la llave es de otra app), `502 WIWO_ME_UNREACHABLE`, `409 WIWO_ME_DEMO`.
+- `DELETE` la quita y deja de enviar.
+
+La llave nunca vuelve al navegador ni a los logs. Se guarda en `wiwo_me_connection` (migración `0035_wiwo_me_connection.sql`; JSON `wiwoMeConnection`). Qué se envía: `docs/WIWO_ME_LIVE.md`.
+
 ### `PATCH /api/interactions/:id/status`
 
 ```json

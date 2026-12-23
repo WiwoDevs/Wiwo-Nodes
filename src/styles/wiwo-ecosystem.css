@@ -2370,6 +2370,13 @@ input[type="radio"] { accent-color: var(--neo-blue); }
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+.wiwo-me-panel__status { display: grid; gap: 8px; }
+.wiwo-me-panel__status p { margin: 0; }
+.wiwo-me-panel__last { padding: 10px 12px; border-radius: 12px; color: var(--ink); background: var(--surface-soft); line-height: 1.45; }
+.wiwo-me-panel__last--warn { background: var(--amber-soft); }
+.wiwo-me-panel__form { display: grid; gap: 14px; }
+.wiwo-me-panel__form ol { display: grid; margin: 0; padding-left: 20px; gap: 6px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.wiwo-me-panel__form a { color: var(--neo-link); font-weight: 600; }
 .whatsapp-lines__risk {
   display: flex;
   margin: 0;
